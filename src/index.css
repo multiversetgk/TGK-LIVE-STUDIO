@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #08090f;
+    color: #f8fafc;
+    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  }
+
+  code,
+  pre {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+/* TGK 5.0 Unified Synthwave Grid Surface & Scrollbar Tokens */
+.tgk-hero-grid {
+  background-color: #090a16;
+  background-image:
+    radial-gradient(circle at 82% 28%, rgba(168, 85, 247, 0.34), transparent 46%),
+    radial-gradient(circle at 22% 18%, rgba(34, 211, 238, 0.24), transparent 44%),
+    radial-gradient(circle at 60% 90%, rgba(236, 72, 153, 0.22), transparent 50%),
+    linear-gradient(180deg, rgba(12, 13, 28, 0.72) 0%, rgba(8, 9, 15, 0.94) 100%);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #08090f;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2b2645;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #4c3b85;
+}

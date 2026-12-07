@@ -1,0 +1,248 @@
+package com.tgk.studio.engine
+
+import android.content.Context
+import android.media.projection.MediaProjection
+import androidx.camera.core.CameraSelector
+import androidx.lifecycle.LifecycleOwner
+import com.tgk.studio.core.audio.AudioPcmMixer
+import com.tgk.studio.core.audio.AudioRecordCaptureEngine
+import com.tgk.studio.core.audio.InternalAudioPlaybackCaptureEngine
+import com.tgk.studio.core.audio.MixerInputChannel
+import com.tgk.studio.core.coroutines.DispatcherProvider
+import com.tgk.studio.core.media.capture.CameraXCaptureSource
+import com.tgk.studio.core.media.capture.MediaProjectionCaptureSource
+import com.tgk.studio.core.media.capture.VideoCaptureSource
+import com.tgk.studio.core.media.codec.AndroidEncoderPipelineFactory
+import com.tgk.studio.core.media.gl.MultiTargetGlEsSceneCompositor
+import com.tgk.studio.core.result.TgkError
+import com.tgk.studio.core.result.TgkResult
+import com.tgk.studio.domain.multioutput.MasterCaptureController
+import com.tgk.studio.domain.streaming.AudioCaptureSelection
+import com.tgk.studio.domain.streaming.BroadcastTargetSpec
+import com.tgk.studio.domain.streaming.StreamSessionConfig
+import com.tgk.studio.domain.streaming.VideoEncodeRequest
+import com.tgk.studio.domain.streaming.VideoSourceKind
+import com.tgk.studio.permissions.StudioPermissionManager
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Single master capture & audio mixing controller feeding TGK STUDIO's
+ * MultiTargetGlEsSceneCompositor and all active SharedEncoderPipelines.
+ *
+ * Guarantees ONE master video capture source (CameraX or MediaProjection),
+ * ONE OpenGL ES scene composition context, and ONE master PCM audio mixer
+ * regardless of how many simultaneous YouTube, Facebook Live, or Custom RTMP
+ * destinations are active.
+ */
+@Singleton
+class AndroidMultiOutputMasterCapture @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val dispatchers: DispatcherProvider,
+    private val permissionManager: StudioPermissionManager,
+    private val sceneCompositor: MultiTargetGlEsSceneCompositor,
+    private val encoderPipelineFactory: AndroidEncoderPipelineFactory,
+) : MasterCaptureController {
+
+    private val captureMutex = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + dispatchers.default)
+    private val runningFlag = AtomicBoolean(false)
+
+    @Volatile private var selectedVideoSource: VideoSourceKind = VideoSourceKind.CAMERA_BACK
+    @Volatile private var selectedAudio: AudioCaptureSelection = AudioCaptureSelection()
+    @Volatile private var lifecycleOwnerProvider: () -> LifecycleOwner? = { null }
+    @Volatile private var mediaProjectionProvider: () -> MediaProjection? = { null }
+
+    private var videoCaptureSource: VideoCaptureSource? = null
+    private var micCapture: AudioRecordCaptureEngine? = null
+    private var internalAudioCapture: InternalAudioPlaybackCaptureEngine? = null
+    private val latestInternalPcm = AtomicReference<ShortArray?>(null)
+
+    override val isRunning: Boolean
+        get() = runningFlag.get()
+
+    fun attachHostProviders(
+        lifecycleOwner: () -> LifecycleOwner?,
+        mediaProjection: () -> MediaProjection?,
+    ) {
+        lifecycleOwnerProvider = lifecycleOwner
+        mediaProjectionProvider = mediaProjection
+    }
+
+    fun configureMasterSources(
+        videoSource: VideoSourceKind,
+        audioSelection: AudioCaptureSelection,
+    ) {
+        selectedVideoSource = videoSource
+        selectedAudio = audioSelection
+    }
+
+    override suspend fun ensureStarted(): TgkResult<Unit> = captureMutex.withLock {
+        if (runningFlag.get()) return@withLock TgkResult.Success(Unit)
+
+        val preflightConfig = StreamSessionConfig(
+            videoSource = selectedVideoSource,
+            videoEncode = VideoEncodeRequest(),
+            audioCapture = selectedAudio,
+            target = BroadcastTargetSpec(
+                destinationId = "master-capture-preflight",
+                ingestUrl = "rtmps://preflight.local/live",
+                keystoreSecretAlias = "preflight",
+                encryptedStreamKey = "",
+            ),
+        )
+        val preflight = permissionManager.evaluatePreflight(preflightConfig)
+        if (!preflight.isSatisfied) {
+            return@withLock TgkResult.Failure(
+                TgkError.Authentication(
+                    code = "PERMISSIONS_REQUIRED",
+                    userMessage = "Grant required Android runtime permissions and/or screen capture consent before going live.",
+                ),
+            )
+        }
+
+        val masterInputSurface = when (
+            val glStart = sceneCompositor.startMasterScene(
+                sourceWidth = MASTER_SCENE_WIDTH,
+                sourceHeight = MASTER_SCENE_HEIGHT,
+            )
+        ) {
+            is TgkResult.Failure -> return@withLock glStart
+            is TgkResult.Success -> glStart.data
+        }
+
+        val source = when (selectedVideoSource) {
+            VideoSourceKind.CAMERA_FRONT -> CameraXCaptureSource(
+                context = context,
+                lifecycleOwnerProvider = lifecycleOwnerProvider,
+                lensFacing = CameraSelector.LENS_FACING_FRONT,
+            )
+
+            VideoSourceKind.CAMERA_BACK -> CameraXCaptureSource(
+                context = context,
+                lifecycleOwnerProvider = lifecycleOwnerProvider,
+                lensFacing = CameraSelector.LENS_FACING_BACK,
+            )
+
+            VideoSourceKind.SCREEN_CAPTURE -> MediaProjectionCaptureSource(
+                mediaProjectionProvider = mediaProjectionProvider,
+                onProjectionRevoked = {
+                    runningFlag.set(false)
+                },
+            )
+        }
+
+        val densityDpi = context.resources.displayMetrics.densityDpi
+        val videoStart = source.startCapture(
+            targetSurface = masterInputSurface,
+            width = MASTER_SCENE_WIDTH,
+            height = MASTER_SCENE_HEIGHT,
+            densityDpi = densityDpi,
+        )
+        if (videoStart is TgkResult.Failure) {
+            source.stopCapture()
+            sceneCompositor.release()
+            return@withLock videoStart
+        }
+        videoCaptureSource = source
+
+        val audioRes = startMasterAudioLocked()
+        if (audioRes is TgkResult.Failure) {
+            stopInternalLocked()
+            return@withLock audioRes
+        }
+
+        runningFlag.set(true)
+        TgkResult.Success(Unit)
+    }
+
+    override suspend fun stopIfUnused() = captureMutex.withLock {
+        if (!runningFlag.get()) return@withLock
+        stopInternalLocked()
+    }
+
+    private fun startMasterAudioLocked(): TgkResult<Unit> {
+        val audioCfg = selectedAudio
+        if (audioCfg.enableInternalAudio) {
+            val internal = InternalAudioPlaybackCaptureEngine(context, dispatchers.io)
+            val res = internal.start(
+                scope = scope,
+                mediaProjection = mediaProjectionProvider(),
+                sampleRateHz = audioCfg.sampleRateHz,
+                channelCount = audioCfg.channelCount,
+                onChunk = { chunk ->
+                    latestInternalPcm.set(chunk.samples)
+                    if (!audioCfg.enableMicrophone) {
+                        val bytes = AudioPcmMixer.shortsToLittleEndianBytes(chunk.samples)
+                        encoderPipelineFactory.submitMasterAudioPcm(bytes, chunk.presentationTimeUs)
+                    }
+                },
+                onError = {},
+            )
+            if (res is TgkResult.Failure) {
+                internal.stopAndRelease()
+                return res
+            }
+            internalAudioCapture = internal
+        }
+
+        if (audioCfg.enableMicrophone) {
+            val mic = AudioRecordCaptureEngine(context, dispatchers.io)
+            val res = mic.start(
+                scope = scope,
+                sampleRateHz = audioCfg.sampleRateHz,
+                channelCount = audioCfg.channelCount,
+                preferredDeviceId = audioCfg.preferredMicDeviceId,
+                onChunk = { chunk ->
+                    val internalSamples = latestInternalPcm.getAndSet(null)
+                    val mixed = if (internalSamples != null) {
+                        AudioPcmMixer.mix(
+                            listOf(
+                                MixerInputChannel(chunk.samples),
+                                MixerInputChannel(internalSamples),
+                            ),
+                        )
+                    } else {
+                        chunk.samples
+                    }
+                    val bytes = AudioPcmMixer.shortsToLittleEndianBytes(mixed)
+                    encoderPipelineFactory.submitMasterAudioPcm(bytes, chunk.presentationTimeUs)
+                },
+                onError = {},
+            )
+            if (res is TgkResult.Failure) {
+                mic.stopAndRelease()
+                return res
+            }
+            micCapture = mic
+        }
+        return TgkResult.Success(Unit)
+    }
+
+    private fun stopInternalLocked() {
+        runningFlag.set(false)
+        runCatching { videoCaptureSource?.stopCapture() }
+        videoCaptureSource = null
+
+        runCatching { micCapture?.stopAndRelease() }
+        micCapture = null
+
+        runCatching { internalAudioCapture?.stopAndRelease() }
+        internalAudioCapture = null
+        latestInternalPcm.set(null)
+
+        runCatching { sceneCompositor.release() }
+    }
+
+    private companion object {
+        const val MASTER_SCENE_WIDTH = 1920
+        const val MASTER_SCENE_HEIGHT = 1080
+    }
+}

@@ -1,0 +1,130 @@
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.tgk.android.application)
+    alias(libs.plugins.tgk.android.compose)
+    alias(libs.plugins.tgk.android.hilt)
+}
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingProp(envName: String, propName: String): String? =
+    System.getenv(envName)?.takeIf { it.isNotBlank() }
+        ?: keystoreProps.getProperty(propName)?.takeIf { it.isNotBlank() }
+
+val releaseKeystorePath = signingProp("TGK_KEYSTORE_PATH", "storeFile")
+val releaseStorePassword = signingProp("TGK_KEYSTORE_PASSWORD", "storePassword")
+val releaseKeyAlias = signingProp("TGK_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = signingProp("TGK_KEY_PASSWORD", "keyPassword")
+val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+
+android {
+    namespace = "com.tgk.studio"
+
+    defaultConfig {
+        applicationId = "com.tgk.studio"
+        versionCode = System.getenv("TGK_VERSION_CODE")?.toIntOrNull() ?: 1
+        versionName = System.getenv("TGK_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // PKCE OAuth redirect scheme injected at build time — never embed OAuth client secrets in APK
+        manifestPlaceholders["appAuthRedirectScheme"] = "com.tgk.studio.oauth"
+
+        vectorDrawables {
+            useSupportLibrary = true
+        }
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseKeystorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = true
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            isMinifyEnabled = false
+        }
+        release {
+            isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+        }
+    }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+dependencies {
+    implementation(projects.core)
+    implementation(projects.coreUi)
+    implementation(projects.coreMedia)
+    implementation(projects.coreAudio)
+    implementation(projects.coreNetwork)
+    implementation(projects.coreSecurity)
+    implementation(projects.domain)
+    implementation(projects.data)
+    implementation(projects.integrationsYoutube)
+    implementation(projects.integrationsFacebook)
+    implementation(projects.integrationsRtmp)
+
+    // Feature modules wired at the app navigation graph boundary
+    implementation(projects.featureHome)
+    implementation(projects.featureLiveStudio)
+    implementation(projects.featureMultistream)
+    implementation(projects.featureAudio)
+    implementation(projects.featureVideo)
+    implementation(projects.featureScenes)
+    implementation(projects.featureOverlays)
+    implementation(projects.featureChat)
+    implementation(projects.featureRecordings)
+    implementation(projects.featureAnalytics)
+    implementation(projects.featureSettings)
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.androidx.window)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.bundles.testing.unit)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.espresso.core)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+}

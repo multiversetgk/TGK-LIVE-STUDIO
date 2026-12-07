@@ -1,0 +1,1887 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  Cpu,
+  Download,
+  Eye,
+  EyeOff,
+  Grid3X3,
+  Layers,
+  Lock,
+  Monitor,
+  Play,
+  Plus,
+  RotateCcw,
+  RotateCw,
+  Settings2,
+  ShieldCheck,
+  Sliders,
+  Smartphone,
+  Sparkles,
+  Trash2,
+  Unlock,
+  Upload,
+} from 'lucide-react';
+import {
+  AnimatedTextStyle,
+  CreatorMediaSourceType,
+  ExitAnimationType,
+  LoopAnimationType,
+  OutputOrientation,
+  OverlayLayer,
+  OverlayTransition,
+  StudioNavId,
+} from '../../studio/studioEngine';
+import {
+  ANIMATED_TEXT_STYLES,
+  CREATOR_MEDIA_SOURCES,
+  DEFAULT_LOCAL_MEDIA_PERMISSIONS,
+  EXIT_ANIMATIONS,
+  LICENSED_ASSET_CATALOG,
+  LOOP_ANIMATIONS,
+  LocalMediaPermissionState,
+  evaluateMediaMemoryPlan,
+  evaluateSourceCompatibility,
+  exportCreatorOverlaysSnapshot,
+  parseCreatorOverlaysSnapshot,
+  resolveLayerSourceType,
+} from '../../studio/creatorStudio';
+import {
+  FloatingWidgetSize,
+  OverlayAnchorPoint,
+  OverlayScreenOrientationLock,
+  OverlayScreenSettings,
+  QUICK_OVERLAY_LAYOUT_PRESETS,
+  QuickOverlayLayoutPresetId,
+  StageBackdropMode,
+  buildQuickOverlayLayoutPreset,
+  computeAnchorPosition,
+  duplicateOverlayLayer,
+  loadOverlayScreenSettings,
+  saveOverlayScreenSettings,
+} from '../../studio/overlayScreenSettings';
+import { OverlayCanvasRenderer } from './OverlayCanvasRenderer';
+
+interface OverlayEditorViewProps {
+  overlays: OverlayLayer[];
+  activeStream: MediaStream | null;
+  onAddOverlay: (layer: OverlayLayer) => void;
+  onUpdateOverlay: (id: string, patch: Partial<OverlayLayer>) => void;
+  onRemoveOverlay: (id: string) => void;
+  onMoveLayer: (id: string, direction: 'UP' | 'DOWN') => void;
+  onReplaceOverlays?: (nextOverlays: OverlayLayer[]) => void;
+  onNavigate: (nav: StudioNavId) => void;
+}
+
+const TRANSITION_OPTIONS: ReadonlyArray<{ value: OverlayTransition; label: string }> = [
+  { value: 'NONE', label: 'None (Cut)' },
+  { value: 'FADE', label: 'Fade In' },
+  { value: 'SLIDE_LEFT', label: 'Slide Left' },
+  { value: 'SLIDE_UP', label: 'Slide Up' },
+  { value: 'SCALE_POP', label: 'Scale Pop' },
+];
+
+type StudioDeckTab = 'my-overlays' | 'layer-edit' | 'add-source' | 'screen-settings';
+type SourceCategoryFilter = 'ALL' | 'TEXT' | 'IMAGE' | 'VIDEO' | 'LIVE_FEED' | 'AUDIO';
+
+const ANCHOR_GRID: ReadonlyArray<{ id: OverlayAnchorPoint; label: string }> = [
+  { id: 'TOP_LEFT', label: 'TL' },
+  { id: 'TOP_CENTER', label: 'TC' },
+  { id: 'TOP_RIGHT', label: 'TR' },
+  { id: 'MID_LEFT', label: 'ML' },
+  { id: 'CENTER', label: 'Center' },
+  { id: 'MID_RIGHT', label: 'MR' },
+  { id: 'BOTTOM_LEFT', label: 'BL' },
+  { id: 'BOTTOM_CENTER', label: 'BC' },
+  { id: 'BOTTOM_RIGHT', label: 'BR' },
+];
+
+function memoryBarWidthClass(percent: number): string {
+  if (percent >= 90) return 'w-full';
+  if (percent >= 75) return 'w-5/6';
+  if (percent >= 60) return 'w-2/3';
+  if (percent >= 45) return 'w-1/2';
+  if (percent >= 30) return 'w-1/3';
+  if (percent >= 15) return 'w-1/5';
+  if (percent > 0) return 'w-1/12';
+  return 'w-0';
+}
+
+export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
+  overlays,
+  activeStream,
+  onAddOverlay,
+  onUpdateOverlay,
+  onRemoveOverlay,
+  onMoveLayer,
+  onReplaceOverlays,
+  onNavigate,
+}) => {
+  const [selectedId, setSelectedId] = useState<string | null>(overlays[0]?.id ?? null);
+  const [previewOrientation, setPreviewOrientation] = useState<OutputOrientation>('LANDSCAPE_16_9');
+  const [animationEpoch, setAnimationEpoch] = useState<number>(0);
+  const [deckTab, setDeckTab] = useState<StudioDeckTab>('my-overlays');
+  const [sourceFilter, setSourceFilter] = useState<SourceCategoryFilter>('ALL');
+
+  // Persisted Mobile Overlay Screen Settings
+  const [screenSettings, setScreenSettings] = useState<OverlayScreenSettings>(() =>
+    loadOverlayScreenSettings(),
+  );
+  const [showAdvancedCompat, setShowAdvancedCompat] = useState<boolean>(false);
+
+  // Add Source Form State
+  const [sourceType, setSourceType] = useState<CreatorMediaSourceType>('TEXT');
+  const [textStyle, setTextStyle] = useState<AnimatedTextStyle>('LOWER_THIRD');
+  const [newTitle, setNewTitle] = useState('');
+  const [newContent, setNewContent] = useState('');
+  const [newSubtext, setNewSubtext] = useState('');
+  const [newUriOrQr, setNewUriOrQr] = useState('');
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  // Save & Restore JSON Snapshot state
+  const [savedSnapshotJson, setSavedSnapshotJson] = useState<string | null>(() => {
+    try {
+      return typeof window !== 'undefined'
+        ? window.localStorage.getItem('tgk_studio_saved_overlay_layout_v1')
+        : null;
+    } catch {
+      return null;
+    }
+  });
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+
+  // Android 13+/14+ Local Media Permissions simulator
+  const [permissions, setPermissions] = useState<LocalMediaPermissionState>(
+    DEFAULT_LOCAL_MEDIA_PERMISSIONS,
+  );
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  const updateScreenSettings = (patch: Partial<OverlayScreenSettings>) => {
+    setScreenSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveOverlayScreenSettings(next);
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (screenSettings.orientationLock === 'LOCK_LANDSCAPE') {
+      setPreviewOrientation('LANDSCAPE_16_9');
+    } else if (screenSettings.orientationLock === 'LOCK_PORTRAIT') {
+      setPreviewOrientation('PORTRAIT_9_16');
+    }
+  }, [screenSettings.orientationLock]);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.srcObject = activeStream;
+    if (activeStream) {
+      el.play().catch(() => {});
+    }
+  }, [activeStream, previewOrientation]);
+
+  const stackTopFirst = useMemo(
+    () => [...overlays].sort((a, b) => b.zIndex - a.zIndex),
+    [overlays],
+  );
+  const selectedLayer =
+    overlays.find((l) => l.id === selectedId) ?? stackTopFirst[0] ?? null;
+
+  const visibleCount = useMemo(() => overlays.filter((l) => l.visible).length, [overlays]);
+  const memoryPlan = useMemo(() => evaluateMediaMemoryPlan(overlays, 64), [overlays]);
+  const compatibilityReports = useMemo(
+    () => overlays.map((layer) => evaluateSourceCompatibility(layer, permissions)),
+    [overlays, permissions],
+  );
+  const compatibilityById = useMemo(
+    () => new Map(compatibilityReports.map((r) => [r.layerId, r])),
+    [compatibilityReports],
+  );
+
+  const filteredSources = useMemo(
+    () =>
+      sourceFilter === 'ALL'
+        ? CREATOR_MEDIA_SOURCES
+        : CREATOR_MEDIA_SOURCES.filter((s) => s.category === sourceFilter),
+    [sourceFilter],
+  );
+
+  const safeUpdate = (id: string, patch: Partial<OverlayLayer>) => {
+    const layer = overlays.find((l) => l.id === id);
+    const isUnlockOnly =
+      Object.keys(patch).length === 1 && Object.prototype.hasOwnProperty.call(patch, 'locked');
+    if (layer?.locked && !isUnlockOnly) {
+      setStatusNotice(`"${layer.title}" is locked. Unlock it before editing.`);
+      return;
+    }
+    setStatusNotice(null);
+    onUpdateOverlay(id, patch);
+  };
+
+  const safeRemove = (id: string) => {
+    const layer = overlays.find((l) => l.id === id);
+    if (layer?.locked) {
+      setStatusNotice(`"${layer.title}" is locked. Unlock it before removing.`);
+      return;
+    }
+    setStatusNotice(null);
+    onRemoveOverlay(id);
+  };
+
+  const safeMove = (id: string, dir: 'UP' | 'DOWN') => {
+    const layer = overlays.find((l) => l.id === id);
+    if (layer?.locked) {
+      setStatusNotice(`"${layer.title}" is locked. Unlock it before reordering.`);
+      return;
+    }
+    setStatusNotice(null);
+    onMoveLayer(id, dir);
+  };
+
+  const handleDuplicateLayer = (id: string) => {
+    const copy = duplicateOverlayLayer(overlays, id, `ov-copy-${Date.now()}`);
+    if (!copy) return;
+    onAddOverlay(copy);
+    setSelectedId(copy.id);
+    setStatusNotice(`Duplicated "${copy.title}".`);
+  };
+
+  const handleApplyQuickLayout = (presetId: QuickOverlayLayoutPresetId) => {
+    if (!onReplaceOverlays) return;
+    const preset = buildQuickOverlayLayoutPreset(presetId);
+    onReplaceOverlays(preset.layers);
+    setPreviewOrientation(preset.orientation);
+    setSelectedId(preset.layers[0]?.id ?? null);
+    setAnimationEpoch((n) => n + 1);
+    setStatusNotice(`Applied "${preset.label}" overlay screen layout (${preset.layers.length} layers).`);
+  };
+
+  const handleSaveSnapshot = () => {
+    const json = exportCreatorOverlaysSnapshot(overlays);
+    setSavedSnapshotJson(json);
+    try {
+      window.localStorage.setItem('tgk_studio_saved_overlay_layout_v1', json);
+    } catch {
+      /* ignore storage quota limits */
+    }
+    setStatusNotice(`Saved overlay layout (${overlays.length} layers).`);
+  };
+
+  const handleRestoreSnapshot = () => {
+    if (!savedSnapshotJson || !onReplaceOverlays) return;
+    const parsed = parseCreatorOverlaysSnapshot(savedSnapshotJson);
+    if (!parsed.valid) {
+      setStatusNotice(parsed.error);
+      return;
+    }
+    onReplaceOverlays(parsed.overlays);
+    setSelectedId(parsed.overlays[0]?.id ?? null);
+    setStatusNotice(`Restored ${parsed.overlays.length} overlay layers from saved layout.`);
+  };
+
+  const handleAddCreatorSource = (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextZ = overlays.reduce((max, l) => Math.max(max, l.zIndex), -1) + 1;
+    const presetText = ANIMATED_TEXT_STYLES.find((t) => t.style === textStyle);
+    const descriptor = CREATOR_MEDIA_SOURCES.find((d) => d.type === sourceType);
+
+    const headline =
+      newContent.trim() ||
+      (sourceType === 'TEXT' || sourceType === 'LOGO'
+        ? presetText?.defaultHeadline ?? 'TGK STUDIO'
+        : descriptor?.label ?? sourceType);
+    const title = newTitle.trim() || `${descriptor?.shortLabel ?? sourceType} Layer`;
+
+    const isTicker = sourceType === 'TEXT' && textStyle === 'SCROLLING_TICKER';
+    const isLogo = sourceType === 'LOGO' || textStyle === 'CHANNEL_BRANDING';
+    const isQr = sourceType === 'QR_CODE';
+
+    const mediaType: OverlayLayer['mediaType'] =
+      sourceType === 'GIF'
+        ? 'ANIMATED_GIF'
+        : sourceType === 'PNG' || sourceType === 'JPEG' || sourceType === 'QR_CODE'
+          ? 'IMAGE_PNG'
+          : isLogo
+            ? 'LOGO'
+            : 'TEXT';
+
+    const defaultAssetUrl =
+      sourceType === 'WEB_WIDGET'
+        ? newUriOrQr.trim() || 'https://tgkstudio.app/widgets/live-alerts'
+        : sourceType === 'EXTERNAL_RTMP'
+          ? newUriOrQr.trim() || 'rtmps://ingest.tgkstudio.app/live/guest-cam'
+          : sourceType === 'LOCAL_VIDEO' || sourceType === 'VIDEO_PLAYLIST'
+            ? newUriOrQr.trim() || 'content://media/external/video/media/402'
+            : sourceType === 'AUDIO_ASSET'
+              ? newUriOrQr.trim() || 'bundled://tgk-cc0-audio/stinger.wav'
+              : newUriOrQr.trim() || null;
+
+    const created: OverlayLayer = {
+      id: `ov-${sourceType.toLowerCase()}-${Date.now()}`,
+      title,
+      kind: isTicker ? 'TICKER' : isLogo ? 'WATERMARK' : sourceType === 'TEXT' ? 'LOWER_THIRD' : 'GRAPHIC',
+      mediaType,
+      creatorSourceType: sourceType,
+      animatedTextStyle: sourceType === 'TEXT' || sourceType === 'LOGO' ? textStyle : undefined,
+      content: headline,
+      subtext:
+        newSubtext.trim() ||
+        (isQr ? '@tgkstudio' : presetText?.defaultSubtext ?? ''),
+      assetUrl: isQr ? null : defaultAssetUrl,
+      assetFileName: null,
+      qrPayload: isQr ? newUriOrQr.trim() || 'https://tgkstudio.app/@tgkstudio' : undefined,
+      playlistItems:
+        sourceType === 'VIDEO_PLAYLIST'
+          ? ['content://media/external/video/intro.mp4', 'content://media/external/video/highlights.mp4']
+          : sourceType === 'IMAGE_PLAYLIST'
+            ? ['content://media/external/images/sponsor1.png', 'content://media/external/images/sponsor2.jpg']
+            : undefined,
+      visible: true,
+      xPercent: isTicker ? 0 : isQr ? 78 : isLogo ? 4 : 6,
+      yPercent: isTicker ? 90 : isQr ? 8 : isLogo ? 6 : 64,
+      widthPercent: isTicker ? 100 : isQr ? 16 : 36,
+      heightPercent: isTicker ? 10 : isQr ? 24 : 16,
+      opacity: 0.96,
+      scale: 1.0,
+      rotationDeg: 0,
+      transition: isQr ? 'SCALE_POP' : isTicker ? 'SLIDE_UP' : 'SLIDE_LEFT',
+      exitTransition: 'FADE_OUT',
+      loopAnimation: isTicker ? 'SCROLL_MARQUEE' : 'NONE',
+      zIndex: nextZ,
+      locked: false,
+      licenseId:
+        sourceType === 'AUDIO_ASSET'
+          ? 'CC0-1.0'
+          : sourceType === 'TEXT' || sourceType === 'LOGO' || sourceType === 'QR_CODE'
+            ? 'TGK-Original-Vector-1.0'
+            : 'USER-OWNED',
+      licenseAttribution:
+        sourceType === 'AUDIO_ASSET'
+          ? 'Public Domain Studio Synth Stingers'
+          : 'TGK STUDIO Creator Asset',
+      commercialPermitted: true,
+      estimatedWidthPx: sourceType === 'GIF' ? 960 : sourceType === 'LOCAL_VIDEO' ? 1920 : 512,
+      estimatedHeightPx: sourceType === 'GIF' ? 960 : sourceType === 'LOCAL_VIDEO' ? 1080 : 512,
+      gifFrameCount: sourceType === 'GIF' ? 72 : 1,
+      gifFps: sourceType === 'GIF' ? 24 : 15,
+    };
+
+    onAddOverlay(created);
+    setSelectedId(created.id);
+    setDeckTab('layer-edit');
+    setStatusNotice(`Added ${descriptor?.label ?? sourceType}: "${created.title}".`);
+    setNewTitle('');
+    setNewContent('');
+    setNewSubtext('');
+    setNewUriOrQr('');
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setUploadError(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const lower = file.name.toLowerCase();
+    const isPng = file.type === 'image/png' || lower.endsWith('.png');
+    const isJpeg = file.type === 'image/jpeg' || lower.endsWith('.jpg') || lower.endsWith('.jpeg');
+    const isGif = file.type === 'image/gif' || lower.endsWith('.gif');
+    const isVideo = file.type.startsWith('video/') || lower.endsWith('.mp4') || lower.endsWith('.webm');
+    const isAudio = file.type.startsWith('audio/') || lower.endsWith('.wav') || lower.endsWith('.mp3');
+
+    if (!isPng && !isJpeg && !isGif && !isVideo && !isAudio) {
+      setUploadError('Supported local uploads: PNG, JPEG, GIF, MP4/WebM video, and WAV/MP3 audio.');
+      e.target.value = '';
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    const nextZ = overlays.reduce((max, l) => Math.max(max, l.zIndex), -1) + 1;
+    const detectedType: CreatorMediaSourceType = isGif
+      ? 'GIF'
+      : isJpeg
+        ? 'JPEG'
+        : isVideo
+          ? 'LOCAL_VIDEO'
+          : isAudio
+            ? 'AUDIO_ASSET'
+            : 'PNG';
+
+    const created: OverlayLayer = {
+      id: `ov-file-${Date.now()}`,
+      title: file.name.replace(/\.[^.]+$/, ''),
+      kind: 'GRAPHIC',
+      mediaType: isGif ? 'ANIMATED_GIF' : isAudio ? 'TEXT' : 'IMAGE_PNG',
+      creatorSourceType: detectedType,
+      content: file.name,
+      subtext: `${detectedType} · Local Media`,
+      assetUrl: objectUrl,
+      assetFileName: file.name,
+      visible: true,
+      xPercent: 60,
+      yPercent: 12,
+      widthPercent: 28,
+      heightPercent: 24,
+      opacity: 1.0,
+      scale: 1.0,
+      rotationDeg: 0,
+      transition: 'SCALE_POP',
+      exitTransition: 'FADE_OUT',
+      loopAnimation: 'NONE',
+      zIndex: nextZ,
+      locked: false,
+      licenseId: 'USER-OWNED',
+      licenseAttribution: 'Creator Local Device Media',
+      commercialPermitted: true,
+      estimatedWidthPx: isVideo ? 1920 : isGif ? 800 : 1024,
+      estimatedHeightPx: isVideo ? 1080 : isGif ? 800 : 1024,
+      gifFrameCount: isGif ? 64 : 1,
+      gifFps: isGif ? 24 : 15,
+    };
+    onAddOverlay(created);
+    setSelectedId(created.id);
+    setDeckTab('layer-edit');
+    setStatusNotice(`Imported local ${detectedType}: ${file.name}`);
+    e.target.value = '';
+  };
+
+  const stageBgClass =
+    screenSettings.stageBackdrop === 'CHROMA_GREEN'
+      ? 'bg-[#00B140]'
+      : screenSettings.stageBackdrop === 'GAMEPLAY_GRID'
+        ? 'bg-[radial-gradient(circle_at_25%_20%,rgba(124,58,237,0.28),transparent_48%),radial-gradient(circle_at_80%_75%,rgba(34,211,238,0.22),transparent_45%),linear-gradient(180deg,#0E1120_0%,#080910_100%)]'
+        : 'bg-[#090B12]';
+
+  return (
+    <div data-testid="overlay-studio-view" className="space-y-4">
+      {/* Compact Header Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-extrabold tracking-tight text-white">
+            Overlay Studio &amp; Screen Settings
+          </h1>
+          <p className="text-xs text-[#94A3B8]">
+            Tap or drag overlays directly on screen, resize corners, toggle floating HUD &amp; Privacy Shield.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleSaveSnapshot}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#262A40] bg-[#131624] px-3 py-1.5 text-xs font-semibold text-[#CBD5E1] hover:border-[#22D3EE]/60 hover:text-white cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5 text-[#22D3EE]" />
+            <span>Save</span>
+          </button>
+          <button
+            type="button"
+            disabled={!savedSnapshotJson || !onReplaceOverlays}
+            onClick={handleRestoreSnapshot}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#262A40] bg-[#131624] px-3 py-1.5 text-xs font-semibold text-[#CBD5E1] hover:border-[#22D3EE]/60 hover:text-white disabled:opacity-40 cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5 text-[#22D3EE]" />
+            <span>Restore</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setAnimationEpoch((n) => n + 1)}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#262A40] bg-[#131624] px-3 py-1.5 text-xs font-semibold text-[#CBD5E1] hover:border-[#A855F7]/60 hover:text-white cursor-pointer"
+          >
+            <Play className="h-3.5 w-3.5 text-[#C084FC]" />
+            <span>Replay FX</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('live-studio')}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#EF4444] to-[#E11D48] px-4 py-1.5 text-xs font-bold text-white hover:opacity-95 cursor-pointer"
+          >
+            <span>Go Live</span>
+          </button>
+        </div>
+      </div>
+
+      {statusNotice && (
+        <div
+          data-testid="overlay-status-notice"
+          className="rounded-xl border border-[#22D3EE]/35 bg-[#0D1E2A] px-3.5 py-2 text-xs text-[#E0F2FE]"
+        >
+          {statusNotice}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+        {/* LEFT (7 cols): Full-Bleed Mobile-Studio Broadcast Stage + Quick Bar */}
+        <div className="xl:col-span-7 space-y-3">
+          <section className="overflow-hidden rounded-2xl border border-[#23263A] bg-[#0D0F1A]">
+            {/* Stage Quick HUD Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E2235] bg-[#121524] px-3.5 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex items-center gap-0.5 rounded-xl border border-[#262A40] bg-[#0A0C14] p-0.5">
+                  {(['LANDSCAPE_16_9', 'PORTRAIT_9_16'] as const).map((o) => (
+                    <button
+                      key={o}
+                      type="button"
+                      data-testid={`stage-orient-${o === 'LANDSCAPE_16_9' ? '16x9' : '9x16'}`}
+                      onClick={() => {
+                        setPreviewOrientation(o);
+                        if (screenSettings.orientationLock !== 'AUTO') {
+                          updateScreenSettings({ orientationLock: 'AUTO' });
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                        previewOrientation === o
+                          ? 'bg-gradient-to-r from-[#8B5CF6] to-[#EC4899] text-white'
+                          : 'text-[#94A3B8] hover:text-white'
+                      }`}
+                    >
+                      {o === 'LANDSCAPE_16_9' ? (
+                        <Monitor className="h-3 w-3" />
+                      ) : (
+                        <Smartphone className="h-3 w-3" />
+                      )}
+                      <span>{o === 'LANDSCAPE_16_9' ? '16:9' : '9:16'}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-0.5 rounded-xl border border-[#262A40] bg-[#0A0C14] p-0.5">
+                  {(
+                    [
+                      ['GAMEPLAY_GRID', 'Game'],
+                      ['DARK_STUDIO', 'Dark'],
+                      ['CHROMA_GREEN', 'Chroma'],
+                    ] as ReadonlyArray<[StageBackdropMode, string]>
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => updateScreenSettings({ stageBackdrop: mode })}
+                      className={`rounded-lg px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                        screenSettings.stageBackdrop === mode
+                          ? 'bg-[#1E2238] text-[#22D3EE]'
+                          : 'text-[#94A3B8] hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="overlay-toggle-guides-btn"
+                  onClick={() =>
+                    updateScreenSettings({ showSafeGuides: !screenSettings.showSafeGuides })
+                  }
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                    screenSettings.showSafeGuides
+                      ? 'border-[#22D3EE]/50 bg-[#22D3EE]/15 text-[#22D3EE]'
+                      : 'border-[#262A40] bg-[#0A0C14] text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  <Grid3X3 className="h-3 w-3" />
+                  <span>Guides</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="overlay-toggle-snap-btn"
+                  onClick={() => updateScreenSettings({ snapToGrid: !screenSettings.snapToGrid })}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                    screenSettings.snapToGrid
+                      ? 'border-[#8B5CF6]/55 bg-[#8B5CF6]/20 text-[#E9D5FF]'
+                      : 'border-[#262A40] bg-[#0A0C14] text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  Snap {screenSettings.snapToGrid ? `${screenSettings.gridStepPercent}%` : 'Off'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="overlay-toggle-hud-btn"
+                  onClick={() =>
+                    updateScreenSettings({ floatingHudEnabled: !screenSettings.floatingHudEnabled })
+                  }
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                    screenSettings.floatingHudEnabled
+                      ? 'border-[#EC4899]/55 bg-[#EC4899]/18 text-[#F9A8D4]'
+                      : 'border-[#262A40] bg-[#0A0C14] text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  HUD
+                </button>
+                <button
+                  type="button"
+                  data-testid="overlay-toggle-privacy-btn"
+                  onClick={() =>
+                    updateScreenSettings({
+                      privacyShieldActive: !screenSettings.privacyShieldActive,
+                    })
+                  }
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                    screenSettings.privacyShieldActive
+                      ? 'border-[#EF4444]/60 bg-[#EF4444]/20 text-[#FCA5A5]'
+                      : 'border-[#262A40] bg-[#0A0C14] text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  <EyeOff className="h-3 w-3" />
+                  <span>Privacy</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Interactive Compositor Stage */}
+            <div className="flex items-center justify-center bg-[#06070D] p-3 sm:p-4">
+              <div
+                data-testid="overlay-editor-stage"
+                className={`relative overflow-hidden rounded-xl border border-[#262B42] ${stageBgClass} ${
+                  previewOrientation === 'PORTRAIT_9_16'
+                    ? 'aspect-[9/16] h-[420px] max-w-full'
+                    : 'aspect-video w-full'
+                }`}
+              >
+                {activeStream && (
+                  <video
+                    ref={videoRef}
+                    muted
+                    playsInline
+                    autoPlay
+                    className="h-full w-full object-cover opacity-85"
+                  />
+                )}
+
+                {!activeStream && screenSettings.stageBackdrop === 'GAMEPLAY_GRID' && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                  >
+                    <div className="text-center opacity-50">
+                      <div className="font-mono text-[10px] tracking-[0.22em] text-[#94A3B8]">
+                        TGK LIVE COMPOSITOR · {previewOrientation === 'PORTRAIT_9_16' ? '9:16' : '16:9'}
+                      </div>
+                      <div className="mt-1 text-xs text-[#64748B]">
+                        Drag any overlay or pull the pink corner dot to resize
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {screenSettings.showLiveWatermark && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-2.5 bottom-2 z-20 font-mono text-[9px] font-bold tracking-widest text-white/45"
+                  >
+                    TGK STUDIO 5.0
+                  </div>
+                )}
+
+                <OverlayCanvasRenderer
+                  overlays={overlays}
+                  selectedLayerId={selectedLayer?.id ?? null}
+                  onSelectLayer={(id) => {
+                    setSelectedId(id);
+                  }}
+                  onDragMoveLayer={(id, xPercent, yPercent) =>
+                    safeUpdate(id, { xPercent, yPercent })
+                  }
+                  onResizeLayer={(id, widthPercent, heightPercent) =>
+                    safeUpdate(id, { widthPercent, heightPercent })
+                  }
+                  showSafeGuides={screenSettings.showSafeGuides}
+                  safeMarginPercent={screenSettings.safeMarginPercent}
+                  snapToGrid={screenSettings.snapToGrid}
+                  gridStepPercent={screenSettings.gridStepPercent}
+                  touchLockActive={screenSettings.touchLockDuringLive}
+                  floatingHud={{
+                    enabled: screenSettings.floatingHudEnabled,
+                    size: screenSettings.floatingHudSize,
+                    opacity: screenSettings.floatingHudOpacity,
+                    showChat: screenSettings.floatingHudShowChat,
+                    autoDim: screenSettings.floatingHudAutoDim,
+                  }}
+                  privacyShield={{
+                    active: screenSettings.privacyShieldActive,
+                    message: screenSettings.privacyShieldMessage,
+                  }}
+                  animationEpoch={animationEpoch}
+                  compact={previewOrientation === 'PORTRAIT_9_16'}
+                />
+              </div>
+            </div>
+
+            {/* Selected Layer Quick Action Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1E2235] bg-[#121524] px-3.5 py-2.5 text-xs">
+              {selectedLayer ? (
+                <>
+                  <div className="min-w-0 flex items-center gap-2">
+                    <span className="truncate font-bold text-white">{selectedLayer.title}</span>
+                    <span className="font-mono text-[10px] text-[#22D3EE] tabular-nums">
+                      ({selectedLayer.xPercent}%, {selectedLayer.yPercent}%) ·{' '}
+                      {selectedLayer.widthPercent ?? 34}×{selectedLayer.heightPercent ?? 16}%
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={Boolean(selectedLayer.locked)}
+                      onClick={() =>
+                        safeUpdate(
+                          selectedLayer.id,
+                          computeAnchorPosition(
+                            'CENTER',
+                            selectedLayer.widthPercent ?? 34,
+                            selectedLayer.heightPercent ?? 16,
+                            screenSettings.safeMarginPercent,
+                          ),
+                        )
+                      }
+                      className="rounded-lg border border-[#262A40] bg-[#181B2E] px-2.5 py-1 text-[11px] font-semibold text-[#CBD5E1] hover:border-[#22D3EE]/50 hover:text-white disabled:opacity-40 cursor-pointer"
+                    >
+                      Center
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        safeUpdate(selectedLayer.id, { locked: !selectedLayer.locked })
+                      }
+                      aria-label={selectedLayer.locked ? 'Unlock selected layer' : 'Lock selected layer'}
+                      className={`rounded-lg border p-1.5 cursor-pointer ${
+                        selectedLayer.locked
+                          ? 'border-[#8B5CF6] bg-[#8B5CF6]/20 text-[#E9D5FF]'
+                          : 'border-[#262A40] bg-[#181B2E] text-[#94A3B8] hover:text-white'
+                      }`}
+                    >
+                      {selectedLayer.locked ? (
+                        <Lock className="h-3.5 w-3.5" />
+                      ) : (
+                        <Unlock className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDuplicateLayer(selectedLayer.id)}
+                      aria-label={`Duplicate ${selectedLayer.title}`}
+                      className="rounded-lg border border-[#262A40] bg-[#181B2E] p-1.5 text-[#CBD5E1] hover:border-[#22D3EE]/50 hover:text-white cursor-pointer"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(selectedLayer.locked)}
+                      onClick={() => safeUpdate(selectedLayer.id, { visible: !selectedLayer.visible })}
+                      aria-label={`Toggle ${selectedLayer.title} visibility`}
+                      className="rounded-lg border border-[#262A40] bg-[#181B2E] p-1.5 text-[#22D3EE] disabled:opacity-40 cursor-pointer"
+                    >
+                      {selectedLayer.visible ? (
+                        <Eye className="h-3.5 w-3.5" />
+                      ) : (
+                        <EyeOff className="h-3.5 w-3.5 text-[#64748B]" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(selectedLayer.locked)}
+                      onClick={() => safeRemove(selectedLayer.id)}
+                      aria-label={`Delete ${selectedLayer.title}`}
+                      className="rounded-lg border border-[#262A40] bg-[#181B2E] p-1.5 text-[#94A3B8] hover:text-[#FCA5A5] disabled:opacity-40 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="text-[#94A3B8]">
+                  No overlay selected. Tap &ldquo;Add Source&rdquo; to place text, logos, widgets, or media.
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* 1-Tap Mobile Studio Layout Presets */}
+          <section className="rounded-2xl border border-[#23263A] bg-[#11131E] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <div className="flex items-center gap-1.5 font-bold text-white">
+                <Sparkles className="h-3.5 w-3.5 text-[#C084FC]" />
+                <span>Quick Overlay Screen Layouts</span>
+              </div>
+              <span className="font-mono text-[11px] text-[#94A3B8] tabular-nums">
+                {visibleCount}/{overlays.length} visible
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {QUICK_OVERLAY_LAYOUT_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  data-testid={`quick-layout-${preset.id.toLowerCase()}`}
+                  onClick={() => handleApplyQuickLayout(preset.id)}
+                  className="rounded-xl border border-[#24283D] bg-[#0B0D16] px-3 py-2.5 text-left transition-colors hover:border-[#8B5CF6]/70 hover:bg-[#161329] cursor-pointer"
+                >
+                  <div className="text-xs font-bold text-white truncate">{preset.label}</div>
+                  <div className="mt-0.5 text-[10px] text-[#94A3B8] truncate">{preset.subtitle}</div>
+                </button>
+              ))}
+            </div>
+          </section>
+        </div>
+
+        {/* RIGHT (5 cols): Mobile-Studio 4-Tab Overlay Deck */}
+        <div className="xl:col-span-5 space-y-3">
+          {/* 4-Tab Studio Deck Switcher */}
+          <div
+            role="tablist"
+            aria-label="Overlay editor sections"
+            className="grid grid-cols-4 gap-1 rounded-2xl border border-[#23263A] bg-[#11131E] p-1 text-xs"
+          >
+            {(
+              [
+                ['my-overlays', 'My Overlays', Layers],
+                ['layer-edit', 'Edit', Sliders],
+                ['add-source', 'Add', Plus],
+                ['screen-settings', 'Screen', Settings2],
+              ] as const
+            ).map(([id, label, Icon]) => {
+              const active = deckTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  data-testid={`overlay-deck-tab-${id}`}
+                  onClick={() => setDeckTab(id)}
+                  className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'bg-gradient-to-r from-[#8B5CF6] to-[#EC4899] text-white'
+                      : 'text-[#94A3B8] hover:bg-[#191C2C] hover:text-white'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* TAB 1: MY OVERLAYS (Source Cards with Instant ON/OFF Toggle) */}
+          {deckTab === 'my-overlays' && (
+            <section
+              data-testid="overlay-deck-my-overlays"
+              className="rounded-2xl border border-[#23263A] bg-[#11131E] p-4 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-[#1E2235] pb-2.5">
+                <div>
+                  <h2 className="text-sm font-bold text-white">
+                    My Studio Overlays ({overlays.length})
+                  </h2>
+                  <p className="text-[11px] text-[#94A3B8]">
+                    Tap a card to select, or toggle ON/OFF live on stream.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDeckTab('add-source')}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-gradient-to-r from-[#8B5CF6] to-[#EC4899] px-3 py-1.5 text-xs font-bold text-white hover:opacity-95 cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add</span>
+                </button>
+              </div>
+
+              {stackTopFirst.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#2A2F46] bg-[#0B0D16] p-6 text-center text-xs text-[#94A3B8]">
+                  No overlay layers yet. Tap <span className="font-bold text-white">Add</span> or pick a Quick Layout.
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-[440px] overflow-y-auto pr-0.5">
+                  {stackTopFirst.map((layer, idx) => {
+                    const isSelected = selectedLayer?.id === layer.id;
+                    const srcType = resolveLayerSourceType(layer);
+                    const compat = compatibilityById.get(layer.id);
+                    return (
+                      <div
+                        key={layer.id}
+                        data-testid={`overlay-layer-card-${layer.id}`}
+                        onClick={() => setSelectedId(layer.id)}
+                        className={`flex items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5 transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'border-[#22D3EE] bg-[#102030]'
+                            : 'border-[#202438] bg-[#0B0D16] hover:border-[#343A59]'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[10px] font-bold text-[#C084FC]">
+                              L{layer.zIndex + 1}
+                            </span>
+                            <span className="truncate text-xs font-bold text-white">
+                              {layer.title}
+                            </span>
+                            <span className="font-mono text-[10px] text-[#22D3EE]">{srcType}</span>
+                            {layer.locked && (
+                              <span className="font-mono text-[9px] text-[#F472B6]">LOCKED</span>
+                            )}
+                            {compat && compat.status !== 'COMPATIBLE' && (
+                              <span className="font-mono text-[9px] text-[#FBBF24]">
+                                {compat.status === 'DEGRADED_OPTIMIZED'
+                                  ? '30fps Safe'
+                                  : compat.status === 'PERMISSION_REQUIRED'
+                                    ? 'Needs Permission'
+                                    : 'Check URL'}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 truncate font-mono text-[10px] text-[#94A3B8] tabular-nums">
+                            {layer.xPercent}%,{layer.yPercent}% · {Math.round(layer.opacity * 100)}% ·{' '}
+                            {layer.content}
+                          </div>
+                        </div>
+
+                        <div
+                          className="flex items-center gap-1 shrink-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            disabled={Boolean(layer.locked)}
+                            onClick={() => safeUpdate(layer.id, { visible: !layer.visible })}
+                            aria-label={layer.visible ? `Hide ${layer.title}` : `Show ${layer.title}`}
+                            className={`min-h-[32px] rounded-lg px-2.5 text-[10px] font-extrabold transition-colors disabled:opacity-40 cursor-pointer ${
+                              layer.visible
+                                ? 'bg-[#10B981]/20 text-[#34D399] border border-[#10B981]/40'
+                                : 'bg-[#171A29] text-[#64748B] border border-[#262A40]'
+                            }`}
+                          >
+                            {layer.visible ? 'ON' : 'OFF'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === 0 || Boolean(layer.locked)}
+                            onClick={() => safeMove(layer.id, 'UP')}
+                            aria-label={`Bring ${layer.title} forward`}
+                            className="rounded-lg border border-[#262A40] bg-[#151828] p-1.5 text-[#CBD5E1] disabled:opacity-35 hover:text-white cursor-pointer"
+                          >
+                            <ArrowUp className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === stackTopFirst.length - 1 || Boolean(layer.locked)}
+                            onClick={() => safeMove(layer.id, 'DOWN')}
+                            aria-label={`Send ${layer.title} backward`}
+                            className="rounded-lg border border-[#262A40] bg-[#151828] p-1.5 text-[#CBD5E1] disabled:opacity-35 hover:text-white cursor-pointer"
+                          >
+                            <ArrowDown className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedId(layer.id);
+                              setDeckTab('layer-edit');
+                            }}
+                            aria-label={`Edit ${layer.title}`}
+                            className="rounded-lg border border-[#7C3AED]/45 bg-[#1B1433] px-2 py-1 text-[10px] font-bold text-[#E9D5FF] hover:bg-[#251B47] cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* TAB 2: LAYER EDIT (9-Point Anchor + Transform + Motion + Content) */}
+          {deckTab === 'layer-edit' && (
+            <section
+              data-testid="overlay-deck-layer-edit"
+              className="rounded-2xl border border-[#23263A] bg-[#11131E] p-4 space-y-4 text-xs"
+            >
+              {!selectedLayer ? (
+                <div className="py-8 text-center space-y-3">
+                  <div className="font-bold text-white">No Overlay Layer Selected</div>
+                  <p className="text-[#94A3B8]">
+                    Select an overlay on the stage or add a new text, image, or widget layer.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setDeckTab('add-source')}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#8B5CF6] to-[#EC4899] px-4 py-2 font-bold text-white cursor-pointer"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>Add Overlay Source</span>
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2 border-b border-[#1E2235] pb-2.5">
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-bold text-white truncate">
+                        {selectedLayer.title}
+                      </h2>
+                      <div className="font-mono text-[10px] text-[#22D3EE]">
+                        {resolveLayerSourceType(selectedLayer)} · Safe Margin {screenSettings.safeMarginPercent}%
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        data-testid="overlay-reset-transform-btn"
+                        disabled={Boolean(selectedLayer.locked)}
+                        onClick={() =>
+                          safeUpdate(selectedLayer.id, {
+                            xPercent: 6,
+                            yPercent: 10,
+                            widthPercent: 34,
+                            heightPercent: 16,
+                            scale: 1,
+                            rotationDeg: 0,
+                            opacity: 1,
+                          })
+                        }
+                        className="rounded-lg border border-[#262A40] bg-[#0B0D16] px-2.5 py-1 text-[11px] font-semibold text-[#CBD5E1] hover:border-[#22D3EE] hover:text-white disabled:opacity-40 cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          safeUpdate(selectedLayer.id, { locked: !selectedLayer.locked })
+                        }
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                          selectedLayer.locked
+                            ? 'border-[#8B5CF6] bg-[#8B5CF6]/20 text-[#E9D5FF]'
+                            : 'border-[#262A40] bg-[#0B0D16] text-[#CBD5E1] hover:text-white'
+                        }`}
+                      >
+                        {selectedLayer.locked ? (
+                          <Lock className="h-3 w-3" />
+                        ) : (
+                          <Unlock className="h-3 w-3" />
+                        )}
+                        <span>{selectedLayer.locked ? 'Locked' : 'Lock'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 9-Point Screen Anchor Grid + Fit Full Width */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-[#94A3B8]">
+                      <span>Screen Position Anchor</span>
+                      <button
+                        type="button"
+                        disabled={Boolean(selectedLayer.locked)}
+                        onClick={() =>
+                          safeUpdate(selectedLayer.id, {
+                            xPercent: screenSettings.safeMarginPercent,
+                            widthPercent: 100 - screenSettings.safeMarginPercent * 2,
+                          })
+                        }
+                        className="font-semibold text-[#22D3EE] hover:underline disabled:opacity-40 cursor-pointer"
+                      >
+                        Fit Safe Width
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {ANCHOR_GRID.map((anchor) => (
+                        <button
+                          key={anchor.id}
+                          type="button"
+                          data-testid={`anchor-${anchor.id.toLowerCase()}`}
+                          disabled={Boolean(selectedLayer.locked)}
+                          onClick={() =>
+                            safeUpdate(
+                              selectedLayer.id,
+                              computeAnchorPosition(
+                                anchor.id,
+                                selectedLayer.widthPercent ?? 34,
+                                selectedLayer.heightPercent ?? 16,
+                                screenSettings.safeMarginPercent,
+                              ),
+                            )
+                          }
+                          className="min-h-[34px] rounded-lg border border-[#24283D] bg-[#0B0D16] py-1.5 text-[11px] font-semibold text-[#CBD5E1] hover:border-[#22D3EE]/60 hover:text-white disabled:opacity-40 cursor-pointer"
+                        >
+                          {anchor.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Sliders: X / Y / W / H / Opacity / Scale / Rotation */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <div className="mb-1 flex justify-between text-[#94A3B8]">
+                        <span>Position X</span>
+                        <span className="font-mono text-white tabular-nums">
+                          {selectedLayer.xPercent}%
+                        </span>
+                      </div>
+                      <input
+                        aria-label="Position X"
+                        type="range"
+                        min={0}
+                        max={92}
+                        disabled={Boolean(selectedLayer.locked)}
+                        value={selectedLayer.xPercent}
+                        onChange={(e) =>
+                          safeUpdate(selectedLayer.id, { xPercent: Number(e.target.value) })
+                        }
+                        className="w-full accent-[#22D3EE]"
+                      />
+                    </div>
+                    <div>
+                      <div className="mb-1 flex justify-between text-[#94A3B8]">
+                        <span>Position Y</span>
+                        <span className="font-mono text-white tabular-nums">
+                          {selectedLayer.yPercent}%
+                        </span>
+                      </div>
+                      <input
+                        aria-label="Position Y"
+                        type="range"
+                        min={0}
+                        max={92}
+                        disabled={Boolean(selectedLayer.locked)}
+                        value={selectedLayer.yPercent}
+                        onChange={(e) =>
+                          safeUpdate(selectedLayer.id, { yPercent: Number(e.target.value) })
+                        }
+                        className="w-full accent-[#22D3EE]"
+                      />
+                    </div>
+                    <div>
+                      <div className="mb-1 flex justify-between text-[#94A3B8]">
+                        <span>Width</span>
+                        <span className="font-mono text-white tabular-nums">
+                          {selectedLayer.widthPercent ?? 36}%
+                        </span>
+                      </div>
+                      <input
+                        aria-label="Width"
+                        type="range"
+                        min={10}
+                        max={100}
+                        disabled={Boolean(selectedLayer.locked)}
+                        value={selectedLayer.widthPercent ?? 36}
+                        onChange={(e) =>
+                          safeUpdate(selectedLayer.id, { widthPercent: Number(e.target.value) })
+                        }
+                        className="w-full accent-[#8B5CF6]"
+                      />
+                    </div>
+                    <div>
+                      <div className="mb-1 flex justify-between text-[#94A3B8]">
+                        <span>Height</span>
+                        <span className="font-mono text-white tabular-nums">
+                          {selectedLayer.heightPercent ?? 16}%
+                        </span>
+                      </div>
+                      <input
+                        aria-label="Height"
+                        type="range"
+                        min={6}
+                        max={100}
+                        disabled={Boolean(selectedLayer.locked)}
+                        value={selectedLayer.heightPercent ?? 16}
+                        onChange={(e) =>
+                          safeUpdate(selectedLayer.id, { heightPercent: Number(e.target.value) })
+                        }
+                        className="w-full accent-[#8B5CF6]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div>
+                      <div className="mb-1 flex justify-between text-[#94A3B8]">
+                        <span>Opacity</span>
+                        <span className="font-mono text-white tabular-nums">
+                          {Math.round(selectedLayer.opacity * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        aria-label="Opacity"
+                        type="range"
+                        min={10}
+                        max={100}
+                        disabled={Boolean(selectedLayer.locked)}
+                        value={Math.round(selectedLayer.opacity * 100)}
+                        onChange={(e) =>
+                          safeUpdate(selectedLayer.id, { opacity: Number(e.target.value) / 100 })
+                        }
+                        className="w-full accent-[#22D3EE]"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <div className="mb-1 flex justify-between text-[#94A3B8]">
+                          <span>Scale</span>
+                          <span className="font-mono text-white tabular-nums">
+                            {Math.round(selectedLayer.scale * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          aria-label="Scale"
+                          type="range"
+                          min={25}
+                          max={250}
+                          step={5}
+                          disabled={Boolean(selectedLayer.locked)}
+                          value={Math.round(selectedLayer.scale * 100)}
+                          onChange={(e) =>
+                            safeUpdate(selectedLayer.id, { scale: Number(e.target.value) / 100 })
+                          }
+                          className="w-full accent-[#EC4899]"
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-[#94A3B8]">
+                          <span className="inline-flex items-center gap-1">
+                            <RotateCw className="h-3 w-3 text-[#C084FC]" />
+                            Rotate
+                          </span>
+                          <span className="font-mono text-white tabular-nums">
+                            {selectedLayer.rotationDeg}°
+                          </span>
+                        </div>
+                        <input
+                          aria-label="Rotation"
+                          type="range"
+                          min={-180}
+                          max={180}
+                          disabled={Boolean(selectedLayer.locked)}
+                          value={selectedLayer.rotationDeg}
+                          onChange={(e) =>
+                            safeUpdate(selectedLayer.id, { rotationDeg: Number(e.target.value) })
+                          }
+                          className="w-full accent-[#C084FC]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Entrance / Exit / Loop Animations */}
+                  <div className="grid grid-cols-3 gap-2 border-t border-[#1E2235] pt-3">
+                    <div>
+                      <label className="mb-1 block text-[11px] text-[#94A3B8]">In FX</label>
+                      <select
+                        disabled={Boolean(selectedLayer.locked)}
+                        value={selectedLayer.transition}
+                        onChange={(e) => {
+                          safeUpdate(selectedLayer.id, {
+                            transition: e.target.value as OverlayTransition,
+                          });
+                          setAnimationEpoch((n) => n + 1);
+                        }}
+                        className="w-full rounded-lg border border-[#262A40] bg-[#0B0D16] px-2 py-1.5 text-white"
+                      >
+                        {TRANSITION_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-[#94A3B8]">Out FX</label>
+                      <select
+                        disabled={Boolean(selectedLayer.locked)}
+                        value={selectedLayer.exitTransition ?? 'FADE_OUT'}
+                        onChange={(e) =>
+                          safeUpdate(selectedLayer.id, {
+                            exitTransition: e.target.value as ExitAnimationType,
+                          })
+                        }
+                        className="w-full rounded-lg border border-[#262A40] bg-[#0B0D16] px-2 py-1.5 text-white"
+                      >
+                        {EXIT_ANIMATIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-[#94A3B8]">Loop</label>
+                      <select
+                        disabled={Boolean(selectedLayer.locked)}
+                        value={selectedLayer.loopAnimation ?? 'NONE'}
+                        onChange={(e) =>
+                          safeUpdate(selectedLayer.id, {
+                            loopAnimation: e.target.value as LoopAnimationType,
+                          })
+                        }
+                        className="w-full rounded-lg border border-[#262A40] bg-[#0B0D16] px-2 py-1.5 text-white"
+                      >
+                        {LOOP_ANIMATIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Text / Subtext / QR URL Editor */}
+                  <div className="space-y-2 border-t border-[#1E2235] pt-3">
+                    <div>
+                      <label className="mb-1 block text-[11px] text-[#94A3B8]">
+                        Headline / Text
+                      </label>
+                      <input
+                        type="text"
+                        disabled={Boolean(selectedLayer.locked)}
+                        value={selectedLayer.content}
+                        onChange={(e) => safeUpdate(selectedLayer.id, { content: e.target.value })}
+                        className="w-full rounded-lg border border-[#262A40] bg-[#0B0D16] px-2.5 py-2 text-white focus:border-[#22D3EE] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-[#94A3B8]">
+                        Subtext / Social Tag
+                      </label>
+                      <input
+                        type="text"
+                        disabled={Boolean(selectedLayer.locked)}
+                        value={selectedLayer.subtext}
+                        onChange={(e) => safeUpdate(selectedLayer.id, { subtext: e.target.value })}
+                        className="w-full rounded-lg border border-[#262A40] bg-[#0B0D16] px-2.5 py-2 text-white focus:border-[#22D3EE] focus:outline-none"
+                      />
+                    </div>
+                    {resolveLayerSourceType(selectedLayer) === 'QR_CODE' && (
+                      <div>
+                        <label className="mb-1 block text-[11px] text-[#94A3B8]">
+                          QR Target Link
+                        </label>
+                        <input
+                          type="text"
+                          disabled={Boolean(selectedLayer.locked)}
+                          value={selectedLayer.qrPayload ?? ''}
+                          onChange={(e) =>
+                            safeUpdate(selectedLayer.id, { qrPayload: e.target.value })
+                          }
+                          className="w-full rounded-lg border border-[#262A40] bg-[#0B0D16] px-2.5 py-2 font-mono text-white focus:border-[#22D3EE] focus:outline-none"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+
+          {/* TAB 3: ADD SOURCE (Mobile-Studio Media, Text, Widgets, Upload) */}
+          {deckTab === 'add-source' && (
+            <div data-testid="overlay-deck-add-source" className="space-y-3 text-xs">
+              <section className="rounded-2xl border border-[#23263A] bg-[#11131E] p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-white">Upload Media from Device</h2>
+                  <span className="font-mono text-[10px] text-[#22D3EE]">PNG · GIF · MP4 · WAV</span>
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/gif,video/mp4,video/webm,audio/wav,audio/mpeg"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#22D3EE]/50 bg-[#0A1E29] px-4 py-2 font-bold text-[#22D3EE] hover:bg-[#0E2B3A] cursor-pointer"
+                >
+                  <Upload className="h-4 w-4" />
+                  <span>Choose Photo, Sticker GIF, Video or Audio</span>
+                </button>
+                {uploadError && <div className="text-[#FCA5A5]">{uploadError}</div>}
+              </section>
+
+              <section className="rounded-2xl border border-[#23263A] bg-[#11131E] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-white">Add Studio Source</h2>
+                  <div className="flex flex-wrap gap-1">
+                    {(
+                      [
+                        ['ALL', 'All'],
+                        ['TEXT', 'Text'],
+                        ['IMAGE', 'Media'],
+                        ['LIVE_FEED', 'Widgets'],
+                        ['VIDEO', 'Video'],
+                        ['AUDIO', 'Audio'],
+                      ] as ReadonlyArray<[SourceCategoryFilter, string]>
+                    ).map(([cat, label]) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setSourceFilter(cat)}
+                        className={`rounded-lg px-2 py-1 text-[10px] font-bold cursor-pointer ${
+                          sourceFilter === cat
+                            ? 'bg-[#8B5CF6] text-white'
+                            : 'bg-[#0B0D16] text-[#94A3B8] hover:text-white'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1.5">
+                  {filteredSources.map((src) => (
+                    <button
+                      key={src.type}
+                      type="button"
+                      onClick={() => setSourceType(src.type)}
+                      className={`min-h-[38px] rounded-xl border px-2 py-1.5 text-[11px] font-bold cursor-pointer ${
+                        sourceType === src.type
+                          ? 'border-[#22D3EE] bg-[#0D2534] text-[#22D3EE]'
+                          : 'border-[#24283D] bg-[#0B0D16] text-[#CBD5E1] hover:text-white'
+                      }`}
+                    >
+                      {src.shortLabel}
+                    </button>
+                  ))}
+                </div>
+
+                {(sourceType === 'TEXT' || sourceType === 'LOGO') && (
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] text-[#94A3B8]">Text Style Template</label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {ANIMATED_TEXT_STYLES.map((st) => (
+                        <button
+                          key={st.style}
+                          type="button"
+                          onClick={() => {
+                            setTextStyle(st.style);
+                            setNewContent(st.defaultHeadline);
+                            setNewSubtext(st.defaultSubtext);
+                          }}
+                          className={`rounded-xl border px-2.5 py-2 text-left text-[11px] font-semibold cursor-pointer ${
+                            textStyle === st.style
+                              ? 'border-[#EC4899] bg-[#25122D] text-white'
+                              : 'border-[#24283D] bg-[#0B0D16] text-[#94A3B8] hover:text-white'
+                          }`}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <form onSubmit={handleAddCreatorSource} className="space-y-2">
+                  <input
+                    type="text"
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    placeholder="Overlay Name (e.g. Live Chat Box or Sponsor QR)"
+                    className="w-full rounded-xl border border-[#262A40] bg-[#0B0D16] px-3 py-2 text-white focus:border-[#22D3EE] focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={newContent}
+                    onChange={(e) => setNewContent(e.target.value)}
+                    placeholder="Display Headline / Text"
+                    className="w-full rounded-xl border border-[#262A40] bg-[#0B0D16] px-3 py-2 text-white focus:border-[#22D3EE] focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={newSubtext}
+                    onChange={(e) => setNewSubtext(e.target.value)}
+                    placeholder="Subtitle / @username"
+                    className="w-full rounded-xl border border-[#262A40] bg-[#0B0D16] px-3 py-2 text-white focus:border-[#22D3EE] focus:outline-none"
+                  />
+                  {sourceType !== 'TEXT' && sourceType !== 'LOGO' && (
+                    <input
+                      type="text"
+                      value={newUriOrQr}
+                      onChange={(e) => setNewUriOrQr(e.target.value)}
+                      placeholder={
+                        sourceType === 'QR_CODE'
+                          ? 'https://tgkstudio.app/@tgkstudio'
+                          : sourceType === 'WEB_WIDGET'
+                            ? 'https://tgkstudio.app/widgets/alerts'
+                            : sourceType === 'EXTERNAL_RTMP'
+                              ? 'rtmps://ingest.tgkstudio.app/live/cam2'
+                              : 'content://media/external/...'
+                      }
+                      className="w-full rounded-xl border border-[#262A40] bg-[#0B0D16] px-3 py-2 font-mono text-white focus:border-[#22D3EE] focus:outline-none"
+                    />
+                  )}
+                  <button
+                    type="submit"
+                    data-testid="overlay-submit-add-source-btn"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#8B5CF6] to-[#EC4899] py-2 font-bold text-white hover:opacity-95 cursor-pointer"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>Add {sourceType.replace(/_/g, ' ')} to Screen</span>
+                  </button>
+                </form>
+              </section>
+            </div>
+          )}
+
+          {/* TAB 4: SCREEN SETTINGS (Mobile Broadcast Overlay Screen Settings) */}
+          {deckTab === 'screen-settings' && (
+            <div data-testid="overlay-deck-screen-settings" className="space-y-3 text-xs">
+              {/* 1. Floating Overlay Control Widget (Screen Live HUD) */}
+              <section className="rounded-2xl border border-[#23263A] bg-[#11131E] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-white">Floating Control Bubble</h2>
+                    <p className="text-[11px] text-[#94A3B8]">
+                      On-screen quick mute, timer &amp; live chat overlay during Screen Live.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="setting-floating-hud-toggle"
+                    onClick={() =>
+                      updateScreenSettings({
+                        floatingHudEnabled: !screenSettings.floatingHudEnabled,
+                      })
+                    }
+                    className={`min-h-[34px] rounded-xl px-3 font-extrabold cursor-pointer ${
+                      screenSettings.floatingHudEnabled
+                        ? 'bg-[#10B981]/20 text-[#34D399] border border-[#10B981]/45'
+                        : 'bg-[#171A29] text-[#94A3B8] border border-[#262A40]'
+                    }`}
+                  >
+                    {screenSettings.floatingHudEnabled ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(['COMPACT', 'STANDARD', 'LARGE'] as ReadonlyArray<FloatingWidgetSize>).map(
+                    (sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => updateScreenSettings({ floatingHudSize: sz })}
+                        className={`min-h-[36px] rounded-xl border py-1.5 text-[11px] font-bold cursor-pointer ${
+                          screenSettings.floatingHudSize === sz
+                            ? 'border-[#EC4899] bg-[#25122D] text-white'
+                            : 'border-[#24283D] bg-[#0B0D16] text-[#94A3B8] hover:text-white'
+                        }`}
+                      >
+                        {sz === 'COMPACT' ? 'Compact' : sz === 'LARGE' ? 'Large' : 'Standard'}
+                      </button>
+                    ),
+                  )}
+                </div>
+
+                <div>
+                  <div className="mb-1 flex justify-between text-[#94A3B8]">
+                    <span>Bubble Opacity</span>
+                    <span className="font-mono text-white tabular-nums">
+                      {Math.round(screenSettings.floatingHudOpacity * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    aria-label="Floating Bubble Opacity"
+                    type="range"
+                    min={30}
+                    max={100}
+                    value={Math.round(screenSettings.floatingHudOpacity * 100)}
+                    onChange={(e) =>
+                      updateScreenSettings({ floatingHudOpacity: Number(e.target.value) / 100 })
+                    }
+                    className="w-full accent-[#EC4899]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateScreenSettings({
+                        floatingHudShowChat: !screenSettings.floatingHudShowChat,
+                      })
+                    }
+                    className={`min-h-[38px] rounded-xl border px-3 py-1.5 text-left text-[11px] font-semibold cursor-pointer ${
+                      screenSettings.floatingHudShowChat
+                        ? 'border-[#22D3EE]/50 bg-[#0D2534] text-[#22D3EE]'
+                        : 'border-[#24283D] bg-[#0B0D16] text-[#94A3B8]'
+                    }`}
+                  >
+                    Chat Bubble: {screenSettings.floatingHudShowChat ? 'Shown' : 'Hidden'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateScreenSettings({
+                        floatingHudAutoDim: !screenSettings.floatingHudAutoDim,
+                      })
+                    }
+                    className={`min-h-[38px] rounded-xl border px-3 py-1.5 text-left text-[11px] font-semibold cursor-pointer ${
+                      screenSettings.floatingHudAutoDim
+                        ? 'border-[#8B5CF6]/55 bg-[#1B1433] text-[#E9D5FF]'
+                        : 'border-[#24283D] bg-[#0B0D16] text-[#94A3B8]'
+                    }`}
+                  >
+                    Auto-Dim Idle: {screenSettings.floatingHudAutoDim ? 'On' : 'Off'}
+                  </button>
+                </div>
+              </section>
+
+              {/* 2. Screen Cast Privacy Shield & Live Safety */}
+              <section className="rounded-2xl border border-[#23263A] bg-[#11131E] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-white">Privacy Shield &amp; Live Lock</h2>
+                    <p className="text-[11px] text-[#94A3B8]">
+                      Hide passwords, OTPs, or chats instantly when switching apps live.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="setting-privacy-shield-toggle"
+                    onClick={() =>
+                      updateScreenSettings({
+                        privacyShieldActive: !screenSettings.privacyShieldActive,
+                      })
+                    }
+                    className={`min-h-[34px] rounded-xl px-3 font-extrabold cursor-pointer ${
+                      screenSettings.privacyShieldActive
+                        ? 'bg-[#EF4444] text-white'
+                        : 'bg-[#171A29] text-[#94A3B8] border border-[#262A40]'
+                    }`}
+                  >
+                    {screenSettings.privacyShieldActive ? 'SHIELD ON' : 'OFF'}
+                  </button>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] text-[#94A3B8]">
+                    Privacy Cover Message
+                  </label>
+                  <input
+                    type="text"
+                    value={screenSettings.privacyShieldMessage}
+                    onChange={(e) =>
+                      updateScreenSettings({ privacyShieldMessage: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-[#262A40] bg-[#0B0D16] px-3 py-2 text-white focus:border-[#22D3EE] focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateScreenSettings({
+                        touchLockDuringLive: !screenSettings.touchLockDuringLive,
+                      })
+                    }
+                    className={`min-h-[38px] rounded-xl border px-3 py-1.5 text-left text-[11px] font-semibold cursor-pointer ${
+                      screenSettings.touchLockDuringLive
+                        ? 'border-[#8B5CF6]/60 bg-[#1B1433] text-[#E9D5FF]'
+                        : 'border-[#24283D] bg-[#0B0D16] text-[#94A3B8]'
+                    }`}
+                  >
+                    Touch Lock Overlays: {screenSettings.touchLockDuringLive ? 'Locked' : 'Unlocked'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateScreenSettings({
+                        hideNotificationsWhileLive: !screenSettings.hideNotificationsWhileLive,
+                      })
+                    }
+                    className={`min-h-[38px] rounded-xl border px-3 py-1.5 text-left text-[11px] font-semibold cursor-pointer ${
+                      screenSettings.hideNotificationsWhileLive
+                        ? 'border-[#22D3EE]/50 bg-[#0D2534] text-[#22D3EE]'
+                        : 'border-[#24283D] bg-[#0B0D16] text-[#94A3B8]'
+                    }`}
+                  >
+                    Do-Not-Disturb: {screenSettings.hideNotificationsWhileLive ? 'On' : 'Off'}
+                  </button>
+                </div>
+              </section>
+
+              {/* 3. Orientation Lock, Safe Zone & Snap Grid */}
+              <section className="rounded-2xl border border-[#23263A] bg-[#11131E] p-4 space-y-3">
+                <h2 className="text-sm font-bold text-white">Canvas Orientation &amp; Safe Zone</h2>
+
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      ['AUTO', 'Auto Rotate'],
+                      ['LOCK_LANDSCAPE', 'Lock 16:9'],
+                      ['LOCK_PORTRAIT', 'Lock 9:16'],
+                    ] as ReadonlyArray<[OverlayScreenOrientationLock, string]>
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => updateScreenSettings({ orientationLock: val })}
+                      className={`min-h-[36px] rounded-xl border py-1.5 text-[11px] font-bold cursor-pointer ${
+                        screenSettings.orientationLock === val
+                          ? 'border-[#22D3EE] bg-[#0D2534] text-[#22D3EE]'
+                          : 'border-[#24283D] bg-[#0B0D16] text-[#94A3B8] hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <div className="mb-1 text-[11px] text-[#94A3B8]">Safe-Zone Margin</div>
+                    <div className="grid grid-cols-4 gap-1">
+                      {([0, 4, 6, 10] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => updateScreenSettings({ safeMarginPercent: m })}
+                          className={`rounded-lg border py-1.5 font-mono text-[10px] font-bold cursor-pointer ${
+                            screenSettings.safeMarginPercent === m
+                              ? 'border-[#22D3EE] bg-[#0D2534] text-[#22D3EE]'
+                              : 'border-[#24283D] bg-[#0B0D16] text-[#94A3B8]'
+                          }`}
+                        >
+                          {m}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="mb-1 text-[11px] text-[#94A3B8]">Snap Grid Step</div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {([2, 5, 10] as const).map((step) => (
+                        <button
+                          key={step}
+                          type="button"
+                          onClick={() =>
+                            updateScreenSettings({ snapToGrid: true, gridStepPercent: step })
+                          }
+                          className={`rounded-lg border py-1.5 font-mono text-[10px] font-bold cursor-pointer ${
+                            screenSettings.snapToGrid && screenSettings.gridStepPercent === step
+                              ? 'border-[#8B5CF6] bg-[#1B1433] text-[#E9D5FF]'
+                              : 'border-[#24283D] bg-[#0B0D16] text-[#94A3B8]'
+                          }`}
+                        >
+                          {step}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateScreenSettings({ showLiveWatermark: !screenSettings.showLiveWatermark })
+                  }
+                  className="flex w-full items-center justify-between rounded-xl border border-[#24283D] bg-[#0B0D16] px-3 py-2 text-[11px] font-semibold text-[#CBD5E1] cursor-pointer"
+                >
+                  <span>TGK Studio Corner Watermark</span>
+                  <span className={screenSettings.showLiveWatermark ? 'text-[#22D3EE]' : 'text-[#64748B]'}>
+                    {screenSettings.showLiveWatermark ? 'Visible' : 'Hidden'}
+                  </span>
+                </button>
+              </section>
+
+              {/* 4. GPU Memory Budget & Expandable Android Media Compatibility */}
+              <section className="rounded-2xl border border-[#23263A] bg-[#11131E] p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Cpu className="h-4 w-4 text-[#22D3EE]" />
+                    <span className="font-bold text-white">Overlay GPU Memory</span>
+                  </div>
+                  <span
+                    className={`font-mono text-[11px] tabular-nums ${
+                      memoryPlan.withinBudget ? 'text-[#22D3EE]' : 'text-[#FCA5A5]'
+                    }`}
+                  >
+                    {memoryPlan.totalOptimizedMb.toFixed(1)} / {memoryPlan.budgetMb} MB
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#07080F]">
+                  <div
+                    className={`h-full rounded-full transition-all ${memoryBarWidthClass(memoryPlan.utilizationPercent)} ${
+                      memoryPlan.withinBudget ? 'bg-[#22D3EE]' : 'bg-[#EF4444]'
+                    }`}
+                  />
+                </div>
+                {memoryPlan.warning && (
+                  <p className="text-[11px] text-[#FCA5A5]">{memoryPlan.warning}</p>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowAdvancedCompat((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#C084FC] hover:text-white cursor-pointer"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <span>
+                    {showAdvancedCompat
+                      ? 'Hide Android Media Permissions & Asset Licenses'
+                      : 'Android Media Permissions & Asset Licenses'}
+                  </span>
+                </button>
+
+                {showAdvancedCompat && (
+                  <div className="space-y-3 border-t border-[#1E2235] pt-3">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(
+                        [
+                          ['readMediaImages', 'READ_MEDIA_IMAGES'],
+                          ['readMediaVideo', 'READ_MEDIA_VIDEO'],
+                          ['readMediaAudio', 'READ_MEDIA_AUDIO'],
+                          ['readMediaVisualUserSelected', 'PHOTO_PICKER'],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() =>
+                            setPermissions((prev) => ({ ...prev, [key]: !prev[key] }))
+                          }
+                          className={`rounded-lg border px-2 py-1.5 text-left font-mono text-[10px] cursor-pointer ${
+                            permissions[key]
+                              ? 'border-[#22D3EE]/50 bg-[#0D2534] text-[#22D3EE]'
+                              : 'border-[#EF4444]/50 bg-[#EF4444]/10 text-[#FCA5A5]'
+                          }`}
+                        >
+                          {permissions[key] ? 'OK · ' : 'OFF · '}
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {LICENSED_ASSET_CATALOG.map((asset) => (
+                        <div
+                          key={asset.id}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-[#202438] bg-[#0B0D16] px-2.5 py-1.5"
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate font-semibold text-white">{asset.title}</div>
+                            <div className="font-mono text-[9px] text-[#22D3EE]">
+                              {asset.licenseId}
+                            </div>
+                          </div>
+                          <span className="shrink-0 font-mono text-[9px] text-[#34D399]">
+                            SAFE OK
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

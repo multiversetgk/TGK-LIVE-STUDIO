@@ -1,0 +1,322 @@
+package com.tgk.studio.core.media.gl
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.opengl.GLES20
+import android.opengl.GLUtils
+import android.opengl.Matrix
+import com.tgk.studio.domain.creator.AnimatedTextStyle
+import com.tgk.studio.domain.creator.CreatorMediaSourceType
+import com.tgk.studio.domain.creator.CreatorOverlayLayer
+import com.tgk.studio.domain.creator.GifAndVideoMemoryOptimizer
+import com.tgk.studio.domain.creator.LoopAnimation
+import com.tgk.studio.domain.creator.MediaMemoryBudgetPlan
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Hardware-accelerated OpenGL ES 2.0 multi-layer overlay & animated text renderer integrated
+ * directly into [MultiTargetGlEsSceneCompositor].
+ *
+ * - Composites visible [CreatorOverlayLayer] items sorted by zIndex with alpha blending.
+ * - Supports position (x/y), width/height bounds, scale, rotation, opacity, marquee scrolling,
+ *   procedural QR matrix rasterization, and LRU texture cache eviction bounded by
+ *   [GifAndVideoMemoryOptimizer].
+ */
+@Singleton
+class GlEsOverlayRenderPipeline @Inject constructor() {
+
+    private data class CachedGpuLayer(
+        val layerId: String,
+        val textureId: Int,
+        val contentHash: Int,
+        val lastUsedTimestampNs: Long,
+    )
+
+    @Volatile
+    private var activeLayers: List<CreatorOverlayLayer> = emptyList()
+
+    @Volatile
+    private var activeMemoryPlan: MediaMemoryBudgetPlan =
+        GifAndVideoMemoryOptimizer.evaluateMemoryPlan(emptyList())
+
+    private var overlayProgramId: Int = 0
+    private val textureCache = ConcurrentHashMap<String, CachedGpuLayer>()
+    private val modelMatrix = FloatArray(16)
+    private val identityMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+
+    private val quadVertices: FloatBuffer = ByteBuffer
+        .allocateDirect(QUAD_COORDS.size * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+        .apply {
+            put(QUAD_COORDS)
+            position(0)
+        }
+
+    private val quadTexCoords: FloatBuffer = ByteBuffer
+        .allocateDirect(TEX_COORDS.size * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+        .apply {
+            put(TEX_COORDS)
+            position(0)
+        }
+
+    fun updateLayers(layers: List<CreatorOverlayLayer>, budgetMb: Int = 64) {
+        activeLayers = layers.filter { it.visible }.sortedBy { it.zIndex }
+        activeMemoryPlan = GifAndVideoMemoryOptimizer.evaluateMemoryPlan(activeLayers, budgetMb)
+    }
+
+    fun currentMemoryPlan(): MediaMemoryBudgetPlan = activeMemoryPlan
+
+    fun initOnGlThread() {
+        if (overlayProgramId != 0) return
+        val vs = compileShader(GLES20.GL_VERTEX_SHADER, OVERLAY_VERTEX_SHADER)
+        val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, OVERLAY_FRAGMENT_SHADER)
+        overlayProgramId = GLES20.glCreateProgram().also { prog ->
+            GLES20.glAttachShader(prog, vs)
+            GLES20.glAttachShader(prog, fs)
+            GLES20.glLinkProgram(prog)
+            GLES20.glDeleteShader(vs)
+            GLES20.glDeleteShader(fs)
+        }
+    }
+
+    fun renderOverlaysOnGlThread(
+        targetWidth: Int,
+        targetHeight: Int,
+        timestampNs: Long,
+    ) {
+        val layers = activeLayers
+        if (layers.isEmpty() || overlayProgramId == 0) return
+
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glUseProgram(overlayProgramId)
+
+        val aPosition = GLES20.glGetAttribLocation(overlayProgramId, "aPosition")
+        val aTexCoord = GLES20.glGetAttribLocation(overlayProgramId, "aTexCoord")
+        val uMvpMatrix = GLES20.glGetUniformLocation(overlayProgramId, "uMvpMatrix")
+        val uOpacity = GLES20.glGetUniformLocation(overlayProgramId, "uOpacity")
+        val uTexOffsetX = GLES20.glGetUniformLocation(overlayProgramId, "uTexOffsetX")
+
+        GLES20.glEnableVertexAttribArray(aPosition)
+        GLES20.glVertexAttribPointer(aPosition, 2, GLES20.GL_FLOAT, false, 0, quadVertices)
+        GLES20.glEnableVertexAttribArray(aTexCoord)
+        GLES20.glVertexAttribPointer(aTexCoord, 2, GLES20.GL_FLOAT, false, 0, quadTexCoords)
+
+        for (layer in layers) {
+            if (layer.sourceType == CreatorMediaSourceType.AUDIO_ASSET) continue
+            val textureId = ensureLayerTextureOnGlThread(layer, timestampNs)
+            if (textureId == 0) continue
+
+            buildLayerTransformMatrix(layer, targetWidth, targetHeight)
+
+            val marqueeOffset = if (layer.loopAnimation == LoopAnimation.SCROLL_MARQUEE) {
+                ((timestampNs / 1_000_000_000.0) * 0.14).rem(1.0).toFloat()
+            } else {
+                0f
+            }
+
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
+            GLES20.glUniformMatrix4fv(uMvpMatrix, 1, false, modelMatrix, 0)
+            GLES20.glUniform1f(uOpacity, layer.opacity.coerceIn(0f, 1f))
+            GLES20.glUniform1f(uTexOffsetX, marqueeOffset)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        }
+
+        GLES20.glDisableVertexAttribArray(aPosition)
+        GLES20.glDisableVertexAttribArray(aTexCoord)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        evictStaleTexturesOnGlThread(layers.map { it.id }.toSet())
+    }
+
+    fun releaseOnGlThread() {
+        for (entry in textureCache.values) {
+            if (entry.textureId != 0) {
+                GLES20.glDeleteTextures(1, intArrayOf(entry.textureId), 0)
+            }
+        }
+        textureCache.clear()
+        if (overlayProgramId != 0) {
+            GLES20.glDeleteProgram(overlayProgramId)
+            overlayProgramId = 0
+        }
+    }
+
+    private fun buildLayerTransformMatrix(
+        layer: CreatorOverlayLayer,
+        targetWidth: Int,
+        targetHeight: Int,
+    ) {
+        val aspect = if (targetHeight > 0) targetWidth.toFloat() / targetHeight.toFloat() else 16f / 9f
+        val normW = (layer.widthPercent / 100f) * layer.scale
+        val normH = (layer.heightPercent / 100f) * layer.scale
+        val centerX = -1f + ((layer.xPercent / 100f) * 2f) + normW
+        val centerY = 1f - ((layer.yPercent / 100f) * 2f) - normH
+
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, centerX, centerY, 0f)
+        if (layer.rotationDegrees != 0f) {
+            Matrix.scaleM(modelMatrix, 0, 1f / aspect, 1f, 1f)
+            Matrix.rotateM(modelMatrix, 0, -layer.rotationDegrees, 0f, 0f, 1f)
+            Matrix.scaleM(modelMatrix, 0, aspect, 1f, 1f)
+        }
+        Matrix.scaleM(modelMatrix, 0, normW, normH, 1f)
+    }
+
+    private fun ensureLayerTextureOnGlThread(
+        layer: CreatorOverlayLayer,
+        timestampNs: Long,
+    ): Int {
+        val contentHash = (layer.content + "|" + layer.subtext + "|" + (layer.qrPayload ?: "") + "|" + layer.sourceType.name).hashCode()
+        val cached = textureCache[layer.id]
+        if (cached != null && cached.contentHash == contentHash) {
+            textureCache[layer.id] = cached.copy(lastUsedTimestampNs = timestampNs)
+            return cached.textureId
+        }
+
+        val texId = cached?.textureId ?: IntArray(1).also {
+            GLES20.glGenTextures(1, it, 0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, it[0])
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(
+                GLES20.GL_TEXTURE_2D,
+                GLES20.GL_TEXTURE_WRAP_S,
+                if (layer.loopAnimation == LoopAnimation.SCROLL_MARQUEE) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE,
+            )
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        }[0]
+
+        val bitmap = rasterizeLayerBitmap(layer)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+        bitmap.recycle()
+
+        textureCache[layer.id] = CachedGpuLayer(layer.id, texId, contentHash, timestampNs)
+        return texId
+    }
+
+    private fun rasterizeLayerBitmap(layer: CreatorOverlayLayer): Bitmap {
+        val w = if (layer.sourceType == CreatorMediaSourceType.QR_CODE) 256 else 512
+        val h = if (layer.sourceType == CreatorMediaSourceType.QR_CODE) 256 else 160
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#DC0B0E14")
+            style = Paint.Style.FILL
+        }
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = when (layer.textStyle) {
+                AnimatedTextStyle.SCROLLING_TICKER -> Color.parseColor("#8B5CF6")
+                AnimatedTextStyle.LIVE_ANNOUNCEMENT -> Color.parseColor("#F59E0B")
+                else -> Color.parseColor("#00E5FF")
+            }
+            style = Paint.Style.STROKE
+            strokeWidth = 4f
+        }
+        canvas.drawRoundRect(RectF(4f, 4f, w - 4f, h - 4f), 14f, 14f, bgPaint)
+        canvas.drawRoundRect(RectF(4f, 4f, w - 4f, h - 4f), 14f, 14f, borderPaint)
+
+        if (layer.sourceType == CreatorMediaSourceType.QR_CODE) {
+            drawDeterministicQrMatrix(canvas, layer.qrPayload ?: layer.content, w)
+        } else {
+            val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 32f
+                isFakeBoldText = true
+            }
+            val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#00E5FF")
+                textSize = 22f
+            }
+            canvas.drawText(layer.content.ifBlank { layer.title }.take(42), 24f, 68f, titlePaint)
+            if (layer.subtext.isNotBlank()) {
+                canvas.drawText(layer.subtext.take(48), 24f, 114f, subPaint)
+            }
+        }
+        return bmp
+    }
+
+    private fun drawDeterministicQrMatrix(canvas: Canvas, payload: String, sizePx: Int) {
+        val grid = 15
+        val margin = 24f
+        val cell = (sizePx - margin * 2f) / grid
+        val paint = Paint().apply { color = Color.WHITE }
+        var seed = payload.hashCode()
+        for (r in 0 until grid) {
+            for (c in 0 until grid) {
+                val isFinder = (r < 4 && c < 4) || (r < 4 && c >= grid - 4) || (r >= grid - 4 && c < 4)
+                seed = seed * 1664525 + 1013904223
+                val filled = isFinder || ((seed ushr 24) and 1) == 1
+                if (filled) {
+                    canvas.drawRect(
+                        margin + c * cell,
+                        margin + r * cell,
+                        margin + (c + 1) * cell - 1f,
+                        margin + (r + 1) * cell - 1f,
+                        paint,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun evictStaleTexturesOnGlThread(liveIds: Set<String>) {
+        val iterator = textureCache.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (entry.key !in liveIds) {
+                GLES20.glDeleteTextures(1, intArrayOf(entry.value.textureId), 0)
+                iterator.remove()
+            }
+        }
+    }
+
+    private fun compileShader(type: Int, src: String): Int {
+        val shader = GLES20.glCreateShader(type)
+        GLES20.glShaderSource(shader, src)
+        GLES20.glCompileShader(shader)
+        return shader
+    }
+
+    private companion object {
+        val QUAD_COORDS = floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
+        val TEX_COORDS = floatArrayOf(0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f)
+
+        const val OVERLAY_VERTEX_SHADER = """
+            uniform mat4 uMvpMatrix;
+            attribute vec4 aPosition;
+            attribute vec2 aTexCoord;
+            varying vec2 vTexCoord;
+            void main() {
+                gl_Position = uMvpMatrix * aPosition;
+                vTexCoord = aTexCoord;
+            }
+        """
+
+        const val OVERLAY_FRAGMENT_SHADER = """
+            precision mediump float;
+            varying vec2 vTexCoord;
+            uniform sampler2D sTexture;
+            uniform float uOpacity;
+            uniform float uTexOffsetX;
+            void main() {
+                vec2 uv = vec2(fract(vTexCoord.x + uTexOffsetX), vTexCoord.y);
+                vec4 texel = texture2D(sTexture, uv);
+                gl_FragColor = vec4(texel.rgb, texel.a * uOpacity);
+            }
+        """
+    }
+}

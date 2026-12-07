@@ -1,0 +1,36 @@
+package com.tgk.studio.domain.multioutput
+
+import com.tgk.studio.core.result.TgkResult
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Pure domain contract for TGK STUDIO's Dynamic Multi-Output Engine.
+ * Consumed by :feature-multistream Jetpack Compose UI without coupling UI to
+ * MediaCodec, OpenGL ES, or RTMP transport internals.
+ */
+interface MultiOutputEngine {
+    val snapshot: StateFlow<MultiOutputEngineSnapshot>
+
+    suspend fun addDestination(config: OutputDestinationConfig): TgkResult<OutputDestinationConfig>
+    suspend fun removeDestination(outputId: String): TgkResult<Unit>
+    suspend fun updateDestinationProfile(
+        outputId: String,
+        profile: OutputEncodingProfile,
+    ): TgkResult<OutputDestinationConfig>
+
+    suspend fun setDestinationSelected(outputId: String, selected: Boolean): TgkResult<Unit>
+
+    suspend fun startOutput(outputId: String): TgkResult<Unit>
+    suspend fun stopOutput(outputId: String, reason: String = "user_requested"): TgkResult<Unit>
+    suspend fun startAllSelected(): Map<String, TgkResult<Unit>>
+    suspend fun stopAllOutputs(reason: String = "user_requested"): TgkResult<Unit>
+    suspend fun retryFailedOutput(outputId: String): TgkResult<Unit>
+
+    suspend fun assignOrientationScenes(
+        landscapeSceneId: String?,
+        portraitSceneId: String?,
+    ) {}
+
+    suspend fun applyAdaptiveSuggestion(suggestion: AdaptiveQualitySuggestion): TgkResult<Unit>
+    suspend fun release()
+}

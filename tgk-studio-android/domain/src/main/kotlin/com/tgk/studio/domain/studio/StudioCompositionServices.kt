@@ -1,0 +1,330 @@
+package com.tgk.studio.domain.studio
+
+import com.tgk.studio.core.result.TgkError
+import com.tgk.studio.core.result.TgkResult
+import com.tgk.studio.domain.model.OrientationProfile
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.util.UUID
+
+enum class SceneSourceKind {
+    CAMERA_FRONT,
+    CAMERA_BACK,
+    SCREEN_CAPTURE,
+    IMAGE_PNG_GIF,
+    TEXT_LAYER,
+    AUDIO_BUS,
+    COLOR_SLATE,
+}
+
+data class SceneSourceItem(
+    val id: String,
+    val label: String,
+    val kind: SceneSourceKind,
+    val visible: Boolean = true,
+)
+
+data class StudioSceneModel(
+    val id: String,
+    val name: String,
+    val orientation: OrientationProfile,
+    val sources: List<SceneSourceItem>,
+)
+
+data class SavedSceneProfile(
+    val profileId: String,
+    val profileName: String,
+    val scenes: List<StudioSceneModel>,
+    val activeSceneId: String,
+    val savedAtEpochMs: Long,
+)
+
+data class SceneWorkspaceState(
+    val scenes: List<StudioSceneModel> = defaultScenes(),
+    val activeSceneId: String = "sc-main-cam",
+    val savedProfiles: List<SavedSceneProfile> = emptyList(),
+) {
+    val activeScene: StudioSceneModel
+        get() = scenes.firstOrNull { it.id == activeSceneId } ?: scenes.first()
+
+    companion object {
+        fun defaultScenes(): List<StudioSceneModel> = listOf(
+            StudioSceneModel(
+                id = "sc-main-cam",
+                name = "Main Camera 16:9",
+                orientation = OrientationProfile.LANDSCAPE_16_9,
+                sources = listOf(
+                    SceneSourceItem("src-cam-1", "Primary Camera", SceneSourceKind.CAMERA_FRONT),
+                    SceneSourceItem("src-mic-1", "Microphone Bus", SceneSourceKind.AUDIO_BUS),
+                ),
+            ),
+            StudioSceneModel(
+                id = "sc-gameplay",
+                name = "Gameplay + Facecam",
+                orientation = OrientationProfile.LANDSCAPE_16_9,
+                sources = listOf(
+                    SceneSourceItem("src-screen-1", "MediaProjection Screen", SceneSourceKind.SCREEN_CAPTURE),
+                    SceneSourceItem("src-cam-pip", "Facecam PiP", SceneSourceKind.CAMERA_FRONT),
+                ),
+            ),
+            StudioSceneModel(
+                id = "sc-vertical",
+                name = "Vertical Live 9:16",
+                orientation = OrientationProfile.PORTRAIT_9_16,
+                sources = listOf(
+                    SceneSourceItem("src-cam-vert", "Portrait Camera", SceneSourceKind.CAMERA_FRONT),
+                ),
+            ),
+        )
+    }
+}
+
+/**
+ * Shared application service coordinating live scene creation, duplication, renaming,
+ * source attachment/removal, profile persistence, and live switching across Live Studio & Scene Editor.
+ */
+class StudioSceneService(
+    private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
+) {
+    private val _state = MutableStateFlow(SceneWorkspaceState())
+    val state: StateFlow<SceneWorkspaceState> = _state.asStateFlow()
+
+    fun createScene(name: String, orientation: OrientationProfile): TgkResult<StudioSceneModel> {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) {
+            return TgkResult.Failure(
+                TgkError.Validation("SCENE_NAME_BLANK", "Scene name must not be blank.", "name"),
+            )
+        }
+        val created = StudioSceneModel(
+            id = "sc-${UUID.randomUUID().toString().take(8)}",
+            name = trimmed,
+            orientation = orientation,
+            sources = listOf(
+                SceneSourceItem(
+                    id = "src-${UUID.randomUUID().toString().take(6)}",
+                    label = "Primary Camera",
+                    kind = SceneSourceKind.CAMERA_FRONT,
+                ),
+            ),
+        )
+        _state.update { it.copy(scenes = it.scenes + created) }
+        return TgkResult.Success(created)
+    }
+
+    fun duplicateScene(sceneId: String): TgkResult<StudioSceneModel> {
+        val source = _state.value.scenes.firstOrNull { it.id == sceneId }
+            ?: return TgkResult.Failure(
+                TgkError.Validation("SCENE_NOT_FOUND", "Scene '$sceneId' not found.", "sceneId"),
+            )
+        val duplicate = source.copy(
+            id = "sc-${UUID.randomUUID().toString().take(8)}",
+            name = "${source.name} (Copy)",
+            sources = source.sources.map { it.copy(id = "src-${UUID.randomUUID().toString().take(6)}") },
+        )
+        _state.update { it.copy(scenes = it.scenes + duplicate) }
+        return TgkResult.Success(duplicate)
+    }
+
+    fun renameScene(sceneId: String, newName: String): TgkResult<Unit> {
+        val trimmed = newName.trim()
+        if (trimmed.isBlank()) {
+            return TgkResult.Failure(
+                TgkError.Validation("SCENE_NAME_BLANK", "Scene name must not be blank.", "newName"),
+            )
+        }
+        if (_state.value.scenes.none { it.id == sceneId }) {
+            return TgkResult.Failure(
+                TgkError.Validation("SCENE_NOT_FOUND", "Scene '$sceneId' not found.", "sceneId"),
+            )
+        }
+        _state.update { current ->
+            current.copy(
+                scenes = current.scenes.map { if (it.id == sceneId) it.copy(name = trimmed) else it },
+            )
+        }
+        return TgkResult.Success(Unit)
+    }
+
+    fun addSource(sceneId: String, label: String, kind: SceneSourceKind): TgkResult<SceneSourceItem> {
+        if (_state.value.scenes.none { it.id == sceneId }) {
+            return TgkResult.Failure(
+                TgkError.Validation("SCENE_NOT_FOUND", "Scene '$sceneId' not found.", "sceneId"),
+            )
+        }
+        val item = SceneSourceItem(
+            id = "src-${UUID.randomUUID().toString().take(6)}",
+            label = label.trim().ifBlank { kind.name },
+            kind = kind,
+        )
+        _state.update { current ->
+            current.copy(
+                scenes = current.scenes.map {
+                    if (it.id == sceneId) it.copy(sources = it.sources + item) else it
+                },
+            )
+        }
+        return TgkResult.Success(item)
+    }
+
+    fun removeSource(sceneId: String, sourceId: String) {
+        _state.update { current ->
+            current.copy(
+                scenes = current.scenes.map { scene ->
+                    if (scene.id == sceneId) {
+                        scene.copy(sources = scene.sources.filterNot { it.id == sourceId })
+                    } else {
+                        scene
+                    }
+                },
+            )
+        }
+    }
+
+    fun switchActiveScene(sceneId: String): TgkResult<StudioSceneModel> {
+        val target = _state.value.scenes.firstOrNull { it.id == sceneId }
+            ?: return TgkResult.Failure(
+                TgkError.Validation("SCENE_NOT_FOUND", "Scene '$sceneId' not found.", "sceneId"),
+            )
+        _state.update { it.copy(activeSceneId = target.id) }
+        return TgkResult.Success(target)
+    }
+
+    fun saveSceneProfile(profileName: String): TgkResult<SavedSceneProfile> {
+        val trimmed = profileName.trim()
+        if (trimmed.isBlank()) {
+            return TgkResult.Failure(
+                TgkError.Validation("PROFILE_NAME_BLANK", "Profile name must not be blank.", "profileName"),
+            )
+        }
+        val snapshot = _state.value
+        val profile = SavedSceneProfile(
+            profileId = "prof-${UUID.randomUUID().toString().take(8)}",
+            profileName = trimmed,
+            scenes = snapshot.scenes,
+            activeSceneId = snapshot.activeSceneId,
+            savedAtEpochMs = clockEpochMs(),
+        )
+        _state.update { it.copy(savedProfiles = listOf(profile) + it.savedProfiles) }
+        return TgkResult.Success(profile)
+    }
+
+    fun loadSceneProfile(profileId: String): TgkResult<Unit> {
+        val profile = _state.value.savedProfiles.firstOrNull { it.profileId == profileId }
+            ?: return TgkResult.Failure(
+                TgkError.Validation("PROFILE_NOT_FOUND", "Scene profile '$profileId' not found.", "profileId"),
+            )
+        _state.update {
+            it.copy(
+                scenes = profile.scenes,
+                activeSceneId = profile.activeSceneId,
+            )
+        }
+        return TgkResult.Success(Unit)
+    }
+}
+
+enum class OverlayMediaType {
+    TEXT,
+    LOGO,
+    IMAGE_PNG,
+    ANIMATED_GIF,
+}
+
+enum class OverlayTransitionType {
+    NONE,
+    FADE,
+    SLIDE_LEFT,
+    SLIDE_UP,
+    SCALE_POP,
+}
+
+data class OverlayLayerModel(
+    val id: String,
+    val title: String,
+    val mediaType: OverlayMediaType,
+    val textContent: String = "",
+    val subtext: String = "",
+    val assetUri: String? = null,
+    val positionXPercent: Float = 8f,
+    val positionYPercent: Float = 8f,
+    val opacity: Float = 1f,
+    val scale: Float = 1f,
+    val rotationDegrees: Float = 0f,
+    val transition: OverlayTransitionType = OverlayTransitionType.FADE,
+    val visible: Boolean = true,
+)
+
+/**
+ * Shared application service managing GPU-composited broadcast overlay layers:
+ * PNG, GIF, Text, Logo positioning, transitions, z-order, opacity, scale, and rotation.
+ */
+class StudioOverlayService {
+    private val _layers = MutableStateFlow(
+        listOf(
+            OverlayLayerModel(
+                id = "ov-logo",
+                title = "TGK Brand Logo",
+                mediaType = OverlayMediaType.LOGO,
+                textContent = "TGK STUDIO",
+                subtext = "LIVE PRODUCTION",
+                positionXPercent = 4f,
+                positionYPercent = 5f,
+                transition = OverlayTransitionType.FADE,
+            ),
+            OverlayLayerModel(
+                id = "ov-lower-third",
+                title = "Host Lower Third",
+                mediaType = OverlayMediaType.TEXT,
+                textContent = "TGK STUDIO Broadcast Desk",
+                subtext = "16:9 + 9:16 Multi-Output",
+                positionXPercent = 4f,
+                positionYPercent = 80f,
+                transition = OverlayTransitionType.SLIDE_UP,
+            ),
+        ),
+    )
+    val layers: StateFlow<List<OverlayLayerModel>> = _layers.asStateFlow()
+
+    fun addLayer(layer: OverlayLayerModel) {
+        _layers.update { it + layer }
+    }
+
+    fun removeLayer(id: String) {
+        _layers.update { list -> list.filterNot { it.id == id } }
+    }
+
+    fun updateLayer(id: String, transform: (OverlayLayerModel) -> OverlayLayerModel) {
+        _layers.update { list ->
+            list.map { existing ->
+                if (existing.id == id) {
+                    val updated = transform(existing)
+                    updated.copy(
+                        positionXPercent = updated.positionXPercent.coerceIn(0f, 100f),
+                        positionYPercent = updated.positionYPercent.coerceIn(0f, 100f),
+                        opacity = updated.opacity.coerceIn(0f, 1f),
+                        scale = updated.scale.coerceIn(0.25f, 2.5f),
+                        rotationDegrees = updated.rotationDegrees.coerceIn(-180f, 180f),
+                    )
+                } else {
+                    existing
+                }
+            }
+        }
+    }
+
+    fun moveLayerOrder(id: String, delta: Int) {
+        _layers.update { list ->
+            val index = list.indexOfFirst { it.id == id }
+            if (index == -1) return@update list
+            val targetIndex = (index + delta).coerceIn(0, list.lastIndex)
+            if (targetIndex == index) return@update list
+            val mutable = list.toMutableList()
+            val item = mutable.removeAt(index)
+            mutable.add(targetIndex, item)
+            mutable
+        }
+    }
+}

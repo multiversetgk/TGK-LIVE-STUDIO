@@ -1,0 +1,6 @@
+{
+  "name": "TGK STUDIO – Native Android Architecture Foundation",
+  "description": "Production multi-module Kotlin and Jetpack Compose Gradle project foundation, dependency catalog, Material 3 dark theme, adaptive navigation system, and interactive architecture workbench for TGK STUDIO.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

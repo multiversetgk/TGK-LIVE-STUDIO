@@ -1,0 +1,370 @@
+package com.tgk.studio.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Binder
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import com.tgk.studio.MainActivity
+import com.tgk.studio.core.coroutines.DispatcherProvider
+import com.tgk.studio.core.media.gl.MultiTargetGlEsSceneCompositor
+import com.tgk.studio.domain.gaming.GamingScreencastController
+import com.tgk.studio.domain.streaming.MediaEngine
+import com.tgk.studio.domain.streaming.StreamLifecycleState
+import com.tgk.studio.overlay.FloatingGamingOverlayManager
+import com.tgk.studio.permissions.MediaProjectionConsentToken
+import com.tgk.studio.permissions.StudioPermissionManager
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * Production Android 14/15 Foreground Service owning the active broadcast, MediaProjection
+ * screencast, OpenGL ES privacy slate sync, and SYSTEM_ALERT_WINDOW floating control panel lifecycle.
+ *
+ * Lifecycle Guarantees:
+ * - Promotes to foreground with exact runtime-validated foregroundServiceType flags
+ *   BEFORE acquiring MediaProjection (required on Android 14+).
+ * - Syncs Privacy Screen & FLAG_SECURE protected content flags directly into
+ *   MultiTargetGlEsSceneCompositor so captured frames are blocked immediately without dropping RTMP.
+ * - Attaches/detaches FloatingGamingOverlayManager safely on user toggle, permission revocation,
+ *   Android 15 FGS timeout, or service destroy.
+ */
+@AndroidEntryPoint
+class BroadcastForegroundService : Service() {
+
+    @Inject lateinit var mediaEngine: MediaEngine
+    @Inject lateinit var permissionManager: StudioPermissionManager
+    @Inject lateinit var dispatchers: DispatcherProvider
+    @Inject lateinit var reliabilityMonitor: com.tgk.studio.reliability.AndroidDeviceReliabilityMonitor
+    @Inject lateinit var gamingScreencastController: GamingScreencastController
+    @Inject lateinit var floatingOverlayManager: FloatingGamingOverlayManager
+    @Inject lateinit var sceneCompositor: MultiTargetGlEsSceneCompositor
+
+    private val binder = LocalBinder()
+    private lateinit var serviceScope: CoroutineScope
+    private var activeMediaProjection: MediaProjection? = null
+
+    inner class LocalBinder : Binder() {
+        fun getService(): BroadcastForegroundService = this@BroadcastForegroundService
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        serviceScope = CoroutineScope(SupervisorJob() + dispatchers.main)
+        ensureNotificationChannel()
+        observeEngineStateForNotification()
+        observeGamingScreencastState()
+        reliabilityMonitor.startMonitoring { directive ->
+            if (directive.action == com.tgk.studio.domain.reliability.ReliabilityActionKind.GRACEFUL_BROADCAST_SHUTDOWN) {
+                serviceScope.launch {
+                    performGracefulShutdown(reason = directive.reason)
+                }
+            }
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder = binder
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP_BROADCAST -> {
+                serviceScope.launch {
+                    performGracefulShutdown(reason = "notification_stop")
+                }
+                return START_NOT_STICKY
+            }
+
+            ACTION_TOGGLE_PRIVACY_SCREEN -> {
+                val current = gamingScreencastController.state.value.privacyScreen.enabled
+                gamingScreencastController.setPrivacyScreenEnabled(!current)
+            }
+
+            ACTION_PREPARE_FOREGROUND -> {
+                val includeCamera = intent.getBooleanExtra(EXTRA_INCLUDE_CAMERA, false)
+                val includeMic = intent.getBooleanExtra(EXTRA_INCLUDE_MICROPHONE, false)
+                val includeProjection = intent.getBooleanExtra(EXTRA_INCLUDE_PROJECTION, false)
+                promoteToForeground(
+                    statusText = "Preparing native broadcast pipeline",
+                    includeCamera = includeCamera,
+                    includeMic = includeMic,
+                    includeProjection = includeProjection,
+                )
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    /**
+     * Must be invoked ONLY after promoteToForeground(..., includeProjection = true) has completed.
+     */
+    fun acquireMediaProjection(token: MediaProjectionConsentToken): MediaProjection? {
+        releaseMediaProjection()
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        val projection = runCatching {
+            manager.getMediaProjection(token.resultCode, token.data)
+        }.getOrNull()
+        activeMediaProjection = projection
+        gamingScreencastController.updatePermissions(
+            hasMediaProjectionConsent = projection != null,
+            hasOverlayPermission = permissionManager.canDrawOverlays(),
+            hasMicrophonePermission = permissionManager.refreshRuntimePermissions().microphoneGranted,
+        )
+        return projection
+    }
+
+    fun currentMediaProjection(): MediaProjection? = activeMediaProjection
+
+    fun releaseMediaProjection() {
+        runCatching { activeMediaProjection?.stop() }
+        activeMediaProjection = null
+        floatingOverlayManager.detach()
+    }
+
+    fun promoteToForeground(
+        statusText: String,
+        includeCamera: Boolean,
+        includeMic: Boolean,
+        includeProjection: Boolean,
+    ) {
+        val notification = buildNotification(statusText)
+        val fgsType = computeForegroundServiceTypes(
+            includeCamera = includeCamera,
+            includeMic = includeMic,
+            includeProjection = includeProjection,
+        )
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            notification,
+            fgsType,
+        )
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_CRITICAL) {
+            reliabilityMonitor.coordinator.onMemoryPressure(
+                com.tgk.studio.domain.reliability.MemoryPressureLevel.CRITICAL,
+            )
+        }
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        // Android 15 (API 35) foreground service timeout recovery: safely stop & release hardware.
+        serviceScope.launch {
+            performGracefulShutdown(reason = "fgs_timeout")
+        }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (mediaEngine.lifecycleState.value is StreamLifecycleState.Idle &&
+            !gamingScreencastController.state.value.isScreencastActive
+        ) {
+            stopForegroundAndSelf()
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        reliabilityMonitor.stopMonitoring()
+        floatingOverlayManager.detach()
+        gamingScreencastController.stopScreencast(reason = "service_destroyed")
+        serviceScope.launch {
+            mediaEngine.stopSession(reason = "service_destroyed")
+        }
+        releaseMediaProjection()
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    private suspend fun performGracefulShutdown(reason: String) {
+        floatingOverlayManager.detach()
+        gamingScreencastController.stopScreencast(reason = reason)
+        reliabilityMonitor.coordinator.executeGracefulShutdown(reason) { stage ->
+            when (stage) {
+                com.tgk.studio.domain.reliability.GracefulShutdownStage.STOP_RTMP_TRANSPORTS ->
+                    mediaEngine.stopSession(reason = reason)
+                com.tgk.studio.domain.reliability.GracefulShutdownStage.RELEASE_MEDIA_PROJECTION_AND_CAMERA ->
+                    releaseMediaProjection()
+                com.tgk.studio.domain.reliability.GracefulShutdownStage.STOP_FOREGROUND_SERVICE ->
+                    stopForegroundAndSelf()
+                else -> Unit
+            }
+        }
+    }
+
+    private fun observeGamingScreencastState() {
+        serviceScope.launch {
+            gamingScreencastController.state.collectLatest { screencastState ->
+                // Push Privacy Screen & FLAG_SECURE states directly to the OpenGL ES compositor
+                sceneCompositor.setPrivacyScreenState(
+                    enabled = screencastState.privacyScreen.enabled,
+                    headline = screencastState.privacyScreen.title,
+                    subtitle = screencastState.privacyScreen.subtitle,
+                )
+                sceneCompositor.setProtectedContentSlateActive(
+                    screencastState.compliance.isProtectedContentDetected &&
+                        screencastState.privacyScreen.autoEngageOnProtectedContent,
+                )
+
+                // Manage SYSTEM_ALERT_WINDOW floating gaming control panel lifecycle cleanly
+                if (screencastState.floatingPanel.visible && screencastState.isScreencastActive) {
+                    floatingOverlayManager.attachIfPermitted()
+                } else {
+                    floatingOverlayManager.detach()
+                }
+            }
+        }
+    }
+
+    private fun observeEngineStateForNotification() {
+        serviceScope.launch {
+            mediaEngine.lifecycleState.collectLatest { state ->
+                val notificationManager =
+                    getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                when (state) {
+                    is StreamLifecycleState.Live -> {
+                        notificationManager.notify(
+                            NOTIFICATION_ID,
+                            buildNotification("Live · ${state.endpointHost} (${state.encoderName})"),
+                        )
+                    }
+
+                    is StreamLifecycleState.Reconnecting -> {
+                        notificationManager.notify(
+                            NOTIFICATION_ID,
+                            buildNotification("Reconnecting (${state.attempt}/${state.maxAttempts}) · ${state.endpointHost}"),
+                        )
+                    }
+
+                    is StreamLifecycleState.Connecting -> {
+                        notificationManager.notify(
+                            NOTIFICATION_ID,
+                            buildNotification("Connecting to ${state.endpointHost}"),
+                        )
+                    }
+
+                    is StreamLifecycleState.Idle -> {
+                        if (!gamingScreencastController.state.value.isScreencastActive) {
+                            releaseMediaProjection()
+                            ServiceCompat.stopForeground(
+                                this@BroadcastForegroundService,
+                                ServiceCompat.STOP_FOREGROUND_REMOVE,
+                            )
+                        }
+                    }
+
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun computeForegroundServiceTypes(
+        includeCamera: Boolean,
+        includeMic: Boolean,
+        includeProjection: Boolean,
+    ): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 0
+        val perms = permissionManager.refreshRuntimePermissions()
+        var type = 0
+        if (includeProjection) {
+            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (includeCamera && perms.cameraGranted) {
+                type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+            }
+            if (includeMic && perms.microphoneGranted) {
+                type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            }
+        }
+        return type
+    }
+
+    private fun ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "TGK STUDIO Live Broadcast",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Active camera, screen capture, and live streaming session status"
+                setShowBadge(false)
+            }
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(statusText: String): Notification {
+        val openAppIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val privacyIntent = PendingIntent.getService(
+            this,
+            2,
+            Intent(this, BroadcastForegroundService::class.java).apply {
+                action = ACTION_TOGGLE_PRIVACY_SCREEN
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val stopIntent = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, BroadcastForegroundService::class.java).apply {
+                action = ACTION_STOP_BROADCAST
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("TGK STUDIO")
+            .setContentText(statusText)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setOngoing(true)
+            .setContentIntent(openAppIntent)
+            .addAction(android.R.drawable.ic_lock_lock, "Privacy", privacyIntent)
+            .addAction(android.R.drawable.ic_media_pause, "Stop Broadcast", stopIntent)
+            .build()
+    }
+
+    private fun stopForegroundAndSelf() {
+        floatingOverlayManager.detach()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    companion object {
+        const val CHANNEL_ID = "tgk_studio_broadcast_channel"
+        const val NOTIFICATION_ID = 4101
+        const val ACTION_PREPARE_FOREGROUND = "com.tgk.studio.action.PREPARE_FOREGROUND"
+        const val ACTION_STOP_BROADCAST = "com.tgk.studio.action.STOP_BROADCAST"
+        const val ACTION_TOGGLE_PRIVACY_SCREEN = "com.tgk.studio.action.TOGGLE_PRIVACY_SCREEN"
+        const val EXTRA_INCLUDE_CAMERA = "extra_include_camera"
+        const val EXTRA_INCLUDE_MICROPHONE = "extra_include_microphone"
+        const val EXTRA_INCLUDE_PROJECTION = "extra_include_projection"
+    }
+}

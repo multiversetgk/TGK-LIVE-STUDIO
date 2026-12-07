@@ -1,0 +1,193 @@
+package com.tgk.studio.feature.multistream
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.tgk.studio.core.result.TgkResult
+import com.tgk.studio.domain.multioutput.AdaptiveQualitySuggestion
+import com.tgk.studio.domain.multioutput.DestinationPlatform
+import com.tgk.studio.domain.multioutput.MultiOutputEngine
+import com.tgk.studio.domain.multioutput.MultiOutputEngineSnapshot
+import com.tgk.studio.domain.multioutput.OutputDestinationConfig
+import com.tgk.studio.domain.multioutput.OutputEncodingProfile
+import com.tgk.studio.domain.multioutput.OutputOrientation
+import com.tgk.studio.domain.multioutput.OutputResolution
+import com.tgk.studio.domain.multioutput.StreamSecretProtector
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.util.UUID
+import javax.inject.Inject
+
+data class MultistreamUiNotice(
+    val message: String,
+    val isError: Boolean,
+)
+
+@HiltViewModel
+class MultistreamViewModel @Inject constructor(
+    private val multiOutputEngine: MultiOutputEngine,
+    private val secretProtector: StreamSecretProtector,
+) : ViewModel() {
+
+    val engineSnapshot: StateFlow<MultiOutputEngineSnapshot> = multiOutputEngine.snapshot
+
+    private val _notice = MutableStateFlow<MultistreamUiNotice?>(null)
+    val notice: StateFlow<MultistreamUiNotice?> = _notice.asStateFlow()
+
+    fun addDestination(
+        displayName: String,
+        platform: DestinationPlatform,
+        accountOrPageId: String,
+        ingestUrl: String,
+        plainStreamKey: String,
+        orientation: OutputOrientation,
+        width: Int,
+        height: Int,
+        fps: Int,
+        videoBitrateKbps: Int,
+    ) {
+        viewModelScope.launch {
+            val id = "out-${UUID.randomUUID().toString().substring(0, 8)}"
+            val alias = "tgk_stream_key_$id"
+            val encrypted = when (val enc = secretProtector.encryptStreamKey(alias, plainStreamKey.trim())) {
+                is TgkResult.Failure -> {
+                    _notice.value = MultistreamUiNotice(enc.error.userMessage, isError = true)
+                    return@launch
+                }
+                is TgkResult.Success -> enc.data
+            }
+
+            val adapterKey = when (platform) {
+                DestinationPlatform.YOUTUBE -> "youtube_live"
+                DestinationPlatform.FACEBOOK_LIVE -> "facebook_live"
+                DestinationPlatform.CUSTOM_RTMP -> "custom_rtmp"
+                DestinationPlatform.CUSTOM_ADAPTER -> "custom_adapter"
+            }
+
+            val config = OutputDestinationConfig(
+                id = id,
+                displayName = displayName.trim(),
+                platform = platform,
+                adapterKey = adapterKey,
+                accountOrPageId = accountOrPageId.trim(),
+                ingestUrl = ingestUrl.trim(),
+                keystoreSecretAlias = alias,
+                encryptedStreamKey = encrypted,
+                profile = OutputEncodingProfile(
+                    orientation = orientation,
+                    resolution = OutputResolution(width, height),
+                    fps = fps,
+                    videoBitrateBps = videoBitrateKbps * 1_000,
+                ),
+                selectedForBatchStart = true,
+            )
+
+            when (val res = multiOutputEngine.addDestination(config)) {
+                is TgkResult.Success -> {
+                    _notice.value = MultistreamUiNotice(
+                        message = "Added destination '${config.displayName}'.",
+                        isError = false,
+                    )
+                }
+                is TgkResult.Failure -> {
+                    _notice.value = MultistreamUiNotice(res.error.userMessage, isError = true)
+                }
+            }
+        }
+    }
+
+    fun removeDestination(outputId: String) {
+        viewModelScope.launch {
+            when (val res = multiOutputEngine.removeDestination(outputId)) {
+                is TgkResult.Failure -> _notice.value = MultistreamUiNotice(res.error.userMessage, isError = true)
+                is TgkResult.Success -> _notice.value = MultistreamUiNotice("Removed destination.", isError = false)
+            }
+        }
+    }
+
+    fun updateProfile(outputId: String, profile: OutputEncodingProfile) {
+        viewModelScope.launch {
+            when (val res = multiOutputEngine.updateDestinationProfile(outputId, profile)) {
+                is TgkResult.Failure -> _notice.value = MultistreamUiNotice(res.error.userMessage, isError = true)
+                is TgkResult.Success -> _notice.value = MultistreamUiNotice(
+                    message = "Updated profile to ${profile.resolution.width}x${profile.resolution.height} @ ${profile.fps}fps.",
+                    isError = false,
+                )
+            }
+        }
+    }
+
+    fun toggleBatchSelection(outputId: String, selected: Boolean) {
+        viewModelScope.launch {
+            multiOutputEngine.setDestinationSelected(outputId, selected)
+        }
+    }
+
+    fun startOutput(outputId: String) {
+        viewModelScope.launch {
+            val res = multiOutputEngine.startOutput(outputId)
+            if (res is TgkResult.Failure) {
+                _notice.value = MultistreamUiNotice(res.error.userMessage, isError = true)
+            }
+        }
+    }
+
+    fun stopOutput(outputId: String) {
+        viewModelScope.launch {
+            multiOutputEngine.stopOutput(outputId)
+        }
+    }
+
+    fun startAllSelected() {
+        viewModelScope.launch {
+            val results = multiOutputEngine.startAllSelected()
+            val failedCount = results.values.count { it is TgkResult.Failure }
+            if (failedCount > 0) {
+                val firstErr = results.values.filterIsInstance<TgkResult.Failure>().first().error.userMessage
+                _notice.value = MultistreamUiNotice(
+                    message = "$failedCount output(s) could not start: $firstErr",
+                    isError = true,
+                )
+            }
+        }
+    }
+
+    fun stopAllOutputs() {
+        viewModelScope.launch {
+            multiOutputEngine.stopAllOutputs()
+        }
+    }
+
+    fun retryFailedOutput(outputId: String) {
+        viewModelScope.launch {
+            val res = multiOutputEngine.retryFailedOutput(outputId)
+            if (res is TgkResult.Failure) {
+                _notice.value = MultistreamUiNotice(res.error.userMessage, isError = true)
+            }
+        }
+    }
+
+    fun applySuggestion(suggestion: AdaptiveQualitySuggestion) {
+        viewModelScope.launch {
+            when (val res = multiOutputEngine.applyAdaptiveSuggestion(suggestion)) {
+                is TgkResult.Failure -> _notice.value = MultistreamUiNotice(res.error.userMessage, isError = true)
+                is TgkResult.Success -> _notice.value = MultistreamUiNotice(
+                    message = "Applied adaptive quality recommendation.",
+                    isError = false,
+                )
+            }
+        }
+    }
+
+    fun assignOrientationScenes(landscapeSceneId: String?, portraitSceneId: String?) {
+        viewModelScope.launch {
+            multiOutputEngine.assignOrientationScenes(landscapeSceneId, portraitSceneId)
+        }
+    }
+
+    fun dismissNotice() {
+        _notice.value = null
+    }
+}

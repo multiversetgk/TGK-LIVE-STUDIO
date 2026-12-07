@@ -1,0 +1,542 @@
+package com.tgk.studio.overlay
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.PixelFormat
+import android.os.Build
+import android.provider.Settings
+import android.view.Gravity
+import android.view.WindowManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.tgk.studio.MainActivity
+import com.tgk.studio.domain.gaming.FloatingPanelTab
+import com.tgk.studio.domain.gaming.GamingScreencastController
+import com.tgk.studio.domain.gaming.GamingScreencastState
+import com.tgk.studio.domain.gaming.ScreencastFrameOutputMode
+import com.tgk.studio.domain.gaming.StreamHealthGrade
+import com.tgk.studio.domain.studio.StudioSceneService
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.roundToInt
+
+/**
+ * Native Android SYSTEM_ALERT_WINDOW movable floating control panel for Gaming Screencast.
+ *
+ * Lifecycle & Compliance:
+ * - Strictly checks Settings.canDrawOverlays(context) before adding a TYPE_APPLICATION_OVERLAY window.
+ * - Hosts Jetpack Compose inside a dedicated LifecycleOwner + SavedStateRegistryOwner attached to
+ *   BroadcastForegroundService so it survives app switching while gaming.
+ * - Supports drag positioning with screen-edge snapping and safe teardown on service destroy or
+ *   permission revocation.
+ */
+@Singleton
+class FloatingGamingOverlayManager @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val screencastController: GamingScreencastController,
+    private val sceneService: StudioSceneService,
+) {
+    private val windowManager: WindowManager by lazy {
+        context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    }
+
+    private var overlayView: ComposeView? = null
+    private var layoutParams: WindowManager.LayoutParams? = null
+    private var lifecycleOwner: OverlayLifecycleOwner? = null
+
+    val isAttached: Boolean
+        get() = overlayView != null
+
+    fun attachIfPermitted(): Boolean {
+        if (overlayView != null) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+            screencastController.updatePermissions(hasOverlayPermission = false)
+            return false
+        }
+
+        val metrics = context.resources.displayMetrics
+        val panelState = screencastController.state.value.floatingPanel
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                @Suppress("DEPRECATION")
+                WindowManager.LayoutParams.TYPE_PHONE
+            },
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (panelState.normalizedX * metrics.widthPixels).roundToInt().coerceAtLeast(12)
+            y = (panelState.normalizedY * metrics.heightPixels).roundToInt().coerceAtLeast(96)
+        }
+
+        val owner = OverlayLifecycleOwner().apply { onCreate() }
+        val view = ComposeView(context).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setViewTreeLifecycleOwner(owner)
+            setViewTreeViewModelStoreOwner(owner)
+            setViewTreeSavedStateRegistryOwner(owner)
+            setContent {
+                val state by screencastController.state.collectAsState()
+                val scenes by sceneService.scenes.collectAsState()
+                FloatingGamingOverlayContent(
+                    state = state,
+                    sceneOptions = scenes.map { it.id to it.name },
+                    onDragDelta = { dx, dy -> moveOverlayBy(dx, dy) },
+                    onDragEnd = { snapOverlayToHorizontalEdge() },
+                    onToggleExpanded = {
+                        screencastController.setFloatingPanelExpanded(!state.floatingPanel.expanded)
+                    },
+                    onSelectTab = { tab -> screencastController.selectFloatingPanelTab(tab) },
+                    onToggleRecording = {
+                        screencastController.setRecordingActive(!state.isRecording)
+                    },
+                    onToggleMicMute = {
+                        screencastController.setMicMuted(!state.audioMix.micMuted)
+                    },
+                    onMicVolumeChange = { screencastController.setMicVolume(it) },
+                    onInternalAudioMuteToggle = {
+                        screencastController.setInternalAudioMuted(!state.audioMix.internalAudioMuted)
+                    },
+                    onInternalAudioVolumeChange = { screencastController.setInternalAudioVolume(it) },
+                    onTogglePrivacyScreen = {
+                        screencastController.setPrivacyScreenEnabled(!state.privacyScreen.enabled)
+                    },
+                    onSelectScene = { id, name ->
+                        sceneService.selectActiveScene(id)
+                        screencastController.switchScene(id, name)
+                    },
+                    onReturnToStudio = { returnToTgkStudio() },
+                )
+            }
+        }
+
+        return runCatching {
+            windowManager.addView(view, params)
+            overlayView = view
+            layoutParams = params
+            lifecycleOwner = owner
+            owner.onResume()
+            true
+        }.getOrElse {
+            owner.onDestroy()
+            false
+        }
+    }
+
+    fun detach() {
+        val view = overlayView ?: return
+        overlayView = null
+        layoutParams = null
+        runCatching { windowManager.removeViewImmediate(view) }
+        lifecycleOwner?.onDestroy()
+        lifecycleOwner = null
+    }
+
+    private fun moveOverlayBy(dx: Float, dy: Float) {
+        val view = overlayView ?: return
+        val params = layoutParams ?: return
+        val metrics = context.resources.displayMetrics
+        params.x = (params.x + dx.roundToInt()).coerceIn(0, (metrics.widthPixels - 120).coerceAtLeast(0))
+        params.y = (params.y + dy.roundToInt()).coerceIn(64, (metrics.heightPixels - 160).coerceAtLeast(64))
+        runCatching { windowManager.updateViewLayout(view, params) }
+    }
+
+    private fun snapOverlayToHorizontalEdge() {
+        val view = overlayView ?: return
+        val params = layoutParams ?: return
+        val metrics = context.resources.displayMetrics
+        val normalizedX = if (metrics.widthPixels > 0) params.x.toFloat() / metrics.widthPixels else 0.96f
+        val normalizedY = if (metrics.heightPixels > 0) params.y.toFloat() / metrics.heightPixels else 0.32f
+        screencastController.updateFloatingPanelPosition(
+            normalizedX = normalizedX,
+            normalizedY = normalizedY,
+            snapToEdge = true,
+        )
+        val snapped = screencastController.state.value.floatingPanel
+        params.x = if (snapped.normalizedX < 0.5f) 16 else (metrics.widthPixels - view.width - 16).coerceAtLeast(16)
+        runCatching { windowManager.updateViewLayout(view, params) }
+    }
+
+    private fun returnToTgkStudio() {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        context.startActivity(intent)
+    }
+
+    private class OverlayLifecycleOwner :
+        LifecycleOwner,
+        ViewModelStoreOwner,
+        SavedStateRegistryOwner {
+
+        private val lifecycleRegistry = LifecycleRegistry(this)
+        private val store = ViewModelStore()
+        private val savedStateController = SavedStateRegistryController.create(this)
+
+        override val lifecycle: Lifecycle
+            get() = lifecycleRegistry
+
+        override val viewModelStore: ViewModelStore
+            get() = store
+
+        override val savedStateRegistry: SavedStateRegistry
+            get() = savedStateController.savedStateRegistry
+
+        fun onCreate() {
+            savedStateController.performRestore(null)
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        }
+
+        fun onResume() {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+
+        fun onDestroy() {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+            store.clear()
+        }
+    }
+}
+
+@Composable
+private fun FloatingGamingOverlayContent(
+    state: GamingScreencastState,
+    sceneOptions: List<Pair<String, String>>,
+    onDragDelta: (Float, Float) -> Unit,
+    onDragEnd: () -> Unit,
+    onToggleExpanded: () -> Unit,
+    onSelectTab: (FloatingPanelTab) -> Unit,
+    onToggleRecording: () -> Unit,
+    onToggleMicMute: () -> Unit,
+    onMicVolumeChange: (Float) -> Unit,
+    onInternalAudioMuteToggle: () -> Unit,
+    onInternalAudioVolumeChange: (Float) -> Unit,
+    onTogglePrivacyScreen: () -> Unit,
+    onSelectScene: (String, String) -> Unit,
+    onReturnToStudio: () -> Unit,
+) {
+    val bgDark = Color(0xF211151E)
+    val borderStroke = if (state.frameOutputMode == ScreencastFrameOutputMode.PRIVACY_SCENE) {
+        Color(0xFF8B5CF6)
+    } else {
+        Color(0xFF00E5FF)
+    }
+
+    val dragModifier = Modifier.pointerInput(Unit) {
+        detectDragGestures(
+            onDragEnd = { onDragEnd() },
+            onDrag = { change, dragAmount ->
+                change.consume()
+                onDragDelta(dragAmount.x, dragAmount.y)
+            },
+        )
+    }
+
+    if (!state.floatingPanel.expanded) {
+        Row(
+            modifier = dragModifier
+                .clip(RoundedCornerShape(24.dp))
+                .background(bgDark)
+                .border(1.5.dp, borderStroke, RoundedCornerShape(24.dp))
+                .clickable { onToggleExpanded() }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(
+                        when {
+                            state.privacyScreen.enabled -> Color(0xFF8B5CF6)
+                            state.isRecording -> Color(0xFFEF4444)
+                            else -> Color(0xFF00E5FF)
+                        },
+                    ),
+            )
+            Text(
+                text = if (state.privacyScreen.enabled) "PRIVACY" else "TGK LIVE",
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "${state.telemetry.streamFps.roundToInt()}fps",
+                color = Color(0xFF94A3B8),
+                fontSize = 10.sp,
+            )
+        }
+        return
+    }
+
+    Column(
+        modifier = dragModifier
+            .width(292.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(bgDark)
+            .border(1.5.dp, borderStroke, RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // Header + Collapse
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "TGK GAMING PANEL",
+                color = Color(0xFF00E5FF),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "Minimize",
+                color = Color(0xFF94A3B8),
+                fontSize = 11.sp,
+                modifier = Modifier.clickable { onToggleExpanded() },
+            )
+        }
+
+        // Tab Row: Controls | Audio | Scenes | Chat | Stats
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            FloatingPanelTab.entries.forEach { tab ->
+                val active = state.floatingPanel.activeTab == tab
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (active) Color(0xFF287BFF) else Color(0xFF181D28))
+                        .clickable { onSelectTab(tab) }
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = tab.name.take(4),
+                        color = if (active) Color.White else Color(0xFF94A3B8),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+
+        when (state.floatingPanel.activeTab) {
+            FloatingPanelTab.CONTROLS -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = onToggleRecording,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (state.isRecording) Color(0xFFEF4444) else Color(0xFF1F2737),
+                        ),
+                    ) {
+                        Text(if (state.isRecording) "Stop REC" else "Start REC", fontSize = 11.sp)
+                    }
+                    Button(
+                        onClick = onToggleMicMute,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (state.isMicEffectivelyMuted) Color(0xFFF59E0B) else Color(0xFF1F2737),
+                        ),
+                    ) {
+                        Text(if (state.isMicEffectivelyMuted) "Mic Muted" else "Mic Live", fontSize = 11.sp)
+                    }
+                }
+                Button(
+                    onClick = onTogglePrivacyScreen,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (state.privacyScreen.enabled) Color(0xFF8B5CF6) else Color(0xFF287BFF),
+                    ),
+                ) {
+                    Text(
+                        text = if (state.privacyScreen.enabled) {
+                            "Disable Privacy Screen"
+                        } else {
+                            "Enable Privacy Screen"
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+
+            FloatingPanelTab.AUDIO -> {
+                Text(
+                    text = "Mic Volume (${GamingScreencastController.formatVolumePercent(state.audioMix.micVolume)}%)",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                )
+                Slider(
+                    value = state.audioMix.micVolume,
+                    onValueChange = onMicVolumeChange,
+                    valueRange = 0f..1.5f,
+                    colors = SliderDefaults.colors(thumbColor = Color(0xFF00E5FF)),
+                )
+                Text(
+                    text = "Game Audio (${GamingScreencastController.formatVolumePercent(state.audioMix.internalAudioVolume)}%)",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                )
+                Slider(
+                    value = state.audioMix.internalAudioVolume,
+                    onValueChange = onInternalAudioVolumeChange,
+                    valueRange = 0f..1.5f,
+                    enabled = state.compliance.internalAudioCaptureSupported &&
+                        state.audioMix.internalAudioPolicyPermitted,
+                    colors = SliderDefaults.colors(thumbColor = Color(0xFF8B5CF6)),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(onClick = onToggleMicMute, modifier = Modifier.weight(1f)) {
+                        Text(if (state.audioMix.micMuted) "Unmute Mic" else "Mute Mic", fontSize = 10.sp)
+                    }
+                    Button(onClick = onInternalAudioMuteToggle, modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (state.audioMix.internalAudioMuted) "Unmute Game" else "Mute Game",
+                            fontSize = 10.sp,
+                        )
+                    }
+                }
+            }
+
+            FloatingPanelTab.SCENES -> {
+                sceneOptions.take(4).forEach { (id, name) ->
+                    val isCurrent = state.activeSceneId == id
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isCurrent) Color(0xFF287BFF) else Color(0xFF181D28))
+                            .clickable { onSelectScene(id, name) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = if (isCurrent) "ACTIVE · $name" else name,
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+
+            FloatingPanelTab.CHAT -> {
+                Text(
+                    text = "Unified Live Chat",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Connect authorized YouTube Live or Facebook Live chat APIs in TGK STUDIO to view real-time viewer messages here.",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 10.sp,
+                )
+            }
+
+            FloatingPanelTab.STATS -> {
+                val t = state.telemetry
+                val healthColor = when (t.streamHealth) {
+                    StreamHealthGrade.EXCELLENT -> Color(0xFF10B981)
+                    StreamHealthGrade.GOOD -> Color(0xFF00E5FF)
+                    StreamHealthGrade.DEGRADED -> Color(0xFFF59E0B)
+                    StreamHealthGrade.CRITICAL -> Color(0xFFEF4444)
+                    StreamHealthGrade.STANDBY -> Color(0xFF94A3B8)
+                }
+                Text(
+                    text = "Health: ${t.streamHealth.name} · ${t.bitrateKbps} kbps",
+                    color = healthColor,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Game ${t.gameplayFps.roundToInt()} FPS · Stream ${t.streamFps.roundToInt()} FPS · RTT ${t.networkLatencyMs}ms",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                )
+                Text(
+                    text = "Dropped: ${t.droppedFrames} · Battery ${t.batteryPercent}% · Thermal ${t.thermalStatus.name}",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 10.sp,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+        Button(
+            onClick = onReturnToStudio,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF181D28)),
+        ) {
+            Text(
+                text = "Return to TGK Studio",
+                color = Color(0xFF00E5FF),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}

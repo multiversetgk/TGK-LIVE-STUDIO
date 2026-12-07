@@ -1,0 +1,681 @@
+package com.tgk.studio.core.media.gl
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.SurfaceTexture
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLExt
+import android.opengl.EGLSurface
+import android.opengl.GLES11Ext
+import android.opengl.GLES20
+import android.opengl.GLUtils
+import android.opengl.Matrix
+import android.os.Handler
+import android.os.HandlerThread
+import android.view.Surface
+import com.tgk.studio.core.result.TgkError
+import com.tgk.studio.core.result.TgkResult
+import com.tgk.studio.domain.creator.CreatorOverlayLayer
+import com.tgk.studio.domain.interaction.LiveEffectsState
+import com.tgk.studio.domain.interaction.VtuberAvatarState
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Single OpenGL ES 2.0 / EGL14 Scene Composition System driving multiple independent
+ * MediaCodec encoder input surfaces from ONE master capture source.
+ *
+ * - Owns ONE EGLDisplay, ONE EGLContext, ONE OES input SurfaceTexture (CameraX or MediaProjection).
+ * - Dynamically attaches/detaches per-profile EGLWindowSurfaces (e.g. 16:9 Landscape 1080p
+ *   and 9:16 Portrait 720p simultaneously) without restarting master capture.
+ * - Computes aspect-ratio-preserving center-crop MVP transforms per output surface so portrait
+ *   and landscape outputs render without distortion.
+ */
+@Singleton
+class MultiTargetGlEsSceneCompositor @Inject constructor(
+    private val overlayRenderPipeline: GlEsOverlayRenderPipeline = GlEsOverlayRenderPipeline(),
+    private val vtuberAndEffectsPipeline: GlEsVtuberAndEffectsPipeline = GlEsVtuberAndEffectsPipeline(),
+) {
+
+    private data class OutputSurfaceTarget(
+        val pipelineId: String,
+        val outputSurface: Surface,
+        val width: Int,
+        val height: Int,
+        val eglSurface: EGLSurface,
+        val mvpMatrix: FloatArray,
+    )
+
+    private val running = AtomicBoolean(false)
+    private val framesComposited = AtomicLong(0L)
+
+    private var glThread: HandlerThread? = null
+    private var glHandler: Handler? = null
+
+    private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
+    private var eglConfig: EGLConfig? = null
+    private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
+    private var pbufferSurface: EGLSurface = EGL14.EGL_NO_SURFACE
+
+    private var programId: Int = 0
+    private var privacyProgramId: Int = 0
+    private var oesTextureId: Int = 0
+    private var privacyTextureId: Int = 0
+    private var inputSurfaceTexture: SurfaceTexture? = null
+    private var inputSurface: Surface? = null
+
+    @Volatile private var masterSourceWidth: Int = 1920
+    @Volatile private var masterSourceHeight: Int = 1080
+    @Volatile private var privacyScreenActive: Boolean = false
+    @Volatile private var protectedContentSlateActive: Boolean = false
+    @Volatile private var privacyHeadline: String = "PRIVACY SCREEN ACTIVE"
+    @Volatile private var privacySubtitle: String = "Captured gameplay paused · Stream stays live"
+
+    private val outputTargets = ConcurrentHashMap<String, OutputSurfaceTarget>()
+    private val texMatrix = FloatArray(16)
+    private val identityMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+
+    private val vertexBuffer: FloatBuffer = ByteBuffer
+        .allocateDirect(FULL_QUAD_VERTICES.size * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+        .apply {
+            put(FULL_QUAD_VERTICES)
+            position(0)
+        }
+
+    private val texCoordBuffer: FloatBuffer = ByteBuffer
+        .allocateDirect(FULL_QUAD_TEX_COORDS.size * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+        .apply {
+            put(FULL_QUAD_TEX_COORDS)
+            position(0)
+        }
+
+    val isActive: Boolean
+        get() = running.get()
+
+    val isPrivacyScreenActive: Boolean
+        get() = privacyScreenActive || protectedContentSlateActive
+
+    val compositedFrameCount: Long
+        get() = framesComposited.get()
+
+    fun attachedOutputCount(): Int = outputTargets.size
+
+    fun setActiveCreatorOverlays(layers: List<CreatorOverlayLayer>, budgetMb: Int = 64) {
+        overlayRenderPipeline.updateLayers(layers, budgetMb)
+    }
+
+    fun setVtuberAndEffectsState(avatar: VtuberAvatarState, effects: LiveEffectsState) {
+        vtuberAndEffectsPipeline.updateState(avatar, effects)
+    }
+
+    /**
+     * Immediately replaces captured MediaProjection frames with the rendered Privacy Scene across
+     * all attached 16:9 and 9:16 encoder surfaces while preserving live RTMP output cadence.
+     */
+    fun setPrivacyScreenState(
+        enabled: Boolean,
+        headline: String = privacyHeadline,
+        subtitle: String = privacySubtitle,
+    ) {
+        privacyScreenActive = enabled
+        privacyHeadline = headline
+        privacySubtitle = subtitle
+        if (running.get()) {
+            glHandler?.post {
+                uploadPrivacySlateTextureOnGlThread(
+                    title = if (protectedContentSlateActive && !privacyScreenActive) "PROTECTED CONTENT" else privacyHeadline,
+                    subtitle = if (protectedContentSlateActive && !privacyScreenActive) {
+                        "Android FLAG_SECURE window hidden"
+                    } else {
+                        privacySubtitle
+                    },
+                )
+                renderSceneToAllAttachedOutputs(forcePrivacyFrame = true)
+            }
+        }
+    }
+
+    fun setProtectedContentSlateActive(active: Boolean) {
+        protectedContentSlateActive = active
+        if (running.get()) {
+            glHandler?.post {
+                uploadPrivacySlateTextureOnGlThread(
+                    title = if (active && !privacyScreenActive) "PROTECTED CONTENT" else privacyHeadline,
+                    subtitle = if (active && !privacyScreenActive) {
+                        "Android FLAG_SECURE window hidden"
+                    } else {
+                        privacySubtitle
+                    },
+                )
+                renderSceneToAllAttachedOutputs(forcePrivacyFrame = true)
+            }
+        }
+    }
+
+    fun startMasterScene(
+        sourceWidth: Int = 1920,
+        sourceHeight: Int = 1080,
+    ): TgkResult<Surface> {
+        if (running.get() && inputSurface?.isValid == true) {
+            return TgkResult.Success(checkNotNull(inputSurface))
+        }
+
+        release()
+        masterSourceWidth = sourceWidth.coerceAtLeast(256)
+        masterSourceHeight = sourceHeight.coerceAtLeast(256)
+        framesComposited.set(0L)
+
+        val thread = HandlerThread("TgkMultiTargetSceneGl").apply { start() }
+        val handler = Handler(thread.looper)
+        glThread = thread
+        glHandler = handler
+
+        var initResult: TgkResult<Surface> = TgkResult.Failure(
+            TgkError.Hardware(
+                code = "GL_SCENE_INIT_TIMEOUT",
+                userMessage = "Timed out initializing multi-output OpenGL ES scene compositor.",
+            ),
+        )
+        val latch = CountDownLatch(1)
+
+        handler.post {
+            initResult = try {
+                initSharedEglContextAndScene(masterSourceWidth, masterSourceHeight)
+                running.set(true)
+                TgkResult.Success(checkNotNull(inputSurface))
+            } catch (_: Exception) {
+                releaseAllOnGlThread()
+                TgkResult.Failure(
+                    TgkError.Hardware(
+                        code = "GL_SCENE_INIT_FAILED",
+                        userMessage = "Unable to create shared OpenGL ES 2.0 / EGL14 scene context.",
+                    ),
+                )
+            } finally {
+                latch.countDown()
+            }
+        }
+
+        latch.await(3, TimeUnit.SECONDS)
+        if (initResult is TgkResult.Failure) {
+            release()
+        }
+        return initResult
+    }
+
+    fun attachOutputSurface(
+        pipelineId: String,
+        encoderInputSurface: Surface,
+        outputWidth: Int,
+        outputHeight: Int,
+    ): TgkResult<Unit> {
+        if (!running.get()) {
+            return TgkResult.Failure(
+                TgkError.Hardware(
+                    code = "GL_SCENE_NOT_STARTED",
+                    userMessage = "Master OpenGL ES scene must be started before attaching encoder surfaces.",
+                ),
+            )
+        }
+        if (!encoderInputSurface.isValid || outputWidth <= 0 || outputHeight <= 0) {
+            return TgkResult.Failure(
+                TgkError.Validation(
+                    code = "INVALID_OUTPUT_SURFACE",
+                    userMessage = "Invalid encoder output surface or dimensions (${outputWidth}x${outputHeight}).",
+                    field = "surface",
+                ),
+            )
+        }
+
+        val handler = glHandler ?: return TgkResult.Failure(
+            TgkError.Hardware(code = "GL_HANDLER_MISSING", userMessage = "OpenGL ES thread is unavailable."),
+        )
+
+        var result: TgkResult<Unit> = TgkResult.Failure(
+            TgkError.Hardware(code = "GL_ATTACH_TIMEOUT", userMessage = "Timed out attaching EGL output surface."),
+        )
+        val latch = CountDownLatch(1)
+
+        handler.post {
+            result = try {
+                detachSurfaceInternalOnGlThread(pipelineId)
+                val cfg = checkNotNull(eglConfig) { "Missing EGLConfig" }
+                val eglSurface = EGL14.eglCreateWindowSurface(
+                    eglDisplay,
+                    cfg,
+                    encoderInputSurface,
+                    intArrayOf(EGL14.EGL_NONE),
+                    0,
+                )
+                require(eglSurface != EGL14.EGL_NO_SURFACE) { "Failed to create EGLWindowSurface" }
+
+                val mvp = computeCenterCropMvp(
+                    sourceWidth = masterSourceWidth,
+                    sourceHeight = masterSourceHeight,
+                    targetWidth = outputWidth,
+                    targetHeight = outputHeight,
+                )
+                outputTargets[pipelineId] = OutputSurfaceTarget(
+                    pipelineId = pipelineId,
+                    outputSurface = encoderInputSurface,
+                    width = outputWidth,
+                    height = outputHeight,
+                    eglSurface = eglSurface,
+                    mvpMatrix = mvp,
+                )
+                TgkResult.Success(Unit)
+            } catch (_: Exception) {
+                TgkResult.Failure(
+                    TgkError.Hardware(
+                        code = "GL_ATTACH_FAILED",
+                        userMessage = "Failed to bind EGLWindowSurface for pipeline $pipelineId.",
+                    ),
+                )
+            } finally {
+                latch.countDown()
+            }
+        }
+
+        latch.await(2, TimeUnit.SECONDS)
+        return result
+    }
+
+    fun detachOutputSurface(pipelineId: String) {
+        val handler = glHandler
+        if (handler != null && glThread?.isAlive == true) {
+            val latch = CountDownLatch(1)
+            handler.post {
+                detachSurfaceInternalOnGlThread(pipelineId)
+                latch.countDown()
+            }
+            latch.await(1500, TimeUnit.MILLISECONDS)
+        } else {
+            outputTargets.remove(pipelineId)
+        }
+    }
+
+    fun release() {
+        running.set(false)
+        val handler = glHandler
+        val thread = glThread
+        glHandler = null
+        glThread = null
+
+        if (handler != null && thread != null && thread.isAlive) {
+            val latch = CountDownLatch(1)
+            handler.post {
+                releaseAllOnGlThread()
+                latch.countDown()
+            }
+            latch.await(2, TimeUnit.SECONDS)
+            thread.quitSafely()
+        } else {
+            releaseAllOnGlThread()
+        }
+    }
+
+    private fun initSharedEglContextAndScene(sourceWidth: Int, sourceHeight: Int) {
+        eglDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        require(eglDisplay != EGL14.EGL_NO_DISPLAY) { "EGLDisplay unavailable" }
+
+        val version = IntArray(2)
+        require(EGL14.eglInitialize(eglDisplay, version, 0, version, 1)) { "eglInitialize failed" }
+
+        val configAttribs = intArrayOf(
+            EGL14.EGL_RED_SIZE, 8,
+            EGL14.EGL_GREEN_SIZE, 8,
+            EGL14.EGL_BLUE_SIZE, 8,
+            EGL14.EGL_ALPHA_SIZE, 8,
+            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+            EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT or EGL14.EGL_PBUFFER_BIT,
+            EGL_RECORDABLE_ANDROID, 1,
+            EGL14.EGL_NONE,
+        )
+        val configs = arrayOfNulls<EGLConfig>(1)
+        val numConfigs = IntArray(1)
+        require(
+            EGL14.eglChooseConfig(
+                eglDisplay,
+                configAttribs,
+                0,
+                configs,
+                0,
+                configs.size,
+                numConfigs,
+                0,
+            ) && numConfigs[0] > 0,
+        ) { "No recordable EGLConfig available" }
+        eglConfig = configs[0]
+
+        val contextAttribs = intArrayOf(
+            EGL14.EGL_CONTEXT_CLIENT_VERSION, 2,
+            EGL14.EGL_NONE,
+        )
+        eglContext = EGL14.eglCreateContext(
+            eglDisplay,
+            eglConfig,
+            EGL14.EGL_NO_CONTEXT,
+            contextAttribs,
+            0,
+        )
+        require(eglContext != EGL14.EGL_NO_CONTEXT) { "eglCreateContext failed" }
+
+        // 1x1 offscreen Pbuffer keeps EGLContext current even while 0 encoder surfaces are attached
+        pbufferSurface = EGL14.eglCreatePbufferSurface(
+            eglDisplay,
+            eglConfig,
+            intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE),
+            0,
+        )
+        require(pbufferSurface != EGL14.EGL_NO_SURFACE) { "eglCreatePbufferSurface failed" }
+        require(EGL14.eglMakeCurrent(eglDisplay, pbufferSurface, pbufferSurface, eglContext)) {
+            "eglMakeCurrent on pbuffer failed"
+        }
+
+        programId = createShaderProgram(VERTEX_SHADER, FRAGMENT_SHADER_OES)
+        privacyProgramId = createShaderProgram(VERTEX_SHADER, FRAGMENT_SHADER_2D)
+        val textures = IntArray(2)
+        GLES20.glGenTextures(2, textures, 0)
+        oesTextureId = textures[0]
+        privacyTextureId = textures[1]
+
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, privacyTextureId)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        uploadPrivacySlateTextureOnGlThread(privacyHeadline, privacySubtitle)
+        overlayRenderPipeline.initOnGlThread()
+
+        val st = SurfaceTexture(oesTextureId).apply {
+            setDefaultBufferSize(sourceWidth, sourceHeight)
+            setOnFrameAvailableListener({ renderSceneToAllAttachedOutputs(forcePrivacyFrame = false) }, glHandler)
+        }
+        inputSurfaceTexture = st
+        inputSurface = Surface(st)
+    }
+
+    private fun uploadPrivacySlateTextureOnGlThread(title: String, subtitle: String) {
+        if (privacyTextureId == 0) return
+        val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.parseColor("#0B0E14"))
+
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#00E5FF")
+            style = Paint.Style.STROKE
+            strokeWidth = 6f
+        }
+        canvas.drawRect(48f, 48f, 1232f, 672f, borderPaint)
+
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#F1F5F9")
+            textSize = 54f
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+        }
+        val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#94A3B8")
+            textSize = 30f
+            textAlign = Paint.Align.CENTER
+        }
+        val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#00E5FF")
+            textSize = 26f
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+        }
+        canvas.drawText("TGK STUDIO", 640f, 260f, brandPaint)
+        canvas.drawText(title, 640f, 355f, titlePaint)
+        canvas.drawText(subtitle, 640f, 420f, subtitlePaint)
+
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, privacyTextureId)
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+        bitmap.recycle()
+    }
+
+    private fun renderSceneToAllAttachedOutputs(forcePrivacyFrame: Boolean = false) {
+        if (!running.get()) return
+        val st = inputSurfaceTexture ?: return
+
+        runCatching {
+            EGL14.eglMakeCurrent(eglDisplay, pbufferSurface, pbufferSurface, eglContext)
+            if (!forcePrivacyFrame) {
+                // Always consume SurfaceTexture frames so MediaProjection buffer queue never stalls,
+                // even when privacy screen blocks them from being drawn to encoders.
+                st.updateTexImage()
+                st.getTransformMatrix(texMatrix)
+            }
+
+            val ptsNs = if (!forcePrivacyFrame && st.timestamp > 0L) st.timestamp else System.nanoTime()
+            if (outputTargets.isEmpty()) return
+
+            val usePrivacySlate = isPrivacyScreenActive
+            val activeProgram = if (usePrivacySlate) privacyProgramId else programId
+
+            for (target in outputTargets.values) {
+                if (!target.outputSurface.isValid) continue
+                if (!EGL14.eglMakeCurrent(eglDisplay, target.eglSurface, target.eglSurface, eglContext)) {
+                    continue
+                }
+
+                GLES20.glViewport(0, 0, target.width, target.height)
+                GLES20.glClearColor(0.043f, 0.055f, 0.078f, 1.0f)
+                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+
+                GLES20.glUseProgram(activeProgram)
+                val aPosition = GLES20.glGetAttribLocation(activeProgram, "aPosition")
+                val aTexCoord = GLES20.glGetAttribLocation(activeProgram, "aTexCoord")
+                val uMvpMatrix = GLES20.glGetUniformLocation(activeProgram, "uMvpMatrix")
+                val uTexMatrix = GLES20.glGetUniformLocation(activeProgram, "uTexMatrix")
+
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                if (usePrivacySlate) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, privacyTextureId)
+                    GLES20.glUniformMatrix4fv(uMvpMatrix, 1, false, identityMatrix, 0)
+                    GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, identityMatrix, 0)
+                } else {
+                    GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
+                    GLES20.glUniformMatrix4fv(uMvpMatrix, 1, false, target.mvpMatrix, 0)
+                    GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, texMatrix, 0)
+                }
+
+                GLES20.glEnableVertexAttribArray(aPosition)
+                GLES20.glVertexAttribPointer(aPosition, 2, GLES20.GL_FLOAT, false, 0, vertexBuffer)
+                GLES20.glEnableVertexAttribArray(aTexCoord)
+                GLES20.glVertexAttribPointer(aTexCoord, 2, GLES20.GL_FLOAT, false, 0, texCoordBuffer)
+
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+
+                GLES20.glDisableVertexAttribArray(aPosition)
+                GLES20.glDisableVertexAttribArray(aTexCoord)
+
+                if (!usePrivacySlate) {
+                    overlayRenderPipeline.renderOverlaysOnGlThread(target.width, target.height, ptsNs)
+                    vtuberAndEffectsPipeline.renderInteractionPassOnGlThread(target.width, target.height, oesTextureId)
+                }
+
+                EGLExt.eglPresentationTimeANDROID(eglDisplay, target.eglSurface, ptsNs)
+                EGL14.eglSwapBuffers(eglDisplay, target.eglSurface)
+            }
+            framesComposited.incrementAndGet()
+        }
+    }
+
+    private fun detachSurfaceInternalOnGlThread(pipelineId: String) {
+        val removed = outputTargets.remove(pipelineId) ?: return
+        if (eglDisplay != EGL14.EGL_NO_DISPLAY && removed.eglSurface != EGL14.EGL_NO_SURFACE) {
+            if (pbufferSurface != EGL14.EGL_NO_SURFACE && eglContext != EGL14.EGL_NO_CONTEXT) {
+                EGL14.eglMakeCurrent(eglDisplay, pbufferSurface, pbufferSurface, eglContext)
+            }
+            EGL14.eglDestroySurface(eglDisplay, removed.eglSurface)
+        }
+    }
+
+    private fun releaseAllOnGlThread() {
+        runCatching { inputSurfaceTexture?.setOnFrameAvailableListener(null) }
+        runCatching { inputSurface?.release() }
+        runCatching { inputSurfaceTexture?.release() }
+        inputSurface = null
+        inputSurfaceTexture = null
+
+        for (id in outputTargets.keys.toList()) {
+            detachSurfaceInternalOnGlThread(id)
+        }
+
+        if (oesTextureId != 0) {
+            GLES20.glDeleteTextures(1, intArrayOf(oesTextureId), 0)
+            oesTextureId = 0
+        }
+        if (privacyTextureId != 0) {
+            GLES20.glDeleteTextures(1, intArrayOf(privacyTextureId), 0)
+            privacyTextureId = 0
+        }
+        if (programId != 0) {
+            GLES20.glDeleteProgram(programId)
+            programId = 0
+        }
+        if (privacyProgramId != 0) {
+            GLES20.glDeleteProgram(privacyProgramId)
+            privacyProgramId = 0
+        }
+        overlayRenderPipeline.releaseOnGlThread()
+        vtuberAndEffectsPipeline.releaseOnGlThread()
+        if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
+            EGL14.eglMakeCurrent(
+                eglDisplay,
+                EGL14.EGL_NO_SURFACE,
+                EGL14.EGL_NO_SURFACE,
+                EGL14.EGL_NO_CONTEXT,
+            )
+            if (pbufferSurface != EGL14.EGL_NO_SURFACE) {
+                EGL14.eglDestroySurface(eglDisplay, pbufferSurface)
+            }
+            if (eglContext != EGL14.EGL_NO_CONTEXT) {
+                EGL14.eglDestroyContext(eglDisplay, eglContext)
+            }
+            EGL14.eglTerminate(eglDisplay)
+        }
+        pbufferSurface = EGL14.EGL_NO_SURFACE
+        eglContext = EGL14.EGL_NO_CONTEXT
+        eglDisplay = EGL14.EGL_NO_DISPLAY
+        eglConfig = null
+    }
+
+    private fun computeCenterCropMvp(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        targetWidth: Int,
+        targetHeight: Int,
+    ): FloatArray {
+        val matrix = FloatArray(16)
+        Matrix.setIdentityM(matrix, 0)
+        val srcAspect = sourceWidth.toFloat() / sourceHeight.toFloat()
+        val dstAspect = targetWidth.toFloat() / targetHeight.toFloat()
+        if (srcAspect > dstAspect) {
+            // Source is wider (e.g. 16:9 capture -> 9:16 portrait output): scale X to center-crop cleanly
+            Matrix.scaleM(matrix, 0, srcAspect / dstAspect, 1f, 1f)
+        } else if (dstAspect > srcAspect) {
+            // Target is wider (e.g. 9:16 capture -> 16:9 landscape output): scale Y to center-crop cleanly
+            Matrix.scaleM(matrix, 0, 1f, dstAspect / srcAspect, 1f)
+        }
+        return matrix
+    }
+
+    private fun createShaderProgram(vertexSrc: String, fragmentSrc: String): Int {
+        val vs = compileShader(GLES20.GL_VERTEX_SHADER, vertexSrc)
+        val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, fragmentSrc)
+        val program = GLES20.glCreateProgram()
+        GLES20.glAttachShader(program, vs)
+        GLES20.glAttachShader(program, fs)
+        GLES20.glLinkProgram(program)
+        val status = IntArray(1)
+        GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, status, 0)
+        GLES20.glDeleteShader(vs)
+        GLES20.glDeleteShader(fs)
+        require(status[0] == GLES20.GL_TRUE) { "OpenGL ES program link failed" }
+        return program
+    }
+
+    private fun compileShader(type: Int, source: String): Int {
+        val shader = GLES20.glCreateShader(type)
+        GLES20.glShaderSource(shader, source)
+        GLES20.glCompileShader(shader)
+        val status = IntArray(1)
+        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0)
+        require(status[0] == GLES20.GL_TRUE) { "OpenGL ES shader compile failed" }
+        return shader
+    }
+
+    private companion object {
+        const val EGL_RECORDABLE_ANDROID = 0x3142
+
+        val FULL_QUAD_VERTICES = floatArrayOf(
+            -1f, -1f,
+            1f, -1f,
+            -1f, 1f,
+            1f, 1f,
+        )
+
+        val FULL_QUAD_TEX_COORDS = floatArrayOf(
+            0f, 0f,
+            1f, 0f,
+            0f, 1f,
+            1f, 1f,
+        )
+
+        const val VERTEX_SHADER = """
+            uniform mat4 uMvpMatrix;
+            uniform mat4 uTexMatrix;
+            attribute vec4 aPosition;
+            attribute vec4 aTexCoord;
+            varying vec2 vTexCoord;
+            void main() {
+                gl_Position = uMvpMatrix * aPosition;
+                vTexCoord = (uTexMatrix * aTexCoord).xy;
+            }
+        """
+
+        const val FRAGMENT_SHADER_OES = """
+            #extension GL_OES_EGL_image_external : require
+            precision mediump float;
+            varying vec2 vTexCoord;
+            uniform samplerExternalOES sTexture;
+            void main() {
+                gl_FragColor = texture2D(sTexture, vTexCoord);
+            }
+        """
+
+        const val FRAGMENT_SHADER_2D = """
+            precision mediump float;
+            varying vec2 vTexCoord;
+            uniform sampler2D sTexture;
+            void main() {
+                gl_FragColor = texture2D(sTexture, vec2(vTexCoord.x, 1.0 - vTexCoord.y));
+            }
+        """
+    }
+}
