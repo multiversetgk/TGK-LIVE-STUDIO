@@ -2,7 +2,7 @@ name: TGK STUDIO Android CI & Signed Release
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'claude/**' ]
     paths: [ 'tgk-studio-android/**', '.github/workflows/android-ci-release.yml' ]
   pull_request:
     branches: [ main ]

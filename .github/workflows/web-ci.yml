@@ -2,7 +2,7 @@ name: Web CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'claude/**' ]
     paths-ignore: [ 'tgk-studio-android/**' ]
   pull_request:
     branches: [ main ]
