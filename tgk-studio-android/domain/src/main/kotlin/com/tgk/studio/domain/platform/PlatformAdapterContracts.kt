@@ -272,7 +272,8 @@ class PlatformTokenManager(
                     }
                 }
                 is TgkResult.Failure -> {
-                    if (refreshed.error is TgkError.Authentication && refreshed.error.requiresReauth) {
+                    val error = refreshed.error
+                    if (error is TgkError.Authentication && error.requiresReauth) {
                         tokenStore.deleteTokens(platform, accountId)
                     }
                     refreshed

@@ -118,10 +118,10 @@ object EasyAutoRecommendationEngine {
                 val fps = if (prefers60Fps) 60 else 30
                 EasyQualityRecommendation(
                     preset = preset,
-                    resolution = OutputResolution.HD_1080P,
+                    resolution = OutputResolution.FHD_1080P_LANDSCAPE,
                     fps = fps,
                     bitrateKbps = if (fps == 60) 6000 else 4500,
-                    encoder = BroadcastEncoderChoice.H264_AVC,
+                    encoder = BroadcastEncoderChoice.HARDWARE_H264_AVC,
                     summaryLabel = "Full HD 1080p · $fps FPS",
                     explanation = "Sharp 1080p clarity with universal hardware H.264 encoding.",
                 )
@@ -130,20 +130,20 @@ object EasyAutoRecommendationEngine {
                 val fps = if (prefers60Fps) 60 else 30
                 EasyQualityRecommendation(
                     preset = preset,
-                    resolution = OutputResolution.HD_720P,
+                    resolution = OutputResolution.HD_720P_LANDSCAPE,
                     fps = fps,
                     bitrateKbps = if (fps == 60) 3500 else 2800,
-                    encoder = BroadcastEncoderChoice.H264_AVC,
+                    encoder = BroadcastEncoderChoice.HARDWARE_H264_AVC,
                     summaryLabel = "HD 720p · $fps FPS",
                     explanation = "Balanced HD quality for reliable streaming on everyday Wi-Fi or 4G/5G.",
                 )
             }
             EasyQualityPreset.DATA_SAVER_540 -> EasyQualityRecommendation(
                 preset = preset,
-                resolution = OutputResolution.SD_540P,
+                resolution = OutputResolution.SD_540P_LANDSCAPE,
                 fps = 30,
                 bitrateKbps = 1800,
-                encoder = BroadcastEncoderChoice.H264_AVC,
+                encoder = BroadcastEncoderChoice.HARDWARE_H264_AVC,
                 summaryLabel = "Data Saver 540p · 30 FPS",
                 explanation = "Saves data and prevents buffering on weak mobile networks.",
             )
@@ -154,29 +154,29 @@ object EasyAutoRecommendationEngine {
                         val fps = if (prefers60Fps) 60 else 30
                         EasyQualityRecommendation(
                             preset = EasyQualityPreset.AUTO,
-                            resolution = OutputResolution.HD_1080P,
+                            resolution = OutputResolution.FHD_1080P_LANDSCAPE,
                             fps = fps,
                             bitrateKbps = if (fps == 60) 5500 else 4500,
-                            encoder = BroadcastEncoderChoice.H264_AVC,
+                            encoder = BroadcastEncoderChoice.HARDWARE_H264_AVC,
                             summaryLabel = "Auto · 1080p $fps FPS",
                             explanation = "Auto picked 1080p with hardware H.264 for crisp, smooth video.",
                         )
                     }
                     uplink >= 4.0 -> EasyQualityRecommendation(
                         preset = EasyQualityPreset.AUTO,
-                        resolution = OutputResolution.HD_720P,
+                        resolution = OutputResolution.HD_720P_LANDSCAPE,
                         fps = 30,
                         bitrateKbps = 3000,
-                        encoder = BroadcastEncoderChoice.H264_AVC,
+                        encoder = BroadcastEncoderChoice.HARDWARE_H264_AVC,
                         summaryLabel = "Auto · 720p 30 FPS",
                         explanation = "Auto balanced sharpness and smoothness for your current upload speed.",
                     )
                     else -> EasyQualityRecommendation(
                         preset = EasyQualityPreset.AUTO,
-                        resolution = OutputResolution.SD_540P,
+                        resolution = OutputResolution.SD_540P_LANDSCAPE,
                         fps = 30,
                         bitrateKbps = 1800,
-                        encoder = BroadcastEncoderChoice.H264_AVC,
+                        encoder = BroadcastEncoderChoice.HARDWARE_H264_AVC,
                         summaryLabel = "Auto · 540p 30 FPS",
                         explanation = "Auto reduced bandwidth to keep your stream online without drops.",
                     )

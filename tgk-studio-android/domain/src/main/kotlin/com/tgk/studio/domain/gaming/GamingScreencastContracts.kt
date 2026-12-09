@@ -243,7 +243,7 @@ class GamingScreencastController(
         val current = _state.value
         if (mode == ScreencastCaptureMode.SELECTED_APP && !current.compliance.selectedAppCaptureSupported) {
             return TgkResult.Failure(
-                TgkError.Unsupported(
+                TgkError.Hardware(
                     code = "SELECTED_APP_CAPTURE_REQUIRES_API_34",
                     userMessage = "Single-app screen capture requires Android 14 (API 34) or higher. Using Full Screen mode instead.",
                 ),

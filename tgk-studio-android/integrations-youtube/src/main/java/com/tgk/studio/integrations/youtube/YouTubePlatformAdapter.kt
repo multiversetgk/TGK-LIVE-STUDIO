@@ -34,7 +34,7 @@ import javax.inject.Singleton
  * accounts via official OAuth 2.0 PKCE, YouTube Data API v3, and YouTube Live Streaming API.
  */
 @Singleton
-class YouTubePlatformAdapter @Inject constructor(
+class YouTubePlatformAdapter(
     private val oauthClient: YouTubeOAuthClient,
     private val apiClient: YouTubeDataApiClient,
     private val tokenStore: PlatformTokenStore,
@@ -42,6 +42,14 @@ class YouTubePlatformAdapter @Inject constructor(
     private val retryPolicy: PlatformRetryPolicy = PlatformRetryPolicy(),
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
 ) : PlatformAdapter, YouTubeIntegrationContract {
+
+    @Inject
+    constructor(
+        oauthClient: YouTubeOAuthClient,
+        apiClient: YouTubeDataApiClient,
+        tokenStore: PlatformTokenStore,
+        secretStore: KeystoreSecretStore,
+    ) : this(oauthClient, apiClient, tokenStore, secretStore, PlatformRetryPolicy())
 
     override val platform: DestinationPlatform = DestinationPlatform.YOUTUBE
     override val adapterId: String = "youtube_data_v3"
@@ -237,8 +245,9 @@ class YouTubePlatformAdapter @Inject constructor(
                 is TgkResult.Success -> bc.data
             }
 
-            val rawStream = if (!request.existingStreamId.isNullOrBlank()) {
-                when (val existing = apiClient.getStream(token, request.existingStreamId)) {
+            val existingStreamId = request.existingStreamId
+            val rawStream = if (!existingStreamId.isNullOrBlank()) {
+                when (val existing = apiClient.getStream(token, existingStreamId)) {
                     is TgkResult.Failure -> return@executeWithTokenRecovery existing
                     is TgkResult.Success -> existing.data
                 }

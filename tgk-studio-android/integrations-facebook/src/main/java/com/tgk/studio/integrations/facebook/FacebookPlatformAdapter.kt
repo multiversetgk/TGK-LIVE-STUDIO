@@ -39,13 +39,20 @@ import javax.inject.Singleton
  * - Android Keystore encryption for Page access tokens and returned RTMPS stream keys.
  */
 @Singleton
-class FacebookPlatformAdapter @Inject constructor(
+class FacebookPlatformAdapter(
     private val graphClient: MetaGraphApiClient,
     private val tokenStore: PlatformTokenStore,
     private val secretStore: KeystoreSecretStore,
     private val retryPolicy: PlatformRetryPolicy = PlatformRetryPolicy(),
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
 ) : PlatformAdapter, FacebookLiveIntegrationContract {
+
+    @Inject
+    constructor(
+        graphClient: MetaGraphApiClient,
+        tokenStore: PlatformTokenStore,
+        secretStore: KeystoreSecretStore,
+    ) : this(graphClient, tokenStore, secretStore, PlatformRetryPolicy())
 
     override val platform: DestinationPlatform = DestinationPlatform.FACEBOOK_LIVE
     override val adapterId: String = "meta_graph_v21_pages"
@@ -196,7 +203,8 @@ class FacebookPlatformAdapter @Inject constructor(
         }
         val granted = when (val perms = retryPolicy.execute { graphClient.fetchGrantedPermissions(bundle.accessToken) }) {
             is TgkResult.Failure -> {
-                if (perms.error is TgkError.Authentication && perms.error.requiresReauth) {
+                val error = perms.error
+                if (error is TgkError.Authentication && error.requiresReauth) {
                     tokenStore.deleteTokens(platform, accountId)
                     pageCache.remove(accountId)
                 }

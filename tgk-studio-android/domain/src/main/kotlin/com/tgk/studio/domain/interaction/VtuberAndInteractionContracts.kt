@@ -125,7 +125,7 @@ class Expandable3DAvatarStubAdapter : Avatar3DRigAdapter {
 
     override fun loadModel(assetUri: String, format: Avatar3DRigFormat): TgkResult<Unit> {
         return TgkResult.Failure(
-            TgkError.UnsupportedDevice(
+            TgkError.Hardware(
                 code = "AVATAR_3D_MODULE_NOT_LINKED",
                 userMessage = runtimeNotice,
             ),
@@ -551,11 +551,11 @@ class VtuberAndInteractionManager @Inject constructor() {
     ): TgkResult<Unit> {
         val channel = _state.value.chatChannels.firstOrNull { it.platform == platform }
             ?: return TgkResult.Failure(
-                TgkError.Validation("CHAT_PLATFORM_UNKNOWN", "Chat platform is not configured."),
+                TgkError.Validation("CHAT_PLATFORM_UNKNOWN", "Chat platform is not configured.", field = "platform"),
             )
         if (channel.status != ChatConnectionStatus.CONNECTED) {
             return TgkResult.Failure(
-                TgkError.Authorization(
+                TgkError.Authentication(
                     code = "CHAT_NOT_CONNECTED",
                     userMessage = "${channel.accountLabel} is not connected to an active authorized live session.",
                 ),
@@ -563,9 +563,10 @@ class VtuberAndInteractionManager @Inject constructor() {
         }
         if (action !in channel.supportedModerationActions) {
             return TgkResult.Failure(
-                TgkError.UnsupportedDevice(
+                TgkError.Validation(
                     code = "MODERATION_UNSUPPORTED",
                     userMessage = "$action is not supported by ${channel.accountLabel}.",
+                    field = "action",
                 ),
             )
         }

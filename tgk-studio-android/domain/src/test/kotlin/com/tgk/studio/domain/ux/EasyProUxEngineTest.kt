@@ -28,15 +28,15 @@ class EasyProUxEngineTest {
             sourceMode = BroadcastStreamingMode.SCREEN_GAME,
             estimatedUploadMbps = 12.0,
         )
-        assertEquals(OutputResolution.HD_1080P, fastGame.resolution)
+        assertEquals(OutputResolution.FHD_1080P_LANDSCAPE, fastGame.resolution)
         assertEquals(60, fastGame.fps)
-        assertEquals(BroadcastEncoderChoice.H264_AVC, fastGame.encoder)
+        assertEquals(BroadcastEncoderChoice.HARDWARE_H264_AVC, fastGame.encoder)
 
         val moderateCam = EasyAutoRecommendationEngine.recommendQuality(
             sourceMode = BroadcastStreamingMode.CAMERA,
             estimatedUploadMbps = 5.0,
         )
-        assertEquals(OutputResolution.HD_720P, moderateCam.resolution)
+        assertEquals(OutputResolution.HD_720P_LANDSCAPE, moderateCam.resolution)
         assertEquals(30, moderateCam.fps)
         assertEquals(3000, moderateCam.bitrateKbps)
 
@@ -44,7 +44,7 @@ class EasyProUxEngineTest {
             sourceMode = BroadcastStreamingMode.CAMERA,
             estimatedUploadMbps = 1.8,
         )
-        assertEquals(OutputResolution.SD_540P, weakNetwork.resolution)
+        assertEquals(OutputResolution.SD_540P_LANDSCAPE, weakNetwork.resolution)
         assertEquals(1800, weakNetwork.bitrateKbps)
     }
 

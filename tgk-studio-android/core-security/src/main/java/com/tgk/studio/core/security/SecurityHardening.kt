@@ -1,7 +1,7 @@
 package com.tgk.studio.core.security
 
-import com.tgk.studio.core.error.TgkError
 import com.tgk.studio.core.logging.StreamKeyRedactor
+import com.tgk.studio.core.result.TgkError
 import com.tgk.studio.core.result.TgkResult
 import java.net.InetAddress
 import java.net.URI
@@ -27,6 +27,7 @@ object InputAndApiRequestValidator {
                 TgkError.Validation(
                     code = "INVALID_RTMP_URL_FORMAT",
                     userMessage = "Ingest URL is empty, too long, or contains illegal control characters.",
+                    field = "ingestUrl",
                 ),
             )
         }
@@ -36,6 +37,7 @@ object InputAndApiRequestValidator {
                 TgkError.Validation(
                     code = "MALFORMED_RTMP_URI",
                     userMessage = "Ingest URL is not a valid URI.",
+                    field = "ingestUrl",
                 ),
             )
         }
@@ -51,6 +53,7 @@ object InputAndApiRequestValidator {
                     } else {
                         "Ingest URL must begin with rtmp:// or rtmps://."
                     },
+                    field = "ingestUrl",
                 ),
             )
         }
@@ -61,6 +64,7 @@ object InputAndApiRequestValidator {
                 TgkError.Validation(
                     code = "MISSING_RTMP_HOST",
                     userMessage = "Ingest URL must include a valid host name.",
+                    field = "ingestUrl",
                 ),
             )
         }
@@ -88,6 +92,7 @@ object InputAndApiRequestValidator {
                 TgkError.Validation(
                     code = "INVALID_API_URL",
                     userMessage = "API endpoint URL is empty or contains illegal characters.",
+                    field = "apiUrl",
                 ),
             )
         }
@@ -97,6 +102,7 @@ object InputAndApiRequestValidator {
                 TgkError.Validation(
                     code = "MALFORMED_API_URI",
                     userMessage = "API endpoint URL could not be parsed.",
+                    field = "apiUrl",
                 ),
             )
         }
@@ -149,6 +155,7 @@ object InputAndApiRequestValidator {
                 TgkError.Validation(
                     code = "EMPTY_${fieldName.uppercase()}",
                     userMessage = "$fieldName cannot be empty.",
+                    field = fieldName,
                 ),
             )
         }
@@ -157,6 +164,7 @@ object InputAndApiRequestValidator {
                 TgkError.Validation(
                     code = "TOO_LONG_${fieldName.uppercase()}",
                     userMessage = "$fieldName must be $maxLength characters or fewer.",
+                    field = fieldName,
                 ),
             )
         }
@@ -165,6 +173,7 @@ object InputAndApiRequestValidator {
                 TgkError.Validation(
                     code = "ILLEGAL_CHARS_${fieldName.uppercase()}",
                     userMessage = "$fieldName contains unsupported control characters.",
+                    field = fieldName,
                 ),
             )
         }

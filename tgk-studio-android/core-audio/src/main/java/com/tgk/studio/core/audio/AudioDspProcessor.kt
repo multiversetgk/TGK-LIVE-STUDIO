@@ -271,6 +271,8 @@ data class ProcessedAudioFrame(
     val samples: ShortArray,
     val rmsDbfs: Float,
     val peakDbfs: Float,
+    val preLimiterPeakDbfs: Float = -96f,
+    val isClipping: Boolean = false,
 )
 
 /**

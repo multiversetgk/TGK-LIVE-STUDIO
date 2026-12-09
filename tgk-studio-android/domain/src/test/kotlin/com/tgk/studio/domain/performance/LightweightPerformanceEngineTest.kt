@@ -2,10 +2,9 @@ package com.tgk.studio.domain.performance
 
 import com.tgk.studio.domain.multioutput.DestinationPlatform
 import com.tgk.studio.domain.multioutput.OutputDestinationConfig
+import com.tgk.studio.domain.multioutput.OutputEncodingProfile
 import com.tgk.studio.domain.multioutput.OutputOrientation
 import com.tgk.studio.domain.multioutput.OutputResolution
-import com.tgk.studio.domain.multioutput.StreamOutputProfile
-import com.tgk.studio.domain.multioutput.VideoCodec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -28,7 +27,7 @@ class LightweightPerformanceEngineTest {
             ),
         )
         assertEquals(DeviceHardwareTier.ENTRY, entry.tier)
-        assertEquals(OutputResolution.HD_720P, entry.resolution)
+        assertEquals(OutputResolution.HD_720P_LANDSCAPE, entry.resolution)
         assertEquals(30, entry.fps)
         assertFalse(entry.allowDualOrientation)
 
@@ -43,31 +42,30 @@ class LightweightPerformanceEngineTest {
             ),
         )
         assertEquals(DeviceHardwareTier.FLAGSHIP, flagship.tier)
-        assertEquals(OutputResolution.HD_1080P, flagship.resolution)
+        assertEquals(OutputResolution.FHD_1080P_LANDSCAPE, flagship.resolution)
         assertEquals(60, flagship.fps)
         assertTrue(flagship.allowDualOrientation)
     }
 
     @Test
     fun `shares one hardware encoder across compatible destinations and rejects encoder overflow`() {
-        val sharedProfile = StreamOutputProfile(
+        val sharedProfile = OutputEncodingProfile(
             orientation = OutputOrientation.LANDSCAPE_16_9,
-            resolution = OutputResolution.HD_1080P,
+            resolution = OutputResolution.FHD_1080P_LANDSCAPE,
             fps = 60,
-            videoBitrateKbps = 6000,
-            audioBitrateKbps = 128,
-            codec = VideoCodec.H264_HARDWARE,
+            videoBitrateBps = 6_000_000,
+            audioBitrateBps = 128_000,
         )
         val portraitProfile = sharedProfile.copy(
             orientation = OutputOrientation.PORTRAIT_9_16,
-            videoBitrateKbps = 4000,
+            videoBitrateBps = 4_000_000,
         )
 
         val fourDestinations = listOf(
-            OutputDestinationConfig("yt-a", DestinationPlatform.YOUTUBE, "YouTube A", "rtmp://a", sharedProfile),
-            OutputDestinationConfig("fb-a", DestinationPlatform.FACEBOOK_LIVE, "Facebook A", "rtmps://b", sharedProfile),
-            OutputDestinationConfig("yt-b", DestinationPlatform.YOUTUBE, "YouTube B", "rtmp://c", portraitProfile),
-            OutputDestinationConfig("rtmp-b", DestinationPlatform.CUSTOM_RTMP, "RTMP B", "rtmp://d", portraitProfile),
+            destination("yt-a", DestinationPlatform.YOUTUBE, "YouTube A", "rtmp://a", sharedProfile),
+            destination("fb-a", DestinationPlatform.FACEBOOK_LIVE, "Facebook A", "rtmps://b", sharedProfile),
+            destination("yt-b", DestinationPlatform.YOUTUBE, "YouTube B", "rtmp://c", portraitProfile),
+            destination("rtmp-b", DestinationPlatform.CUSTOM_RTMP, "RTMP B", "rtmp://d", portraitProfile),
         )
 
         val planOn2Enc = LightweightPerformanceEngine.planSharedEncoding(fourDestinations, maxHardwareEncoders = 2)
@@ -101,7 +99,7 @@ class LightweightPerformanceEngineTest {
         // Stage 1: Warn first (countdown active, quality not reduced yet)
         val warningDecision = LightweightPerformanceEngine.evaluateAutomaticProtection(
             telemetry = warmTelemetry,
-            currentResolution = OutputResolution.HD_1080P,
+            currentResolution = OutputResolution.FHD_1080P_LANDSCAPE,
             currentFps = 60,
             currentBitrateKbps = 6000,
             warningElapsedSeconds = 2,
@@ -115,7 +113,7 @@ class LightweightPerformanceEngineTest {
         // Stage 2: After warning countdown elapses, apply reduction cleanly
         val reducedDecision = LightweightPerformanceEngine.evaluateAutomaticProtection(
             telemetry = warmTelemetry,
-            currentResolution = OutputResolution.HD_1080P,
+            currentResolution = OutputResolution.FHD_1080P_LANDSCAPE,
             currentFps = 60,
             currentBitrateKbps = 6000,
             warningElapsedSeconds = 10,
@@ -130,13 +128,13 @@ class LightweightPerformanceEngineTest {
                 batteryTempCelsius = 46.2,
                 thermalSeverity = ThermalSeverity.CRITICAL,
             ),
-            currentResolution = OutputResolution.HD_1080P,
+            currentResolution = OutputResolution.FHD_1080P_LANDSCAPE,
             currentFps = 60,
             currentBitrateKbps = 6000,
             warningElapsedSeconds = 0,
         )
         assertEquals(PerformanceProtectionStage.EMERGENCY_THERMAL_PROTECTION, criticalDecision.stage)
-        assertEquals(OutputResolution.SD_540P, criticalDecision.proposedResolution)
+        assertEquals(OutputResolution.SD_540P_LANDSCAPE, criticalDecision.proposedResolution)
         assertTrue(criticalDecision.shouldReleaseIdleCaches)
     }
 
@@ -154,4 +152,22 @@ class LightweightPerformanceEngineTest {
         pool.clearUnused()
         assertEquals(0, pool.pooledCount())
     }
+
+    private fun destination(
+        id: String,
+        platform: DestinationPlatform,
+        displayName: String,
+        ingestUrl: String,
+        profile: OutputEncodingProfile,
+    ) = OutputDestinationConfig(
+        id = id,
+        displayName = displayName,
+        platform = platform,
+        adapterKey = platform.name,
+        accountOrPageId = id,
+        ingestUrl = ingestUrl,
+        keystoreSecretAlias = "alias-$id",
+        encryptedStreamKey = "encrypted-$id",
+        profile = profile,
+    )
 }

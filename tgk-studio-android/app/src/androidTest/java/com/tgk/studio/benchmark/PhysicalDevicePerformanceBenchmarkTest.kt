@@ -67,7 +67,7 @@ class PhysicalDevicePerformanceBenchmarkTest {
     fun benchmarkSharedEncoderPlanningAcrossFourOutputs() {
         val landscape = StreamOutputProfile(
             orientation = OutputOrientation.LANDSCAPE_16_9,
-            resolution = OutputResolution.HD_1080P,
+            resolution = OutputResolution.FHD_1080P_LANDSCAPE,
             fps = 60,
             videoBitrateKbps = 6000,
             audioBitrateKbps = 128,

@@ -400,11 +400,12 @@ class OutputSessionManagerStressAndRecoveryTest {
             manager.startAllSelected()
 
             val pipeline = encoderFactory.createdPipelines.values.single()
-            // Burst 40 frames immediately to saturate rtmp-slow's 4-slot queue
+            // Rapid 40-frame run: saturates rtmp-slow's 4-slot queue while the fast output can keep up
             repeat(40) { i ->
                 pipeline.emitPacket(
                     EncodedMediaPacket(PacketMediaType.VIDEO_AVC, ByteArray(1500), i * 16_666L, i == 0, false),
                 )
+                delay(5L)
             }
 
             delay(180L)

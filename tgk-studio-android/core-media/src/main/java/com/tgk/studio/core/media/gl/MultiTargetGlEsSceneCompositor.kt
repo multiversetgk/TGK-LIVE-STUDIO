@@ -45,10 +45,14 @@ import javax.inject.Singleton
  *   and landscape outputs render without distortion.
  */
 @Singleton
-class MultiTargetGlEsSceneCompositor @Inject constructor(
+class MultiTargetGlEsSceneCompositor(
     private val overlayRenderPipeline: GlEsOverlayRenderPipeline = GlEsOverlayRenderPipeline(),
     private val vtuberAndEffectsPipeline: GlEsVtuberAndEffectsPipeline = GlEsVtuberAndEffectsPipeline(),
 ) {
+
+    @Inject
+    constructor(overlayRenderPipeline: GlEsOverlayRenderPipeline) :
+        this(overlayRenderPipeline, GlEsVtuberAndEffectsPipeline())
 
     private data class OutputSurfaceTarget(
         val pipelineId: String,
