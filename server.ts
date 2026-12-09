@@ -135,7 +135,7 @@ function renderPopupCallbackHtml(payload: Record<string, unknown>, message: stri
         var data = ${safeJson};
         try {
           if (window.opener) {
-            window.opener.postMessage(data, '*');
+            window.opener.postMessage(data, window.location.origin);
             window.close();
           }
         } catch (e) {

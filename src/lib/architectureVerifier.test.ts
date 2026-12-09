@@ -31,6 +31,13 @@ function loadAndroidProjectFromDisk(rootDir: string): Record<string, string> {
 const projectRoot = path.resolve(process.cwd(), 'tgk-studio-android');
 const diskFiles = loadAndroidProjectFromDisk(projectRoot);
 
+// GitHub only runs workflows from the repository root, so the CI file lives there rather than
+// inside tgk-studio-android/. The verifier expects it under the Android-project-relative key.
+const rootWorkflow = path.resolve(process.cwd(), '.github/workflows/android-ci-release.yml');
+if (!diskFiles['.github/workflows/android-ci-release.yml'] && fs.existsSync(rootWorkflow)) {
+  diskFiles['.github/workflows/android-ci-release.yml'] = fs.readFileSync(rootWorkflow, 'utf8');
+}
+
 test('all 23 required Android modules exist and pass every Phase 1 through Phase 7 check', () => {
   const report = analyzeAndroidProject(diskFiles);
 
