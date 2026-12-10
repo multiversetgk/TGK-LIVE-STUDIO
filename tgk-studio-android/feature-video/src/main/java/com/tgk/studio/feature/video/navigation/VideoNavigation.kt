@@ -33,6 +33,7 @@ import com.tgk.studio.core.ui.theme.TgkPalette
 import com.tgk.studio.domain.multioutput.MultiOutputEngine
 import com.tgk.studio.domain.multioutput.OutputOrientation
 import com.tgk.studio.domain.streaming.MediaEngine
+import com.tgk.studio.domain.streaming.StreamLifecycleState
 import com.tgk.studio.domain.streaming.VideoSourceKind
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class VideoStudioUiState(
@@ -75,15 +77,23 @@ class VideoStudioViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VideoStudioUiState())
 
     fun selectCamera(source: VideoSourceKind) {
-        localConfig.update { it.copy(sourceSelection = source) }
+        applySource(source)
     }
 
     fun selectScreenCapture() {
-        localConfig.update { it.copy(sourceSelection = VideoSourceKind.SCREEN_CAPTURE) }
+        applySource(VideoSourceKind.SCREEN_CAPTURE)
     }
 
     fun selectOrientation(orientation: OutputOrientation) {
         localConfig.update { it.copy(orientation = orientation) }
+    }
+
+    /** Remembers the choice and, while live, really swaps the capture source behind the encoder. */
+    private fun applySource(source: VideoSourceKind) {
+        localConfig.update { it.copy(sourceSelection = source) }
+        if (mediaEngine.lifecycleState.value is StreamLifecycleState.Live) {
+            viewModelScope.launch { mediaEngine.switchVideoSource(source) }
+        }
     }
 
     fun selectResolution(label: String) {

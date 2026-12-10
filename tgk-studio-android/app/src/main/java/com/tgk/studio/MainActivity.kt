@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.res.Configuration
 import android.os.Bundle
+import android.os.Build
 import android.os.IBinder
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -14,14 +15,20 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.tgk.studio.core.ui.theme.TgkTheme
 import com.tgk.studio.domain.audio.AudioMixerEngine
 import com.tgk.studio.engine.AndroidMultiOutputMasterCapture
 import com.tgk.studio.engine.TgkMediaEngine
 import com.tgk.studio.navigation.TgkStudioRoot
 import com.tgk.studio.permissions.StudioPermissionManager
+import com.tgk.studio.permissions.StudioPermissionRequest
 import com.tgk.studio.service.BroadcastForegroundService
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -46,6 +53,7 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         permissionManager.recordMediaProjectionConsent(result.resultCode, result.data)
+        handOverProjectionConsent()
     }
 
     private val serviceConnection = object : ServiceConnection {
@@ -76,6 +84,19 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                permissionManager.requests.collect { request ->
+                    when (request) {
+                        is StudioPermissionRequest.RuntimePermissions ->
+                            requestMissingPermissions(request.permissions)
+                        StudioPermissionRequest.ScreenCapture -> requestScreenCaptureConsent()
+                    }
+                }
+            }
+        }
+        if (savedInstanceState == null) requestBasicPermissionsOnFirstLaunch()
 
         setContent {
             val windowSizeClass = calculateWindowSizeClass(activity = this)
@@ -108,6 +129,41 @@ class MainActivity : ComponentActivity() {
             serviceBound = false
         }
         super.onStop()
+    }
+
+    private fun requestBasicPermissionsOnFirstLaunch() {
+        val snapshot = permissionManager.refreshRuntimePermissions()
+        val missing = buildList {
+            if (!snapshot.cameraGranted) add(android.Manifest.permission.CAMERA)
+            if (!snapshot.microphoneGranted) add(android.Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !snapshot.notificationsGranted) {
+                add(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        requestMissingPermissions(missing)
+    }
+
+    /**
+     * Android 14+ requires the media-projection foreground service type to be active *before*
+     * getMediaProjection(): promote first, then give the single-use consent token to the service.
+     */
+    private fun handOverProjectionConsent() {
+        val service = broadcastService ?: return
+        val token = permissionManager.consumeMediaProjectionConsent() ?: return
+        ContextCompat.startForegroundService(
+            this,
+            Intent(this, BroadcastForegroundService::class.java)
+                .setAction(BroadcastForegroundService.ACTION_PREPARE_FOREGROUND)
+                .putExtra(BroadcastForegroundService.EXTRA_INCLUDE_PROJECTION, true)
+                .putExtra(BroadcastForegroundService.EXTRA_INCLUDE_MICROPHONE, true),
+        )
+        service.promoteToForeground(
+            statusText = "Screen capture ready",
+            includeCamera = false,
+            includeMic = true,
+            includeProjection = true,
+        )
+        service.acquireMediaProjection(token)
     }
 
     fun requestMissingPermissions(permissions: List<String>) {
