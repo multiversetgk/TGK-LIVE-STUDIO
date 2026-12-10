@@ -18,10 +18,13 @@ import com.tgk.studio.domain.platform.PlatformStreamResource
 import com.tgk.studio.domain.platform.PlatformTokenManager
 import com.tgk.studio.domain.platform.PlatformTokenStore
 import com.tgk.studio.domain.platform.StreamIngestHealth
+import android.content.Context
+import android.content.pm.PackageManager
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import okhttp3.OkHttpClient
@@ -407,9 +410,15 @@ class YouTubePlatformAdapter(
 object YouTubePlatformProvisionModule {
     @Provides
     @Singleton
-    fun provideYouTubeOAuthConfig(): YouTubeOAuthConfig = YouTubeOAuthConfig(
-        // Supplied via build-time manifest/gradle config in production; zero client secret in APK.
-        clientId = "",
+    @Suppress("DEPRECATION")
+    fun provideYouTubeOAuthConfig(@ApplicationContext context: Context): YouTubeOAuthConfig = YouTubeOAuthConfig(
+        // Public client id injected at build time into the manifest (YOUTUBE_ANDROID_CLIENT_ID);
+        // no client secret ever ships in the APK. Blank => the UI reports "not configured".
+        clientId = runCatching {
+            context.packageManager
+                .getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+                .metaData?.getString("com.tgk.studio.YOUTUBE_CLIENT_ID")
+        }.getOrNull().orEmpty().trim(),
         redirectUri = "com.tgk.studio:/oauth2redirect/youtube",
     )
 

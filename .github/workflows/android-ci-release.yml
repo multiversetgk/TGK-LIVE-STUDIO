@@ -18,6 +18,9 @@ defaults:
   run:
     working-directory: tgk-studio-android
 
+env:
+  YOUTUBE_ANDROID_CLIENT_ID: ${{ vars.YOUTUBE_ANDROID_CLIENT_ID }}
+
 concurrency:
   group: android-ci-${{ github.ref }}
   cancel-in-progress: true

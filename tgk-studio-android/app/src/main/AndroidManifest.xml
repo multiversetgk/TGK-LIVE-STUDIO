@@ -50,6 +50,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.TgkStudio"
         tools:targetApi="35">
+        <meta-data
+            android:name="com.tgk.studio.YOUTUBE_CLIENT_ID"
+            android:value="${youtubeAndroidClientId}" />
+
 
         <!-- Adaptive single-activity Jetpack Compose host supporting independent Portrait & Landscape layouts -->
         <activity

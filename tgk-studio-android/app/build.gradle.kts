@@ -36,7 +36,14 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // PKCE OAuth redirect scheme injected at build time — never embed OAuth client secrets in APK
-        manifestPlaceholders["appAuthRedirectScheme"] = "com.tgk.studio.oauth"
+        // Must equal the scheme of the redirect URIs the app uses (Google's Android OAuth client type
+        // only accepts the package name as scheme), otherwise the browser can never hand control back.
+        manifestPlaceholders["appAuthRedirectScheme"] = "com.tgk.studio"
+        // Public OAuth client id of the Google Cloud "Android" client (no secret involved).
+        // Set -PYOUTUBE_ANDROID_CLIENT_ID=... or the YOUTUBE_ANDROID_CLIENT_ID env var / CI variable.
+        manifestPlaceholders["youtubeAndroidClientId"] =
+            (findProperty("YOUTUBE_ANDROID_CLIENT_ID") as String?)?.takeIf { it.isNotBlank() }
+                ?: System.getenv("YOUTUBE_ANDROID_CLIENT_ID").orEmpty()
 
         vectorDrawables {
             useSupportLibrary = true
