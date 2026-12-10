@@ -226,7 +226,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         return TgkResult.Success(Unit)
     }
 
-    private fun stopInternalLocked() {
+    private suspend fun stopInternalLocked() {
         runningFlag.set(false)
         runCatching { videoCaptureSource?.stopCapture() }
         videoCaptureSource = null

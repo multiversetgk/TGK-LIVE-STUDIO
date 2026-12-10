@@ -126,10 +126,10 @@ class FloatingGamingOverlayManager @Inject constructor(
             setViewTreeSavedStateRegistryOwner(owner)
             setContent {
                 val state by screencastController.state.collectAsState()
-                val scenes by sceneService.scenes.collectAsState()
+                val sceneState by sceneService.state.collectAsState()
                 FloatingGamingOverlayContent(
                     state = state,
-                    sceneOptions = scenes.map { it.id to it.name },
+                    sceneOptions = sceneState.scenes.map { it.id to it.name },
                     onDragDelta = { dx, dy -> moveOverlayBy(dx, dy) },
                     onDragEnd = { snapOverlayToHorizontalEdge() },
                     onToggleExpanded = {
