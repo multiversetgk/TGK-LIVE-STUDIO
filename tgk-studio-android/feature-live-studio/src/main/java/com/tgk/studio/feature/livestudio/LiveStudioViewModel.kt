@@ -8,6 +8,7 @@ import com.tgk.studio.domain.audio.AudioStudioState
 import com.tgk.studio.domain.multioutput.MultiOutputEngine
 import com.tgk.studio.domain.multioutput.MultiOutputEngineSnapshot
 import com.tgk.studio.domain.multioutput.OutputConnectionStatus
+import com.tgk.studio.domain.model.OrientationProfile
 import com.tgk.studio.domain.multioutput.OutputOrientation
 import com.tgk.studio.domain.multioutput.OutputResolution
 import com.tgk.studio.domain.streaming.MediaEngine
@@ -158,7 +159,12 @@ class LiveStudioViewModel @Inject constructor(
         sceneService.switchActiveScene(sceneId)
         val scene = sceneService.state.value.scenes.firstOrNull { it.id == sceneId }
         if (scene != null) {
-            selectOrientation(scene.orientation)
+            selectOrientation(
+                when (scene.orientation) {
+                    OrientationProfile.PORTRAIT_9_16 -> OutputOrientation.PORTRAIT_9_16
+                    OrientationProfile.LANDSCAPE_16_9 -> OutputOrientation.LANDSCAPE_16_9
+                },
+            )
         }
     }
 

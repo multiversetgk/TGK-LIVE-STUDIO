@@ -294,7 +294,7 @@ fun CreatorHubScreen(
                 }
             }
         } else {
-            items(state.savedProfiles, key = { it.id }) { profile ->
+            items(state.savedProfiles, key = { it.profileId }) { profile ->
                 Surface(
                     color = TgkPalette.SurfacePanel,
                     border = BorderStroke(1.dp, TgkPalette.BorderHairline),
@@ -310,7 +310,7 @@ fun CreatorHubScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = profile.name,
+                                text = profile.profileName,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TgkPalette.TextPrimary,
                             )
@@ -320,7 +320,7 @@ fun CreatorHubScreen(
                                 color = TgkPalette.TextSecondary,
                             )
                         }
-                        OutlinedButton(onClick = { viewModel.loadProfile(profile.id) }) {
+                        OutlinedButton(onClick = { viewModel.loadProfile(profile.profileId) }) {
                             Text("Load", color = TgkPalette.NeonCyan)
                         }
                     }

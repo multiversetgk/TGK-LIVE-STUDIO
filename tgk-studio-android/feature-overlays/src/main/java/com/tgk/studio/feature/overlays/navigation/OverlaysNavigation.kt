@@ -204,7 +204,7 @@ class OverlaysViewModel @Inject constructor(
             return
         }
         when (val res = creatorStudioManager.restoreSnapshotJson(snapshot)) {
-            is TgkResult.Success -> _statusBanner.value = "Restored ${res.value.layers.size} layers and ${res.value.scenes.size} scenes."
+            is TgkResult.Success -> _statusBanner.value = "Restored ${res.data.layers.size} layers and ${res.data.scenes.size} scenes."
             is TgkResult.Failure -> _statusBanner.value = res.error.userMessage
         }
     }
@@ -269,7 +269,7 @@ fun OverlaysScreen(
         item {
             Surface(
                 color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, if (state.memoryPlan.withinBudget) TgkPalette.NeonCyan else TgkPalette.LiveRed),
+                border = BorderStroke(1.dp, if (state.memoryPlan.withinBudget) TgkPalette.NeonCyan else TgkPalette.SignalLive),
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -277,10 +277,10 @@ fun OverlaysScreen(
                     Text(
                         text = "GPU Memory Optimizer: ${"%.1f".format(state.memoryPlan.totalOptimizedMb)} / ${state.memoryPlan.budgetMb} MB (raw ${"%.1f".format(state.memoryPlan.totalRawMb)} MB)",
                         style = MaterialTheme.typography.titleSmall,
-                        color = if (state.memoryPlan.withinBudget) TgkPalette.NeonCyan else TgkPalette.LiveRed,
+                        color = if (state.memoryPlan.withinBudget) TgkPalette.NeonCyan else TgkPalette.SignalLive,
                     )
                     state.memoryPlan.warning?.let { warning ->
-                        Text(warning, style = MaterialTheme.typography.bodySmall, color = TgkPalette.LiveRed)
+                        Text(warning, style = MaterialTheme.typography.bodySmall, color = TgkPalette.SignalLive)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
@@ -433,7 +433,7 @@ fun OverlaysScreen(
                                     text = "${report.status.name}: ${report.detail}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (report.status == CompatibilityStatus.UNSUPPORTED || report.status == CompatibilityStatus.PERMISSION_REQUIRED) {
-                                        TgkPalette.LiveRed
+                                        TgkPalette.SignalLive
                                     } else {
                                         TgkPalette.TextSecondary
                                     },

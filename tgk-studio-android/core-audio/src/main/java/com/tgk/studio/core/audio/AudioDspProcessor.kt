@@ -8,6 +8,7 @@ import kotlin.math.cos
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
@@ -98,7 +99,7 @@ class AudioBusDspProcessor(
             val a = abs(sample)
             if (a > peakAbs) peakAbs = a
             sumSquares += sample * sample
-            (sample * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            (sample * 32768f).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
 
         val rms = sqrt(sumSquares / floatSamples.size.coerceAtLeast(1)).toFloat()
