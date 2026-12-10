@@ -151,7 +151,7 @@ class FloatingGamingOverlayManager @Inject constructor(
                         screencastController.setPrivacyScreenEnabled(!state.privacyScreen.enabled)
                     },
                     onSelectScene = { id, name ->
-                        sceneService.selectActiveScene(id)
+                        sceneService.switchActiveScene(id)
                         screencastController.switchScene(id, name)
                     },
                     onReturnToStudio = { returnToTgkStudio() },

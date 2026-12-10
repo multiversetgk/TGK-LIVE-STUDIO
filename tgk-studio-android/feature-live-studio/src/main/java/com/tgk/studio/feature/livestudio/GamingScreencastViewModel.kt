@@ -21,7 +21,7 @@ class GamingScreencastViewModel @Inject constructor(
 ) : ViewModel() {
 
     val screencastState: StateFlow<GamingScreencastState> = controller.state
-    val scenes = sceneService.scenes
+    val scenes = sceneService.state
 
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
@@ -73,7 +73,7 @@ class GamingScreencastViewModel @Inject constructor(
     fun setInternalAudioVolume(volume: Float) = controller.setInternalAudioVolume(volume)
 
     fun switchScene(sceneId: String, sceneName: String) {
-        sceneService.selectActiveScene(sceneId)
+        sceneService.switchActiveScene(sceneId)
         controller.switchScene(sceneId, sceneName)
     }
 

@@ -115,10 +115,12 @@ fun BroadcastPrepWizardScreen(
                                             sourceMode = draft.streamingMode,
                                             estimatedUploadMbps = 10.0,
                                         )
-                                        viewModel.updateResolution(autoRec.resolution)
-                                        viewModel.updateFps(autoRec.fps)
-                                        viewModel.updateBitrate(autoRec.bitrateKbps)
-                                        viewModel.updateEncoder(autoRec.encoder)
+                                        viewModel.updateVideoProfile(
+                                            resolution = autoRec.resolution,
+                                            fps = autoRec.fps,
+                                            bitrateKbps = autoRec.bitrateKbps,
+                                            encoder = autoRec.encoder,
+                                        )
                                     }
                                 },
                                 border = BorderStroke(1.dp, TgkPalette.NeonCyan.copy(alpha = 0.5f)),

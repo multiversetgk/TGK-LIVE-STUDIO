@@ -118,16 +118,16 @@ class CreatorHubViewModel @Inject constructor(
         multiOutputEngine.snapshot,
         audioMixerEngine.state,
         sceneService.state,
-        overlayService.state,
-    ) { multiSnap, audioState, sceneState, overlayState ->
+        overlayService.layers,
+    ) { multiSnap, audioState, sceneState, overlayLayers ->
         val activeScene = sceneState.scenes.firstOrNull { it.id == sceneState.activeSceneId }
-        val activeEncoders = multiSnap.capacity.activeHardwareEncoders
-        val maxEncoders = multiSnap.capacity.maxHardwareEncoders
+        val activeEncoders = multiSnap.capacity.activeHardwareVideoEncoders
+        val maxEncoders = multiSnap.capacity.maxHardwareVideoEncoders
         CreatorHubUiState(
             activeSceneName = activeScene?.name ?: "No active scene",
             sceneCount = sceneState.scenes.size,
-            visibleOverlayCount = overlayState.layers.count { it.visible },
-            totalOverlayCount = overlayState.layers.size,
+            visibleOverlayCount = overlayLayers.count { it.visible },
+            totalOverlayCount = overlayLayers.size,
             armedDestinationCount = multiSnap.destinations.count { it.selectedForBatchStart },
             totalDestinationCount = multiSnap.destinations.size,
             encoderUsageLabel = "$activeEncoders/$maxEncoders",
@@ -141,11 +141,11 @@ class CreatorHubViewModel @Inject constructor(
     )
 
     fun saveQuickProfile(name: String) {
-        sceneService.saveProfile(name)
+        sceneService.saveSceneProfile(name)
     }
 
     fun loadProfile(profileId: String) {
-        sceneService.loadProfile(profileId)
+        sceneService.loadSceneProfile(profileId)
     }
 }
 

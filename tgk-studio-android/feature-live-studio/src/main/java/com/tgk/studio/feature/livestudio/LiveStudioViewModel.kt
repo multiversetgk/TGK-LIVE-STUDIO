@@ -17,9 +17,9 @@ import com.tgk.studio.domain.streaming.VideoSourceKind
 import com.tgk.studio.domain.studio.BroadcastPreparationDraft
 import com.tgk.studio.domain.studio.BroadcastPreparationService
 import com.tgk.studio.domain.studio.StudioOverlayService
-import com.tgk.studio.domain.studio.StudioOverlayState
+import com.tgk.studio.domain.studio.OverlayLayerModel
 import com.tgk.studio.domain.studio.StudioSceneService
-import com.tgk.studio.domain.studio.StudioSceneState
+import com.tgk.studio.domain.studio.SceneWorkspaceState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -55,8 +55,8 @@ data class LiveStudioUiState(
     val mediaTelemetry: StreamRuntimeTelemetry = StreamRuntimeTelemetry(),
     val multiOutput: MultiOutputEngineSnapshot = MultiOutputEngineSnapshot(),
     val audio: AudioStudioState = AudioStudioState(),
-    val sceneState: StudioSceneState = StudioSceneState(),
-    val overlayState: StudioOverlayState = StudioOverlayState(),
+    val sceneState: SceneWorkspaceState = SceneWorkspaceState(),
+    val overlayLayers: List<OverlayLayerModel> = emptyList(),
     val prepDraft: BroadcastPreparationDraft = BroadcastPreparationDraft(),
 ) {
     val isStreamingLive: Boolean
@@ -107,12 +107,12 @@ class LiveStudioViewModel @Inject constructor(
     val uiState: StateFlow<LiveStudioUiState> = combine(
         mediaCombined,
         sceneService.state,
-        overlayService.state,
+        overlayService.layers,
         broadcastPrepService.draft,
     ) { base, scenes, overlays, prep ->
         base.copy(
             sceneState = scenes,
-            overlayState = overlays,
+            overlayLayers = overlays,
             prepDraft = prep,
         )
     }.stateIn(
