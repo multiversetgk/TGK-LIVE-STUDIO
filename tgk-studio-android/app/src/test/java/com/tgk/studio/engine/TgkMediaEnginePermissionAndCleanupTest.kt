@@ -17,7 +17,10 @@ import com.tgk.studio.domain.streaming.VideoSourceKind
 import com.tgk.studio.permissions.PermissionPreflightResult
 import com.tgk.studio.permissions.StudioPermissionManager
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.Runs
+import io.mockk.verify
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -58,6 +61,8 @@ class TgkMediaEnginePermissionAndCleanupTest {
             missingRuntimePermissions = listOf("android.permission.RECORD_AUDIO"),
             needsMediaProjectionConsent = true,
         )
+        every { permissionManager.requestRuntimePermissions(any()) } just Runs
+        every { permissionManager.requestScreenCapture() } just Runs
 
         val engine = TgkMediaEngine(
             context = context,
@@ -74,6 +79,9 @@ class TgkMediaEnginePermissionAndCleanupTest {
         val awaiting = state as StreamLifecycleState.AwaitingPermissions
         assertThat(awaiting.requiresMediaProjectionConsent).isTrue()
         assertThat(awaiting.missingPermissions).contains("android.permission.RECORD_AUDIO")
+        // The engine has no Activity: it must ask the host to show the OS dialog (permissions first).
+        verify(exactly = 1) { permissionManager.requestRuntimePermissions(listOf("android.permission.RECORD_AUDIO")) }
+        verify(exactly = 0) { permissionManager.requestScreenCapture() }
         assertThat(quotaManager.activeReservationCount()).isEqualTo(0)
 
         // Safe idempotent stop returns cleanly to Idle
