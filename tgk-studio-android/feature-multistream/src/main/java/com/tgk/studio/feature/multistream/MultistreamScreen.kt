@@ -3,6 +3,8 @@ package com.tgk.studio.feature.multistream
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -567,6 +569,15 @@ private fun DestinationOutputCard(
     }
 }
 
+private data class RtmpPreset(val label: String, val ingestUrl: String)
+
+private val RTMP_PRESETS = listOf(
+    RtmpPreset("Twitch", "rtmps://ingest.global-contribute.live-video.net:443/app"),
+    RtmpPreset("TikTok", "rtmp://"),
+    RtmpPreset("Kick", "rtmps://"),
+    RtmpPreset("Insta", "rtmps://"),
+)
+
 @Composable
 private fun AddDestinationDialog(
     onDismiss: () -> Unit,
@@ -599,7 +610,10 @@ private fun AddDestinationDialog(
         containerColor = TgkPalette.SurfacePanel,
         title = { Text("Add Streaming Destination", color = TgkPalette.TextPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     DestinationPlatform.entries.forEach { candidate ->
                         OutlinedButton(
@@ -629,6 +643,28 @@ private fun AddDestinationDialog(
                         }
                     }
                 }
+
+                // One-tap presets for popular RTMP services. They are plain custom-RTMP outputs, so any
+                // service that gives you a server URL + stream key works the same way.
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RTMP_PRESETS.forEach { preset ->
+                        OutlinedButton(
+                            onClick = {
+                                platform = DestinationPlatform.CUSTOM_RTMP
+                                ingestUrl = preset.ingestUrl
+                                if (displayName.isBlank()) displayName = preset.label
+                            },
+                            border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+                        ) {
+                            Text(preset.label, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                Text(
+                    text = "Twitch / TikTok / Kick / Instagram: apne dashboard se Server URL aur Stream Key copy karke yahan paste karo.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TgkPalette.TextSecondary,
+                )
 
                 OutlinedTextField(
                     value = displayName,

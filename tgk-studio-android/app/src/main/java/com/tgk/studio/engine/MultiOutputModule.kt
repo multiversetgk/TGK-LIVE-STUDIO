@@ -82,6 +82,12 @@ object MultiOutputProvideModule {
 
     @Provides
     @Singleton
+    fun provideDestinationPersistence(
+        @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
+    ): com.tgk.studio.domain.multioutput.DestinationPersistence = FileDestinationPersistence(context)
+
+    @Provides
+    @Singleton
     fun provideOutputSessionManager(
         adapterRegistry: DestinationAdapterRegistry,
         profileManager: EncoderProfileManager,
@@ -91,6 +97,7 @@ object MultiOutputProvideModule {
         transportFactory: OutputTransportFactory,
         secretDecryptor: StreamSecretDecryptor,
         dispatchers: DispatcherProvider,
+        persistence: com.tgk.studio.domain.multioutput.DestinationPersistence,
     ): OutputSessionManager = OutputSessionManager(
         adapterRegistry = adapterRegistry,
         profileManager = profileManager,
@@ -101,5 +108,6 @@ object MultiOutputProvideModule {
         secretDecryptor = secretDecryptor,
         ioDispatcher = dispatchers.io,
         defaultDispatcher = dispatchers.default,
+        persistence = persistence,
     )
 }

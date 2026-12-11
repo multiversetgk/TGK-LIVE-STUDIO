@@ -128,6 +128,7 @@ dependencies {
     implementation(libs.androidx.window)
     implementation(libs.androidx.camera.core)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.bundles.testing.unit)
     androidTestImplementation(libs.androidx.test.ext.junit)

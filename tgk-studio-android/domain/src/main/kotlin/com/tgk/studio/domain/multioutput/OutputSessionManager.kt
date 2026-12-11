@@ -96,6 +96,7 @@ class OutputSessionManager(
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
     private val packetQueueCapacity: Int = DEFAULT_PACKET_QUEUE_CAPACITY,
+    private val persistence: DestinationPersistence? = null,
 ) : MultiOutputEngine {
 
     private val scope = CoroutineScope(SupervisorJob() + defaultDispatcher)
@@ -114,7 +115,23 @@ class OutputSessionManager(
     override val snapshot: StateFlow<MultiOutputEngineSnapshot> = _snapshot.asStateFlow()
 
     init {
+        // Restore destinations saved by a previous run (stream keys stay Keystore-encrypted on disk).
+        persistence?.load()?.forEach { saved ->
+            if (destinations.containsKey(saved.id)) return@forEach
+            val adapter = (adapterRegistry.findForConfig(saved) as? TgkResult.Success)?.data ?: return@forEach
+            if (adapter.validateConfiguration(saved) is TgkResult.Failure) return@forEach
+            destinations[saved.id] = saved
+            statuses[saved.id] = OutputConnectionStatus.Idle
+            telemetryMap[saved.id] = OutputTelemetrySnapshot(
+                outputId = saved.id,
+                targetBitrateBps = saved.profile.totalBitrateBps,
+            )
+        }
         publishSnapshotLocked()
+    }
+
+    private fun persistDestinationsLocked() {
+        runCatching { persistence?.save(destinations.values.toList()) }
     }
 
     override suspend fun addDestination(
@@ -151,6 +168,7 @@ class OutputSessionManager(
         if (adapterCheck is TgkResult.Failure) return@withLock adapterCheck
 
         destinations[config.id] = config
+        persistDestinationsLocked()
         statuses[config.id] = OutputConnectionStatus.Idle
         telemetryMap[config.id] = OutputTelemetrySnapshot(
             outputId = config.id,
@@ -172,6 +190,7 @@ class OutputSessionManager(
         }
         stopOutputLocked(outputId, reason = "destination_removed")
         destinations.remove(outputId)
+        persistDestinationsLocked()
         statuses.remove(outputId)
         telemetryMap.remove(outputId)
         recentWarnings.keys.removeAll { it.contains(outputId) }
@@ -205,6 +224,7 @@ class OutputSessionManager(
 
         val wasActive = activeOutputs.containsKey(outputId)
         destinations[outputId] = updated
+        persistDestinationsLocked()
         telemetryMap[outputId] = (telemetryMap[outputId] ?: OutputTelemetrySnapshot(outputId))
             .copy(targetBitrateBps = profile.totalBitrateBps)
 
@@ -235,6 +255,7 @@ class OutputSessionManager(
                 ),
             )
         destinations[outputId] = current.copy(selectedForBatchStart = selected)
+        persistDestinationsLocked()
         publishSnapshotLocked()
         TgkResult.Success(Unit)
     }
