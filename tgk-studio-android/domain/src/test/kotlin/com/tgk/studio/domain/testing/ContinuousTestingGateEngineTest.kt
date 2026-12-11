@@ -116,7 +116,7 @@ class ContinuousTestingGateEngineTest {
         )
         val md = ContinuousTestingGateEngine.generateFeatureStatusMarkdown(features, allPassingGates())
         assertTrue(md.contains("STABLE_READY_FOR_NEXT_PHASE"))
-        assertTrue(md.contains("Verified On Physical Android Device`: `0 / 1`"))
+        assertTrue(md.contains("Verified On Physical Android Device**: `0 / 1`"))
         assertTrue(md.contains("Pending physical Android device run"))
     }
 }

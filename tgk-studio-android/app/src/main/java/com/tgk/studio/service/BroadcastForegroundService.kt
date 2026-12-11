@@ -119,6 +119,7 @@ class BroadcastForegroundService : Service() {
             manager.getMediaProjection(token.resultCode, token.data)
         }.getOrNull()
         activeMediaProjection = projection
+        permissionManager.markProjectionActive(projection != null)
         gamingScreencastController.updatePermissions(
             hasMediaProjectionConsent = projection != null,
             hasOverlayPermission = permissionManager.canDrawOverlays(),
@@ -132,6 +133,7 @@ class BroadcastForegroundService : Service() {
     fun releaseMediaProjection() {
         runCatching { activeMediaProjection?.stop() }
         activeMediaProjection = null
+        permissionManager.markProjectionActive(false)
         floatingOverlayManager.detach()
     }
 
@@ -239,6 +241,7 @@ class BroadcastForegroundService : Service() {
                     getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 when (state) {
                     is StreamLifecycleState.Live -> {
+                        ensureStartedAsForeground()
                         notificationManager.notify(
                             NOTIFICATION_ID,
                             buildNotification("Live · ${state.endpointHost} (${state.encoderName})"),
@@ -253,6 +256,7 @@ class BroadcastForegroundService : Service() {
                     }
 
                     is StreamLifecycleState.Connecting -> {
+                        ensureStartedAsForeground()
                         notificationManager.notify(
                             NOTIFICATION_ID,
                             buildNotification("Connecting to ${state.endpointHost}"),
@@ -266,6 +270,7 @@ class BroadcastForegroundService : Service() {
                                 this@BroadcastForegroundService,
                                 ServiceCompat.STOP_FOREGROUND_REMOVE,
                             )
+                            stopSelf() // also ends the "started" state set by ensureStartedAsForeground()
                         }
                     }
 
@@ -273,6 +278,20 @@ class BroadcastForegroundService : Service() {
                 }
             }
         }
+    }
+
+    /**
+     * The activity only *binds* to this service, so nothing keeps a broadcast alive once the app is
+     * backgrounded. When a session starts, start the service for real and promote it to the foreground
+     * (camera/microphone types are only included for permissions that are actually granted).
+     */
+    private fun ensureStartedAsForeground() {
+        val intent = Intent(this, BroadcastForegroundService::class.java)
+            .setAction(ACTION_PREPARE_FOREGROUND)
+            .putExtra(EXTRA_INCLUDE_CAMERA, true)
+            .putExtra(EXTRA_INCLUDE_MICROPHONE, true)
+            .putExtra(EXTRA_INCLUDE_PROJECTION, activeMediaProjection != null)
+        runCatching { androidx.core.content.ContextCompat.startForegroundService(this, intent) }
     }
 
     private fun computeForegroundServiceTypes(

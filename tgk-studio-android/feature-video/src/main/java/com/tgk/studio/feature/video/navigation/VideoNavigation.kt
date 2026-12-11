@@ -32,9 +32,9 @@ import com.tgk.studio.core.ui.navigation.TgkRoute
 import com.tgk.studio.core.ui.theme.TgkPalette
 import com.tgk.studio.domain.multioutput.MultiOutputEngine
 import com.tgk.studio.domain.multioutput.OutputOrientation
-import com.tgk.studio.domain.streaming.CameraFacing
 import com.tgk.studio.domain.streaming.MediaEngine
-import com.tgk.studio.domain.streaming.VideoSourceSelection
+import com.tgk.studio.domain.streaming.StreamLifecycleState
+import com.tgk.studio.domain.streaming.VideoSourceKind
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,10 +42,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class VideoStudioUiState(
-    val sourceSelection: VideoSourceSelection = VideoSourceSelection.Camera(CameraFacing.FRONT),
+    val sourceSelection: VideoSourceKind = VideoSourceKind.CAMERA_FRONT,
     val orientation: OutputOrientation = OutputOrientation.LANDSCAPE_16_9,
     val resolutionLabel: String = "1080p",
     val fps: Int = 60,
@@ -67,24 +68,32 @@ class VideoStudioViewModel @Inject constructor(
     val state: StateFlow<VideoStudioUiState> = combine(
         localConfig,
         multiOutputEngine.snapshot,
-        mediaEngine.streamState,
+        mediaEngine.lifecycleState,
     ) { cfg, multi, _ ->
         cfg.copy(
-            maxHardwareEncoders = multi.hardwareLimits.maxConcurrentVideoEncoders,
+            maxHardwareEncoders = multi.capacity.maxHardwareVideoEncoders,
             activeEncoders = multi.activePipelines.size,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VideoStudioUiState())
 
-    fun selectCamera(facing: CameraFacing) {
-        localConfig.update { it.copy(sourceSelection = VideoSourceSelection.Camera(facing)) }
+    fun selectCamera(source: VideoSourceKind) {
+        applySource(source)
     }
 
     fun selectScreenCapture() {
-        localConfig.update { it.copy(sourceSelection = VideoSourceSelection.ScreenCapture) }
+        applySource(VideoSourceKind.SCREEN_CAPTURE)
     }
 
     fun selectOrientation(orientation: OutputOrientation) {
         localConfig.update { it.copy(orientation = orientation) }
+    }
+
+    /** Remembers the choice and, while live, really swaps the capture source behind the encoder. */
+    private fun applySource(source: VideoSourceKind) {
+        localConfig.update { it.copy(sourceSelection = source) }
+        if (mediaEngine.lifecycleState.value is StreamLifecycleState.Live) {
+            viewModelScope.launch { mediaEngine.switchVideoSource(source) }
+        }
     }
 
     fun selectResolution(label: String) {
@@ -146,10 +155,10 @@ fun VideoStudioScreen(
                     Text("Capture Source", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = { viewModel.selectCamera(CameraFacing.FRONT) },
+                            onClick = { viewModel.selectCamera(VideoSourceKind.CAMERA_FRONT) },
                             colors = ButtonDefaults.buttonColors(containerColor = TgkPalette.ElectricBlue),
                         ) { Text("Front Cam") }
-                        OutlinedButton(onClick = { viewModel.selectCamera(CameraFacing.BACK) }) {
+                        OutlinedButton(onClick = { viewModel.selectCamera(VideoSourceKind.CAMERA_BACK) }) {
                             Text("Back Cam", color = TgkPalette.TextPrimary)
                         }
                         OutlinedButton(onClick = { viewModel.selectScreenCapture() }) {

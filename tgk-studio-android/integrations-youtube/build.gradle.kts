@@ -18,4 +18,6 @@ dependencies {
 
     testImplementation(libs.bundles.testing.unit)
     testImplementation(libs.okhttp.mockwebserver)
+    // android.jar only ships stubbed org.json; unit tests need the real implementation
+    testImplementation("org.json:json:20240303")
 }

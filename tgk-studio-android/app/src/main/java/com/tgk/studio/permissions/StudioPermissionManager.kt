@@ -16,8 +16,12 @@ import com.tgk.studio.domain.gaming.ScreencastCaptureMode
 import com.tgk.studio.domain.streaming.StreamSessionConfig
 import com.tgk.studio.domain.streaming.VideoSourceKind
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -56,6 +60,11 @@ data class PermissionPreflightResult(
  *   for Full Screen capture.
  * - Never bypasses consent checks or fakes permission grants.
  */
+sealed interface StudioPermissionRequest {
+    data class RuntimePermissions(val permissions: List<String>) : StudioPermissionRequest
+    data object ScreenCapture : StudioPermissionRequest
+}
+
 @Singleton
 class StudioPermissionManager @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -65,6 +74,31 @@ class StudioPermissionManager @Inject constructor(
 
     @Volatile
     private var projectionConsentToken: MediaProjectionConsentToken? = null
+
+    /** True while the broadcast service holds a live MediaProjection (consent tokens are single-use). */
+    @Volatile
+    private var projectionActive: Boolean = false
+
+    private val _requests = MutableSharedFlow<StudioPermissionRequest>(
+        extraBufferCapacity = 8,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    /** Asks the host activity to show an OS permission / consent dialog (engine and UI have no Activity). */
+    val requests: SharedFlow<StudioPermissionRequest> = _requests.asSharedFlow()
+
+    fun requestRuntimePermissions(permissions: List<String>) {
+        if (permissions.isNotEmpty()) _requests.tryEmit(StudioPermissionRequest.RuntimePermissions(permissions.distinct()))
+    }
+
+    fun requestScreenCapture() {
+        _requests.tryEmit(StudioPermissionRequest.ScreenCapture)
+    }
+
+    fun markProjectionActive(active: Boolean) {
+        projectionActive = active
+        refreshRuntimePermissions()
+    }
 
     fun supportsSelectedAppCapture(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
@@ -85,7 +119,7 @@ class StudioPermissionManager @Inject constructor(
         }
 
     fun refreshRuntimePermissions(): StudioPermissionSnapshot {
-        val updated = readCurrentSnapshot(hasConsent = projectionConsentToken != null)
+        val updated = readCurrentSnapshot(hasConsent = projectionConsentToken != null || projectionActive)
         _snapshot.value = updated
         return updated
     }

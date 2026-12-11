@@ -8,6 +8,7 @@ import com.tgk.studio.domain.audio.AudioStudioState
 import com.tgk.studio.domain.multioutput.MultiOutputEngine
 import com.tgk.studio.domain.multioutput.MultiOutputEngineSnapshot
 import com.tgk.studio.domain.multioutput.OutputConnectionStatus
+import com.tgk.studio.domain.model.OrientationProfile
 import com.tgk.studio.domain.multioutput.OutputOrientation
 import com.tgk.studio.domain.multioutput.OutputResolution
 import com.tgk.studio.domain.streaming.MediaEngine
@@ -17,9 +18,9 @@ import com.tgk.studio.domain.streaming.VideoSourceKind
 import com.tgk.studio.domain.studio.BroadcastPreparationDraft
 import com.tgk.studio.domain.studio.BroadcastPreparationService
 import com.tgk.studio.domain.studio.StudioOverlayService
-import com.tgk.studio.domain.studio.StudioOverlayState
+import com.tgk.studio.domain.studio.OverlayLayerModel
 import com.tgk.studio.domain.studio.StudioSceneService
-import com.tgk.studio.domain.studio.StudioSceneState
+import com.tgk.studio.domain.studio.SceneWorkspaceState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -55,8 +56,8 @@ data class LiveStudioUiState(
     val mediaTelemetry: StreamRuntimeTelemetry = StreamRuntimeTelemetry(),
     val multiOutput: MultiOutputEngineSnapshot = MultiOutputEngineSnapshot(),
     val audio: AudioStudioState = AudioStudioState(),
-    val sceneState: StudioSceneState = StudioSceneState(),
-    val overlayState: StudioOverlayState = StudioOverlayState(),
+    val sceneState: SceneWorkspaceState = SceneWorkspaceState(),
+    val overlayLayers: List<OverlayLayerModel> = emptyList(),
     val prepDraft: BroadcastPreparationDraft = BroadcastPreparationDraft(),
 ) {
     val isStreamingLive: Boolean
@@ -107,12 +108,12 @@ class LiveStudioViewModel @Inject constructor(
     val uiState: StateFlow<LiveStudioUiState> = combine(
         mediaCombined,
         sceneService.state,
-        overlayService.state,
+        overlayService.layers,
         broadcastPrepService.draft,
     ) { base, scenes, overlays, prep ->
         base.copy(
             sceneState = scenes,
-            overlayState = overlays,
+            overlayLayers = overlays,
             prepDraft = prep,
         )
     }.stateIn(
@@ -158,7 +159,12 @@ class LiveStudioViewModel @Inject constructor(
         sceneService.switchActiveScene(sceneId)
         val scene = sceneService.state.value.scenes.firstOrNull { it.id == sceneId }
         if (scene != null) {
-            selectOrientation(scene.orientation)
+            selectOrientation(
+                when (scene.orientation) {
+                    OrientationProfile.PORTRAIT_9_16 -> OutputOrientation.PORTRAIT_9_16
+                    OrientationProfile.LANDSCAPE_16_9 -> OutputOrientation.LANDSCAPE_16_9
+                },
+            )
         }
     }
 

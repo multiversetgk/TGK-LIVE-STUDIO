@@ -52,10 +52,15 @@ data class CustomRtmpProfile(
  * - Never logs or exposes plaintext stream keys in exceptions, models, or toString().
  */
 @Singleton
-class CustomRtmpPlatformAdapter @Inject constructor(
+class CustomRtmpPlatformAdapter(
     private val secretStore: KeystoreSecretStore,
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
 ) : PlatformAdapter {
+
+    @Inject
+    constructor(
+        secretStore: KeystoreSecretStore,
+    ) : this(secretStore, { System.currentTimeMillis() })
 
     override val platform: DestinationPlatform = DestinationPlatform.CUSTOM_RTMP
     override val adapterId: String = "custom_rtmp_keystore"

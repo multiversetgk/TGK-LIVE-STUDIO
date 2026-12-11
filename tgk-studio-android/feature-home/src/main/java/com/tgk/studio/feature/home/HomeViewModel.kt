@@ -13,7 +13,7 @@ import com.tgk.studio.domain.streaming.StreamLifecycleState
 import com.tgk.studio.domain.studio.BroadcastPreparationService
 import com.tgk.studio.domain.studio.BroadcastStreamingMode
 import com.tgk.studio.domain.studio.RecentStreamSession
-import com.tgk.studio.domain.studio.StudioScene
+import com.tgk.studio.domain.studio.StudioSceneModel
 import com.tgk.studio.domain.studio.StudioSceneService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -38,7 +38,7 @@ data class HomeDashboardUiState(
     val hardwareEncodersActive: Int = 0,
     val hardwareEncodersMax: Int = 2,
     val estimatedUploadKbps: Long = 0L,
-    val savedScenes: List<StudioScene> = emptyList(),
+    val savedScenes: List<StudioSceneModel> = emptyList(),
     val activeSceneId: String = "",
     val recentSessions: List<RecentStreamSession> = emptyList(),
     val multiOutputSnapshot: MultiOutputEngineSnapshot = MultiOutputEngineSnapshot(),

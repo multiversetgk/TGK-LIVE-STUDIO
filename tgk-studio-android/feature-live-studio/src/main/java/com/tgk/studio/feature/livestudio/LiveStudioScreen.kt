@@ -57,7 +57,7 @@ fun LiveStudioScreen(
     val gameBus = state.audio.inputBuses.firstOrNull { it.busId == AudioStudioState.BUS_INTERNAL_AUDIO }
     val liveCount = state.multiOutput.statuses.values.count { it is OutputConnectionStatus.Live }
     val micActivityFraction = (((micBus?.rmsDbfs ?: -60f) + 60f) / 60f).coerceIn(0f, 1f)
-    val visibleOverlays = state.overlayState.layers.filter { it.visible }
+    val visibleOverlays = state.overlayLayers.filter { it.visible }
 
     LazyColumn(
         modifier = Modifier

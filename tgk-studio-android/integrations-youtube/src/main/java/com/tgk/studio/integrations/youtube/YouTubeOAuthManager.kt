@@ -49,11 +49,17 @@ interface YouTubeOAuthClient {
 }
 
 @Singleton
-class YouTubeOAuthManager @Inject constructor(
+class YouTubeOAuthManager(
     private val httpClient: OkHttpClient,
     private val config: YouTubeOAuthConfig,
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
 ) : YouTubeOAuthClient {
+
+    @Inject
+    constructor(
+        httpClient: OkHttpClient,
+        config: YouTubeOAuthConfig,
+    ) : this(httpClient, config, { System.currentTimeMillis() })
 
     override fun buildPkceAuthorizationRequest(loginHintEmail: String?): TgkResult<AuthorizationRequest> {
         if (config.clientId.isBlank() || config.redirectUri.isBlank()) {

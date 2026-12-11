@@ -5,7 +5,13 @@ import com.tgk.studio.core.media.codec.EncodedAudioPacket
 import com.tgk.studio.core.media.codec.EncodedVideoPacket
 import com.tgk.studio.core.result.TgkError
 import com.tgk.studio.core.result.TgkResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,24 +23,34 @@ import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
+/** Raised when the server answers but refuses the connection / publish (bad key, not live yet, ...). */
+internal class RtmpRejectedException(val serverCode: String) : IOException("RTMP server rejected: $serverCode")
+
 /**
  * Real native Kotlin TCP/TLS RTMP 1.0 & RTMPS publisher.
  *
  * Security & Honesty Guarantees:
- * - Performs real TCP / TLS handshake (with SNI + hostname verification for rtmps://)
- *   followed by RTMP C0/C1/C2 + S0/S1/S2 handshake and AMF0 publish commands.
- * - NEVER fakes a successful connection; any socket, TLS, handshake, or I/O failure returns
- *   TgkResult.Failure immediately and transitions state to FAILED.
+ * - Performs a real TCP / TLS handshake (SNI + hostname verification for rtmps://) followed by the
+ *   RTMP C0/C1/C2 + S0/S1/S2 handshake and the full publish conversation:
+ *   connect -> _result, createStream -> _result (stream id), publish -> onStatus NetStream.Publish.Start.
+ * - NEVER fakes a successful connection: CONNECTED is only reported after the server confirmed
+ *   NetStream.Publish.Start. Any socket, TLS, handshake, timeout, rejection or I/O failure returns
+ *   TgkResult.Failure and transitions state to FAILED. A server that drops the link later also
+ *   flips the state to FAILED so the reconnect coordinator can react.
  * - Stream keys are passed only over the active socket and NEVER logged or placed in errors.
+ * - H.264 is repackaged from MediaCodec's Annex-B into FLV/AVCC (avcC config + length prefixed NALUs).
  */
 class RtmpSocketTransport(
     private val ioDispatcher: CoroutineDispatcher,
@@ -45,16 +61,25 @@ class RtmpSocketTransport(
     private val writeMutex = Mutex()
     private val _state = MutableStateFlow(TransportConnectionState.DISCONNECTED)
     private val bytesSent = AtomicLong(0L)
+    private val sessionCounter = AtomicInteger(0)
+    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
     private var socket: Socket? = null
     private var input: DataInputStream? = null
     private var output: DataOutputStream? = null
+    private var readerJob: Job? = null
     private var chunkSize: Int = DEFAULT_CHUNK_SIZE
+    private var publishStreamId: Int = 1
     private var baseTimestampUs: Long = -1L
 
     override val state: StateFlow<TransportConnectionState> = _state.asStateFlow()
     override val totalBytesSent: Long
         get() = bytesSent.get()
+
+    private class ControlState {
+        var peerWindow: Long = 0L
+        var lastAckAt: Long = 0L
+    }
 
     override suspend fun connect(
         ingestUrl: String,
@@ -82,21 +107,24 @@ class RtmpSocketTransport(
         disconnectInternal()
         _state.value = TransportConnectionState.CONNECTING
         baseTimestampUs = -1L
+        chunkSize = DEFAULT_CHUNK_SIZE
+        val session = sessionCounter.incrementAndGet()
 
         return@withContext try {
             val rawSocket = openSocket(parsed)
-            val dataIn = DataInputStream(BufferedInputStream(rawSocket.getInputStream()))
+            socket = rawSocket
+            val counting = CountingInputStream(BufferedInputStream(rawSocket.getInputStream()))
+            val dataIn = DataInputStream(counting)
             val dataOut = DataOutputStream(BufferedOutputStream(rawSocket.getOutputStream()))
 
-            socket = rawSocket
-            input = dataIn
-            output = dataOut
-
             performRtmpHandshake(dataIn, dataOut)
-            sendSetChunkSize(dataOut, OUTBOUND_CHUNK_SIZE)
+            val reader = RtmpChunkReader(dataIn)
+            val control = ControlState()
+
+            sendControl(dataOut, MSG_TYPE_SET_CHUNK_SIZE, int32(OUTBOUND_CHUNK_SIZE))
             chunkSize = OUTBOUND_CHUNK_SIZE
 
-            // RTMP 1.0 publish sequence: connect -> releaseStream -> FCPublish -> createStream -> publish
+            // 1) connect -> _result
             sendAmf0Command(
                 out = dataOut,
                 csid = 3,
@@ -112,70 +140,229 @@ class RtmpSocketTransport(
                     ),
                 ),
             )
-            sendAmf0Command(
-                out = dataOut,
-                csid = 3,
-                streamId = 0,
-                payload = Amf0Encoder.encodeCommand("releaseStream", 2.0, null, streamKey),
-            )
-            sendAmf0Command(
-                out = dataOut,
-                csid = 3,
-                streamId = 0,
-                payload = Amf0Encoder.encodeCommand("FCPublish", 3.0, null, streamKey),
-            )
-            sendAmf0Command(
-                out = dataOut,
-                csid = 3,
-                streamId = 0,
-                payload = Amf0Encoder.encodeCommand("createStream", 4.0, null),
-            )
+            dataOut.flush()
+            awaitResult(reader, dataOut, counting, control, 1.0)
+
+            // 2) releaseStream / FCPublish (fire and forget) + createStream -> _result with stream id
+            sendAmf0Command(dataOut, 3, 0, Amf0Encoder.encodeCommand("releaseStream", 2.0, null, streamKey))
+            sendAmf0Command(dataOut, 3, 0, Amf0Encoder.encodeCommand("FCPublish", 3.0, null, streamKey))
+            sendAmf0Command(dataOut, 3, 0, Amf0Encoder.encodeCommand("createStream", 4.0, null))
+            dataOut.flush()
+            val created = awaitResult(reader, dataOut, counting, control, 4.0)
+            val streamId = (created.getOrNull(3) as? Double)?.toInt()
+                ?.takeIf { it in 1..0xFFFFFF } ?: 1
+
+            // 3) publish -> onStatus NetStream.Publish.Start
             sendAmf0Command(
                 out = dataOut,
                 csid = 8,
-                streamId = 1,
+                streamId = streamId,
                 payload = Amf0Encoder.encodeCommand("publish", 5.0, null, streamKey, "live"),
             )
             dataOut.flush()
+            awaitPublishStart(reader, dataOut, counting, control)
 
-            // Verify peer accepted connection and did not immediately reset the socket
-            if (rawSocket.isClosed || !rawSocket.isConnected) {
-                throw IllegalStateException("Remote RTMP server closed connection during publish.")
-            }
-
+            // Negotiation done: from here the reader loop owns the inbound side (no read timeout).
+            rawSocket.soTimeout = 0
+            input = dataIn
+            output = dataOut
+            publishStreamId = streamId
             _state.value = TransportConnectionState.CONNECTED
+            startReaderLoop(session, reader, dataOut, counting, control)
             TgkResult.Success(parsed)
         } catch (ex: Exception) {
             disconnectInternal()
             _state.value = TransportConnectionState.FAILED
-            val safeReason = StreamKeyRedactor.redact(ex.message ?: ex::class.simpleName.orEmpty())
-            TgkResult.Failure(
-                TgkError.Network(
-                    code = "RTMP_CONNECT_FAILED",
-                    userMessage = "Failed to connect to ${parsed.host}:${parsed.port} ($safeReason).",
-                ),
+            TgkResult.Failure(connectFailure(parsed, ex))
+        }
+    }
+
+    private fun connectFailure(parsed: ParsedRtmpEndpoint, ex: Exception): TgkError.Network {
+        if (ex is RtmpRejectedException) {
+            val code = ex.serverCode.filter { it.isLetterOrDigit() || it in "._- " }.take(64)
+            return TgkError.Network(
+                code = "RTMP_PUBLISH_REJECTED",
+                userMessage = "${parsed.host} rejected the stream ($code). " +
+                    "Check the stream key and that the broadcast is ready to receive video.",
             )
+        }
+        val reason = when (ex) {
+            is SocketTimeoutException -> "timed out waiting for the server to answer"
+            else -> StreamKeyRedactor.redact(ex.message ?: ex::class.simpleName.orEmpty())
+        }
+        return TgkError.Network(
+            code = "RTMP_CONNECT_FAILED",
+            userMessage = "Failed to connect to ${parsed.host}:${parsed.port} ($reason).",
+        )
+    }
+
+    /** Blocks (bounded by the socket read timeout) until the `_result` for [transactionId] arrives. */
+    private fun awaitResult(
+        reader: RtmpChunkReader,
+        out: DataOutputStream,
+        counting: CountingInputStream,
+        control: ControlState,
+        transactionId: Double,
+    ): List<Any?> {
+        while (true) {
+            val message = reader.readMessage()
+            sendControlReplies(out, controlReplies(message, reader, control, counting.count))
+            if (message.typeId != MSG_TYPE_AMF0_COMMAND) continue
+            val values = Amf0Decoder.decodeAll(message.payload)
+            when (values.getOrNull(0) as? String) {
+                "_result" -> if (values.getOrNull(1) == transactionId) {
+                    val info = values.getOrNull(3) as? Map<*, *>
+                    val code = info?.get("code") as? String
+                    if (code != null && code.startsWith("NetConnection.Connect.") &&
+                        code != "NetConnection.Connect.Success"
+                    ) {
+                        throw RtmpRejectedException(code)
+                    }
+                    return values
+                }
+                "_error" -> throw RtmpRejectedException(statusCode(values) ?: "_error")
+                "onStatus" -> statusCode(values)?.let { code ->
+                    if (isFailureStatus(code, values)) throw RtmpRejectedException(code)
+                }
+            }
+        }
+    }
+
+    private fun awaitPublishStart(
+        reader: RtmpChunkReader,
+        out: DataOutputStream,
+        counting: CountingInputStream,
+        control: ControlState,
+    ) {
+        while (true) {
+            val message = reader.readMessage()
+            sendControlReplies(out, controlReplies(message, reader, control, counting.count))
+            if (message.typeId != MSG_TYPE_AMF0_COMMAND) continue
+            val values = Amf0Decoder.decodeAll(message.payload)
+            when (values.getOrNull(0) as? String) {
+                "_error" -> throw RtmpRejectedException(statusCode(values) ?: "_error")
+                "onStatus" -> {
+                    val code = statusCode(values) ?: continue
+                    if (code == "NetStream.Publish.Start") return
+                    if (isFailureStatus(code, values)) throw RtmpRejectedException(code)
+                }
+            }
+        }
+    }
+
+    private fun statusCode(values: List<Any?>): String? =
+        (values.lastOrNull { it is Map<*, *> } as? Map<*, *>)?.get("code") as? String
+
+    private fun isFailureStatus(code: String, values: List<Any?>): Boolean {
+        val level = (values.lastOrNull { it is Map<*, *> } as? Map<*, *>)?.get("level") as? String
+        if (level == "error") return true
+        return code.startsWith("NetStream.Publish.") && code != "NetStream.Publish.Start" ||
+            code.startsWith("NetStream.Unpublish") ||
+            code == "NetConnection.Connect.Closed" ||
+            code == "NetConnection.Connect.Rejected" ||
+            code == "NetConnection.Connect.Failed"
+    }
+
+    /** Protocol-control reactions: chunk size, window sizes, pings and acknowledgements. */
+    private fun controlReplies(
+        message: RtmpMessage,
+        reader: RtmpChunkReader,
+        control: ControlState,
+        receivedBytes: Long,
+    ): List<Pair<Int, ByteArray>> {
+        val replies = ArrayList<Pair<Int, ByteArray>>(2)
+        val p = message.payload
+        when (message.typeId) {
+            MSG_TYPE_SET_CHUNK_SIZE -> if (p.size >= 4) {
+                val size = readInt32(p, 0) and 0x7FFFFFFF
+                if (size in 1..0xFFFFFF) reader.chunkSize = size
+            }
+            MSG_TYPE_WINDOW_ACK_SIZE -> if (p.size >= 4) {
+                control.peerWindow = readInt32(p, 0).toLong() and 0xFFFFFFFFL
+            }
+            MSG_TYPE_SET_PEER_BANDWIDTH -> if (p.size >= 4) {
+                replies += MSG_TYPE_WINDOW_ACK_SIZE to p.copyOfRange(0, 4)
+            }
+            MSG_TYPE_USER_CONTROL -> if (p.size >= 6 && ((p[0].toInt() and 0xFF) shl 8 or (p[1].toInt() and 0xFF)) == 6) {
+                // Ping request -> pong with the same timestamp
+                val pong = ByteArray(6)
+                pong[1] = 7
+                System.arraycopy(p, 2, pong, 2, 4)
+                replies += MSG_TYPE_USER_CONTROL to pong
+            }
+        }
+        if (control.peerWindow > 0 && receivedBytes - control.lastAckAt >= control.peerWindow) {
+            control.lastAckAt = receivedBytes
+            replies += MSG_TYPE_ACKNOWLEDGEMENT to int32((receivedBytes and 0xFFFFFFFFL).toInt())
+        }
+        return replies
+    }
+
+    private fun sendControlReplies(out: DataOutputStream, replies: List<Pair<Int, ByteArray>>) {
+        if (replies.isEmpty()) return
+        for ((type, payload) in replies) sendControl(out, type, payload, flush = false)
+        out.flush()
+    }
+
+    private fun startReaderLoop(
+        session: Int,
+        reader: RtmpChunkReader,
+        out: DataOutputStream,
+        counting: CountingInputStream,
+        control: ControlState,
+    ) {
+        readerJob = scope.launch {
+            try {
+                while (isActive) {
+                    val message = reader.readMessage()
+                    val replies = controlReplies(message, reader, control, counting.count)
+                    if (replies.isNotEmpty()) {
+                        writeMutex.withLock { sendControlReplies(out, replies) }
+                    }
+                    if (message.typeId == MSG_TYPE_AMF0_COMMAND) {
+                        val values = Amf0Decoder.decodeAll(message.payload)
+                        if (values.getOrNull(0) == "onStatus") {
+                            val code = statusCode(values)
+                            if (code != null && isFailureStatus(code, values)) {
+                                throw RtmpRejectedException(code)
+                            }
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Server closed the link, reset it, or told us to stop. Only report for the live session.
+                if (sessionCounter.get() == session && _state.value == TransportConnectionState.CONNECTED) {
+                    _state.value = TransportConnectionState.FAILED
+                    runCatching { socket?.close() }
+                }
+            }
         }
     }
 
     override suspend fun sendVideo(packet: EncodedVideoPacket): TgkResult<Int> =
         withContext(ioDispatcher) {
             writeMutex.withLock {
-                val out = output ?: return@withLock TgkResult.Failure(
-                    TgkError.Network(
-                        code = "RTMP_NOT_CONNECTED",
-                        userMessage = "Cannot send video frame while RTMP transport is disconnected.",
-                    ),
-                )
+                val out = output
+                if (out == null || _state.value != TransportConnectionState.CONNECTED) {
+                    return@withLock TgkResult.Failure(
+                        TgkError.Network(
+                            code = "RTMP_NOT_CONNECTED",
+                            userMessage = "Cannot send video frame while RTMP transport is disconnected.",
+                        ),
+                    )
+                }
                 return@withLock try {
                     val timestampMs = computeRelativeTimestampMs(packet.presentationTimeUs)
                     val flvPayload = buildFlvVideoPayload(packet)
-                    val sent = writeChunkedMessage(
+                    val sent = RtmpChunkWriter.write(
                         out = out,
+                        chunkSize = chunkSize,
                         csid = 6,
                         timestampMs = timestampMs,
                         messageTypeId = MSG_TYPE_VIDEO,
-                        streamId = 1,
+                        streamId = publishStreamId,
                         payload = flvPayload,
                     )
                     out.flush()
@@ -196,21 +383,25 @@ class RtmpSocketTransport(
     override suspend fun sendAudio(packet: EncodedAudioPacket): TgkResult<Int> =
         withContext(ioDispatcher) {
             writeMutex.withLock {
-                val out = output ?: return@withLock TgkResult.Failure(
-                    TgkError.Network(
-                        code = "RTMP_NOT_CONNECTED",
-                        userMessage = "Cannot send audio frame while RTMP transport is disconnected.",
-                    ),
-                )
+                val out = output
+                if (out == null || _state.value != TransportConnectionState.CONNECTED) {
+                    return@withLock TgkResult.Failure(
+                        TgkError.Network(
+                            code = "RTMP_NOT_CONNECTED",
+                            userMessage = "Cannot send audio frame while RTMP transport is disconnected.",
+                        ),
+                    )
+                }
                 return@withLock try {
                     val timestampMs = computeRelativeTimestampMs(packet.presentationTimeUs)
                     val flvPayload = buildFlvAudioPayload(packet)
-                    val sent = writeChunkedMessage(
+                    val sent = RtmpChunkWriter.write(
                         out = out,
+                        chunkSize = chunkSize,
                         csid = 4,
                         timestampMs = timestampMs,
                         messageTypeId = MSG_TYPE_AUDIO,
-                        streamId = 1,
+                        streamId = publishStreamId,
                         payload = flvPayload,
                     )
                     out.flush()
@@ -285,20 +476,17 @@ class RtmpSocketTransport(
         dataOut.flush()
     }
 
-    private fun sendSetChunkSize(out: DataOutputStream, newChunkSize: Int) {
-        val payload = ByteArray(4)
-        payload[0] = ((newChunkSize ushr 24) and 0x7F).toByte()
-        payload[1] = ((newChunkSize ushr 16) and 0xFF).toByte()
-        payload[2] = ((newChunkSize ushr 8) and 0xFF).toByte()
-        payload[3] = (newChunkSize and 0xFF).toByte()
-        writeChunkedMessage(
+    private fun sendControl(out: DataOutputStream, typeId: Int, payload: ByteArray, flush: Boolean = true) {
+        RtmpChunkWriter.write(
             out = out,
+            chunkSize = chunkSize,
             csid = 2,
             timestampMs = 0,
-            messageTypeId = MSG_TYPE_SET_CHUNK_SIZE,
+            messageTypeId = typeId,
             streamId = 0,
             payload = payload,
         )
+        if (flush) out.flush()
     }
 
     private fun sendAmf0Command(
@@ -307,8 +495,9 @@ class RtmpSocketTransport(
         streamId: Int,
         payload: ByteArray,
     ) {
-        writeChunkedMessage(
+        RtmpChunkWriter.write(
             out = out,
+            chunkSize = chunkSize,
             csid = csid,
             timestampMs = 0,
             messageTypeId = MSG_TYPE_AMF0_COMMAND,
@@ -317,70 +506,24 @@ class RtmpSocketTransport(
         )
     }
 
-    private fun writeChunkedMessage(
-        out: DataOutputStream,
-        csid: Int,
-        timestampMs: Int,
-        messageTypeId: Int,
-        streamId: Int,
-        payload: ByteArray,
-    ): Int {
-        var written = 0
-        var offset = 0
-        val useExtendedTimestamp = timestampMs >= 0xFFFFFF
-        val headerTs = if (useExtendedTimestamp) 0xFFFFFF else timestampMs.coerceAtLeast(0)
-
-        while (offset < payload.size) {
-            val isFirstChunk = offset == 0
-            if (isFirstChunk) {
-                // Format 0 (11-byte header + optional 4-byte extended timestamp)
-                out.writeByte(csid and 0x3F)
-                out.writeByte((headerTs ushr 16) and 0xFF)
-                out.writeByte((headerTs ushr 8) and 0xFF)
-                out.writeByte(headerTs and 0xFF)
-                out.writeByte((payload.size ushr 16) and 0xFF)
-                out.writeByte((payload.size ushr 8) and 0xFF)
-                out.writeByte(payload.size and 0xFF)
-                out.writeByte(messageTypeId and 0xFF)
-                // Message Stream ID is little-endian in RTMP Chunk Format 0
-                out.writeByte(streamId and 0xFF)
-                out.writeByte((streamId ushr 8) and 0xFF)
-                out.writeByte((streamId ushr 16) and 0xFF)
-                out.writeByte((streamId ushr 24) and 0xFF)
-                written += 12
-                if (useExtendedTimestamp) {
-                    out.writeInt(timestampMs)
-                    written += 4
-                }
-            } else {
-                // Format 3 continuation header (1 byte)
-                out.writeByte(0xC0 or (csid and 0x3F))
-                written += 1
-                if (useExtendedTimestamp) {
-                    out.writeInt(timestampMs)
-                    written += 4
-                }
-            }
-
-            val toSend = minOf(chunkSize, payload.size - offset)
-            out.write(payload, offset, toSend)
-            offset += toSend
-            written += toSend
-        }
-        return written
-    }
-
     private fun buildFlvVideoPayload(packet: EncodedVideoPacket): ByteArray {
-        val out = ByteArrayOutputStream(packet.data.size + 5)
-        val frameType = if (packet.isKeyFrame || packet.isCodecConfig) 0x10 else 0x20
-        val codecIdAvc = 0x07
-        out.write(frameType or codecIdAvc)
-        out.write(if (packet.isCodecConfig) 0x00 else 0x01) // AVC seq header vs NALU
-        // 3-byte composition time offset = 0
-        out.write(0x00)
-        out.write(0x00)
-        out.write(0x00)
-        out.write(packet.data)
+        val out = ByteArrayOutputStream(packet.data.size + 16)
+        if (packet.isCodecConfig) {
+            // AVCPacketType 0: AVCDecoderConfigurationRecord built from MediaCodec's Annex-B SPS+PPS
+            out.write(0x10 or CODEC_ID_AVC)
+            out.write(0x00)
+            out.write(0x00)
+            out.write(0x00)
+            out.write(0x00)
+            out.write(H264AnnexB.buildAvcDecoderConfig(packet.data) ?: packet.data)
+        } else {
+            out.write((if (packet.isKeyFrame) 0x10 else 0x20) or CODEC_ID_AVC)
+            out.write(0x01) // AVCPacketType 1: NALUs (4-byte length prefixed), no B-frames => cts 0
+            out.write(0x00)
+            out.write(0x00)
+            out.write(0x00)
+            out.write(H264AnnexB.toLengthPrefixed(packet.data))
+        }
         return out.toByteArray()
     }
 
@@ -399,6 +542,9 @@ class RtmpSocketTransport(
     }
 
     private fun disconnectInternal() {
+        sessionCounter.incrementAndGet() // makes any running reader loop stale
+        readerJob?.cancel()
+        readerJob = null
         runCatching { output?.close() }
         runCatching { input?.close() }
         runCatching { socket?.close() }
@@ -407,12 +553,30 @@ class RtmpSocketTransport(
         socket = null
     }
 
+    private fun int32(value: Int): ByteArray = byteArrayOf(
+        (value ushr 24).toByte(),
+        (value ushr 16).toByte(),
+        (value ushr 8).toByte(),
+        value.toByte(),
+    )
+
+    private fun readInt32(data: ByteArray, offset: Int): Int =
+        ((data[offset].toInt() and 0xFF) shl 24) or
+            ((data[offset + 1].toInt() and 0xFF) shl 16) or
+            ((data[offset + 2].toInt() and 0xFF) shl 8) or
+            (data[offset + 3].toInt() and 0xFF)
+
     private companion object {
         const val RTMP_VERSION = 3
         const val HANDSHAKE_SIZE = 1536
         const val DEFAULT_CHUNK_SIZE = 128
         const val OUTBOUND_CHUNK_SIZE = 4096
+        const val CODEC_ID_AVC = 0x07
         const val MSG_TYPE_SET_CHUNK_SIZE = 1
+        const val MSG_TYPE_ACKNOWLEDGEMENT = 3
+        const val MSG_TYPE_USER_CONTROL = 4
+        const val MSG_TYPE_WINDOW_ACK_SIZE = 5
+        const val MSG_TYPE_SET_PEER_BANDWIDTH = 6
         const val MSG_TYPE_AUDIO = 8
         const val MSG_TYPE_VIDEO = 9
         const val MSG_TYPE_AMF0_COMMAND = 20

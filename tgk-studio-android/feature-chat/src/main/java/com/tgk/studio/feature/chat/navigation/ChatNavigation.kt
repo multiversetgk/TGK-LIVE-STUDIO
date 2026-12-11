@@ -51,6 +51,7 @@ import com.tgk.studio.domain.interaction.VtuberAndInteractionState
 import com.tgk.studio.domain.interaction.VtuberAvatarMode
 import com.tgk.studio.domain.interaction.VtuberBackgroundMode
 import com.tgk.studio.domain.multioutput.MultiOutputEngine
+import com.tgk.studio.domain.multioutput.OutputConnectionStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -73,7 +74,7 @@ class ChatStudioViewModel @Inject constructor(
         multiOutputEngine.snapshot,
         interactionManager.state,
     ) { snap, interaction ->
-        val liveCount = snap.outputStates.values.count { it.isActive }
+        val liveCount = snap.statuses.values.count { it is OutputConnectionStatus.Live }
         ChatStudioUiState(
             activeBroadcastCount = liveCount,
             statusNotice = if (liveCount > 0) {

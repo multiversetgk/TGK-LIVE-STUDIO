@@ -74,6 +74,10 @@ internal object Amf0Encoder {
                 is String -> writeString(data, arg)
                 is Number -> writeNumber(data, arg.toDouble())
                 is Boolean -> writeBoolean(data, arg)
+                is Map<*, *> -> {
+                    @Suppress("UNCHECKED_CAST")
+                    writeObject(data, arg as Map<String, Any>)
+                }
             }
         }
         data.flush()

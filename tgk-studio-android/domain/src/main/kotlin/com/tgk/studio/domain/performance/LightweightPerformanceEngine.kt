@@ -175,30 +175,30 @@ object LightweightPerformanceEngine {
         return when (tier) {
             DeviceHardwareTier.ENTRY -> RecommendedQualityProfile(
                 tier = tier,
-                resolution = OutputResolution.HD_720P,
+                resolution = OutputResolution.HD_720P_LANDSCAPE,
                 fps = 30,
                 videoBitrateKbps = 2500,
-                encoder = BroadcastEncoderChoice.H264_AVC,
+                encoder = BroadcastEncoderChoice.HARDWARE_H264_AVC,
                 maxSimultaneousOutputs = 1,
                 allowDualOrientation = false,
                 rationale = "720p 30 FPS hardware H.264 keeps CPU, RAM, and heat low on entry devices.",
             )
             DeviceHardwareTier.MID_RANGE -> RecommendedQualityProfile(
                 tier = tier,
-                resolution = OutputResolution.HD_1080P,
+                resolution = OutputResolution.FHD_1080P_LANDSCAPE,
                 fps = 30,
                 videoBitrateKbps = 4500,
-                encoder = BroadcastEncoderChoice.H264_AVC,
+                encoder = BroadcastEncoderChoice.HARDWARE_H264_AVC,
                 maxSimultaneousOutputs = profile.maxHardwareH264Encoders.coerceAtMost(2),
                 allowDualOrientation = profile.maxHardwareH264Encoders >= 2,
                 rationale = "1080p 30 FPS with shared hardware encoding balances clarity and thermals.",
             )
             DeviceHardwareTier.FLAGSHIP -> RecommendedQualityProfile(
                 tier = tier,
-                resolution = OutputResolution.HD_1080P,
+                resolution = OutputResolution.FHD_1080P_LANDSCAPE,
                 fps = 60,
                 videoBitrateKbps = 6000,
-                encoder = BroadcastEncoderChoice.H264_AVC,
+                encoder = BroadcastEncoderChoice.HARDWARE_H264_AVC,
                 maxSimultaneousOutputs = profile.maxHardwareH264Encoders.coerceAtMost(4),
                 allowDualOrientation = profile.maxHardwareH264Encoders >= 2,
                 rationale = "1080p 60 FPS hardware encoding with multi-output stream sharing when profiles match.",
@@ -231,7 +231,7 @@ object LightweightPerformanceEngine {
         val groups = linkedMapOf<String, MutableList<String>>()
         for (dest in destinations) {
             val p = dest.profile
-            val signature = "${p.orientation.name}:${p.resolution.width}x${p.resolution.height}:${p.fps}:${p.videoBitrateKbps}:${p.codec.name}"
+            val signature = p.compatibilitySignature()
             groups.getOrPut(signature) { mutableListOf() }.add(dest.id)
         }
 
@@ -301,7 +301,7 @@ object LightweightPerformanceEngine {
                 currentResolution = currentResolution,
                 currentFps = currentFps,
                 currentBitrateKbps = currentBitrateKbps,
-                proposedResolution = OutputResolution.SD_540P,
+                proposedResolution = OutputResolution.SD_540P_LANDSCAPE,
                 proposedFps = 30,
                 proposedBitrateKbps = minOf(currentBitrateKbps, 1800),
                 shouldDisableSecondaryPreview = true,
@@ -369,14 +369,14 @@ object LightweightPerformanceEngine {
         bitrateKbps: Int,
     ): Triple<OutputResolution, Int, Int> {
         return when {
-            resolution == OutputResolution.HD_1080P && fps > 30 ->
-                Triple(OutputResolution.HD_1080P, 30, minOf(bitrateKbps, 4200))
-            resolution == OutputResolution.HD_1080P ->
-                Triple(OutputResolution.HD_720P, 30, minOf(bitrateKbps, 2800))
-            resolution == OutputResolution.HD_720P && fps > 30 ->
-                Triple(OutputResolution.HD_720P, 30, minOf(bitrateKbps, 2500))
+            resolution == OutputResolution.FHD_1080P_LANDSCAPE && fps > 30 ->
+                Triple(OutputResolution.FHD_1080P_LANDSCAPE, 30, minOf(bitrateKbps, 4200))
+            resolution == OutputResolution.FHD_1080P_LANDSCAPE ->
+                Triple(OutputResolution.HD_720P_LANDSCAPE, 30, minOf(bitrateKbps, 2800))
+            resolution == OutputResolution.HD_720P_LANDSCAPE && fps > 30 ->
+                Triple(OutputResolution.HD_720P_LANDSCAPE, 30, minOf(bitrateKbps, 2500))
             else ->
-                Triple(OutputResolution.SD_540P, 30, minOf(bitrateKbps, 1800))
+                Triple(OutputResolution.SD_540P_LANDSCAPE, 30, minOf(bitrateKbps, 1800))
         }
     }
 

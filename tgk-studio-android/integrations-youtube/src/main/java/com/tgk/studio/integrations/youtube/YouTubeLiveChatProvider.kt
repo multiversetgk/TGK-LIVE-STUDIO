@@ -31,7 +31,7 @@ import javax.inject.Singleton
 @Singleton
 class YouTubeLiveChatProvider @Inject constructor(
     private val httpClient: OkHttpClient,
-    private val baseUrl: String = OFFICIAL_YOUTUBE_API_BASE_URL,
+    private val baseUrl: String = YouTubeDataApiClient.OFFICIAL_YOUTUBE_API_BASE_URL,
 ) : LiveChatPlatformProvider {
 
     override val platform: ChatPlatformSource = ChatPlatformSource.YOUTUBE
@@ -44,7 +44,7 @@ class YouTubeLiveChatProvider @Inject constructor(
     ): TgkResult<ChatPollPage> = withContext(Dispatchers.IO) {
         if (accessToken.isBlank() || liveResourceId.isBlank()) {
             return@withContext TgkResult.Failure(
-                TgkError.Authorization(
+                TgkError.Authentication(
                     code = "YOUTUBE_CHAT_AUTH_REQUIRED",
                     userMessage = "Authorize a YouTube account and bind an active liveChatId before polling chat.",
                 ),
@@ -116,7 +116,7 @@ class YouTubeLiveChatProvider @Inject constructor(
     ): TgkResult<Unit> = withContext(Dispatchers.IO) {
         if (accessToken.isBlank() || liveResourceId.isBlank()) {
             return@withContext TgkResult.Failure(
-                TgkError.Authorization(
+                TgkError.Authentication(
                     code = "YOUTUBE_MODERATION_AUTH_REQUIRED",
                     userMessage = "OAuth authorization and active liveChatId are required for YouTube moderation.",
                 ),
@@ -165,9 +165,10 @@ class YouTubeLiveChatProvider @Inject constructor(
 
             ChatModerationAction.HIDE_COMMENT -> {
                 return@withContext TgkResult.Failure(
-                    TgkError.UnsupportedDevice(
+                    TgkError.Validation(
                         code = "YOUTUBE_HIDE_UNSUPPORTED",
                         userMessage = "YouTube Live Chat uses Delete, Timeout, or Ban instead of Hide Comment.",
+                        field = "action",
                     ),
                 )
             }
@@ -182,7 +183,7 @@ class YouTubeLiveChatProvider @Inject constructor(
                         TgkError.Network(
                             code = "YOUTUBE_MODERATION_HTTP_${response.code}",
                             userMessage = "YouTube Live Chat moderation rejected (HTTP ${response.code}). Verify moderator scope.",
-                            retryable = response.code >= 500,
+                            httpStatus = response.code,
                         ),
                     )
                 }
@@ -192,8 +193,6 @@ class YouTubeLiveChatProvider @Inject constructor(
                 TgkError.Network(
                     code = "YOUTUBE_MODERATION_IO",
                     userMessage = "Network failure while invoking YouTube Live Chat moderation.",
-                    retryable = true,
-                    cause = e,
                 ),
             )
         }
@@ -208,7 +207,7 @@ class YouTubeLiveChatProvider @Inject constructor(
                         TgkError.Network(
                             code = "YOUTUBE_CHAT_HTTP_${response.code}",
                             userMessage = "YouTube Live Chat API returned HTTP ${response.code}.",
-                            retryable = response.code == 429 || response.code >= 500,
+                            httpStatus = response.code,
                         ),
                     )
                 }
@@ -219,8 +218,6 @@ class YouTubeLiveChatProvider @Inject constructor(
                 TgkError.Network(
                     code = "YOUTUBE_CHAT_IO",
                     userMessage = "Network error while polling YouTube Live Chat.",
-                    retryable = true,
-                    cause = e,
                 ),
             )
         }

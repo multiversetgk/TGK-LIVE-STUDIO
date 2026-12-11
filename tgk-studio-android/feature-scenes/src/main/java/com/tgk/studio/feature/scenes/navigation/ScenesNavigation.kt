@@ -79,7 +79,7 @@ class ScenesViewModel @Inject constructor(
     fun duplicateScene(sceneId: String) {
         val res = creatorStudioManager.duplicateScene(sceneId)
         if (res is TgkResult.Success) {
-            _statusMessage.value = "Duplicated scene -> '${res.value.name}'."
+            _statusMessage.value = "Duplicated scene -> '${res.data.name}'."
         }
     }
 
@@ -95,7 +95,7 @@ class ScenesViewModel @Inject constructor(
     fun switchScene(sceneId: String) {
         val res = creatorStudioManager.switchScene(sceneId)
         if (res is TgkResult.Success) {
-            val target = res.value
+            val target = res.data
             _statusMessage.value = "Switched ${target.orientation.name} program to '${target.name}' (${target.transition.name})."
         }
     }

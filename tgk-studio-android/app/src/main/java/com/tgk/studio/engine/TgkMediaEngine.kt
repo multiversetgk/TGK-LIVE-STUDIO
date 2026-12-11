@@ -86,6 +86,7 @@ class TgkMediaEngine @Inject constructor(
     private var activeConfig: StreamSessionConfig? = null
     private var videoCaptureSource: VideoCaptureSource? = null
     private var compositor: VideoCompositor? = null
+    private var compositorInput: android.view.Surface? = null
     private var videoEncoder: MediaCodecVideoEncoder? = null
     private var audioEncoder: MediaCodecAudioEncoder? = null
     private var micCapture: AudioRecordCaptureEngine? = null
@@ -117,6 +118,12 @@ class TgkMediaEngine @Inject constructor(
                         requiresMediaProjectionConsent = preflight.needsMediaProjectionConsent,
                     ),
                 )
+                // Show the OS dialogs; runtime permissions first, then (only afterwards) screen-capture consent.
+                if (preflight.missingRuntimePermissions.isNotEmpty()) {
+                    permissionManager.requestRuntimePermissions(preflight.missingRuntimePermissions)
+                } else if (preflight.needsMediaProjectionConsent) {
+                    permissionManager.requestScreenCapture()
+                }
                 return@withLock TgkResult.Failure(
                     TgkError.Authentication(
                         code = "PERMISSIONS_REQUIRED",
@@ -194,6 +201,7 @@ class TgkMediaEngine @Inject constructor(
                 is TgkResult.Success -> glResult.data
             }
             compositor = glCompositor
+            compositorInput = compositorInputSurface
 
             // 5. Capture Layer (CameraX or MediaProjection + AudioRecord / AudioPlaybackCapture)
             transition(StreamLifecycleState.Preparing("Starting native capture source"))
@@ -268,10 +276,35 @@ class TgkMediaEngine @Inject constructor(
                     ),
                 )
             }
-            activeConfig = updated
+            val surface = compositorInput
+                ?: return@withLock TgkResult.Failure(
+                    TgkError.Validation(
+                        code = "NO_ACTIVE_SESSION",
+                        userMessage = "Cannot switch video source while no broadcast session is active.",
+                        field = "videoSource",
+                    ),
+                )
+            // The compositor owns one persistent input surface, so the encoder/RTMP side keeps running
+            // while the capture source behind it is swapped.
+            val width = currentConfig.videoEncode.width
+            val height = currentConfig.videoEncode.height
+            val densityDpi = context.resources.displayMetrics.densityDpi
             videoCaptureSource?.stopCapture()
             videoCaptureSource = null
-            // Rebind compositor & encoder cleanly if currently live
+
+            val replacement = createVideoCaptureSource(source)
+            val started = replacement.startCapture(surface, width, height, densityDpi)
+            if (started is TgkResult.Failure) {
+                replacement.stopCapture()
+                // Best effort: bring the previous source back so the stream does not go black.
+                val restore = createVideoCaptureSource(currentConfig.videoSource)
+                if (restore.startCapture(surface, width, height, densityDpi) is TgkResult.Success) {
+                    videoCaptureSource = restore
+                }
+                return@withLock started
+            }
+            videoCaptureSource = replacement
+            activeConfig = updated
             TgkResult.Success(Unit)
         }
 
@@ -513,6 +546,7 @@ class TgkMediaEngine @Inject constructor(
 
         runCatching { compositor?.release() }
         compositor = null
+        compositorInput = null
 
         runCatching { videoEncoder?.stopAndRelease() }
         videoEncoder = null

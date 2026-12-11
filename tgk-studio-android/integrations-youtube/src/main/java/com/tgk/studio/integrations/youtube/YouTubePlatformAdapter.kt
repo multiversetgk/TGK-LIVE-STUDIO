@@ -18,10 +18,13 @@ import com.tgk.studio.domain.platform.PlatformStreamResource
 import com.tgk.studio.domain.platform.PlatformTokenManager
 import com.tgk.studio.domain.platform.PlatformTokenStore
 import com.tgk.studio.domain.platform.StreamIngestHealth
+import android.content.Context
+import android.content.pm.PackageManager
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import okhttp3.OkHttpClient
@@ -34,7 +37,7 @@ import javax.inject.Singleton
  * accounts via official OAuth 2.0 PKCE, YouTube Data API v3, and YouTube Live Streaming API.
  */
 @Singleton
-class YouTubePlatformAdapter @Inject constructor(
+class YouTubePlatformAdapter(
     private val oauthClient: YouTubeOAuthClient,
     private val apiClient: YouTubeDataApiClient,
     private val tokenStore: PlatformTokenStore,
@@ -42,6 +45,14 @@ class YouTubePlatformAdapter @Inject constructor(
     private val retryPolicy: PlatformRetryPolicy = PlatformRetryPolicy(),
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
 ) : PlatformAdapter, YouTubeIntegrationContract {
+
+    @Inject
+    constructor(
+        oauthClient: YouTubeOAuthClient,
+        apiClient: YouTubeDataApiClient,
+        tokenStore: PlatformTokenStore,
+        secretStore: KeystoreSecretStore,
+    ) : this(oauthClient, apiClient, tokenStore, secretStore, PlatformRetryPolicy())
 
     override val platform: DestinationPlatform = DestinationPlatform.YOUTUBE
     override val adapterId: String = "youtube_data_v3"
@@ -237,8 +248,9 @@ class YouTubePlatformAdapter @Inject constructor(
                 is TgkResult.Success -> bc.data
             }
 
-            val rawStream = if (!request.existingStreamId.isNullOrBlank()) {
-                when (val existing = apiClient.getStream(token, request.existingStreamId)) {
+            val existingStreamId = request.existingStreamId
+            val rawStream = if (!existingStreamId.isNullOrBlank()) {
+                when (val existing = apiClient.getStream(token, existingStreamId)) {
                     is TgkResult.Failure -> return@executeWithTokenRecovery existing
                     is TgkResult.Success -> existing.data
                 }
@@ -398,9 +410,15 @@ class YouTubePlatformAdapter @Inject constructor(
 object YouTubePlatformProvisionModule {
     @Provides
     @Singleton
-    fun provideYouTubeOAuthConfig(): YouTubeOAuthConfig = YouTubeOAuthConfig(
-        // Supplied via build-time manifest/gradle config in production; zero client secret in APK.
-        clientId = "",
+    @Suppress("DEPRECATION")
+    fun provideYouTubeOAuthConfig(@ApplicationContext context: Context): YouTubeOAuthConfig = YouTubeOAuthConfig(
+        // Public client id injected at build time into the manifest (YOUTUBE_ANDROID_CLIENT_ID);
+        // no client secret ever ships in the APK. Blank => the UI reports "not configured".
+        clientId = runCatching {
+            context.packageManager
+                .getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+                .metaData?.getString("com.tgk.studio.YOUTUBE_CLIENT_ID")
+        }.getOrNull().orEmpty().trim(),
         redirectUri = "com.tgk.studio:/oauth2redirect/youtube",
     )
 

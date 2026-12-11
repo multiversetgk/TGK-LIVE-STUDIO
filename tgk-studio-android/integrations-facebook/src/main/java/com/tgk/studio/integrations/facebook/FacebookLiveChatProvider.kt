@@ -29,7 +29,7 @@ import javax.inject.Singleton
 @Singleton
 class FacebookLiveChatProvider @Inject constructor(
     private val httpClient: OkHttpClient,
-    private val baseUrl: String = OFFICIAL_META_GRAPH_BASE_URL,
+    private val baseUrl: String = MetaGraphApiClient.OFFICIAL_META_GRAPH_BASE_URL,
 ) : LiveChatPlatformProvider {
 
     override val platform: ChatPlatformSource = ChatPlatformSource.FACEBOOK_LIVE
@@ -41,7 +41,7 @@ class FacebookLiveChatProvider @Inject constructor(
     ): TgkResult<ChatPollPage> = withContext(Dispatchers.IO) {
         if (accessToken.isBlank() || liveResourceId.isBlank()) {
             return@withContext TgkResult.Failure(
-                TgkError.Authorization(
+                TgkError.Authentication(
                     code = "FACEBOOK_CHAT_AUTH_REQUIRED",
                     userMessage = "Page access token with Meta App Review approval and active Live Video ID are required.",
                 ),
@@ -69,7 +69,7 @@ class FacebookLiveChatProvider @Inject constructor(
                 val raw = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
                     return@withContext TgkResult.Failure(
-                        TgkError.Authorization(
+                        TgkError.Authentication(
                             code = "FACEBOOK_CHAT_HTTP_${response.code}",
                             userMessage = "Meta Graph Live Comments returned HTTP ${response.code}. Verify `pages_read_engagement` approval.",
                         ),
@@ -121,8 +121,6 @@ class FacebookLiveChatProvider @Inject constructor(
                 TgkError.Network(
                     code = "FACEBOOK_CHAT_IO",
                     userMessage = "Network failure while reading Facebook Live comments.",
-                    retryable = true,
-                    cause = e,
                 ),
             )
         }
@@ -136,7 +134,7 @@ class FacebookLiveChatProvider @Inject constructor(
     ): TgkResult<Unit> = withContext(Dispatchers.IO) {
         if (accessToken.isBlank()) {
             return@withContext TgkResult.Failure(
-                TgkError.Authorization(
+                TgkError.Authentication(
                     code = "FACEBOOK_MODERATION_AUTH_REQUIRED",
                     userMessage = "Page token with `pages_manage_engagement` permission is required.",
                 ),
@@ -173,9 +171,10 @@ class FacebookLiveChatProvider @Inject constructor(
             ChatModerationAction.BAN_USER,
             -> {
                 return@withContext TgkResult.Failure(
-                    TgkError.UnsupportedDevice(
+                    TgkError.Validation(
                         code = "FACEBOOK_MODERATION_UNSUPPORTED",
                         userMessage = "Meta Graph API supports Hide or Delete Comment on Page Live Videos; use Meta Business Suite for user bans.",
+                        field = "action",
                     ),
                 )
             }
@@ -187,7 +186,7 @@ class FacebookLiveChatProvider @Inject constructor(
                     TgkResult.Success(Unit)
                 } else {
                     TgkResult.Failure(
-                        TgkError.Authorization(
+                        TgkError.Authentication(
                             code = "FACEBOOK_MODERATION_HTTP_${response.code}",
                             userMessage = "Facebook comment moderation returned HTTP ${response.code}. Verify `pages_manage_engagement`.",
                         ),
@@ -199,8 +198,6 @@ class FacebookLiveChatProvider @Inject constructor(
                 TgkError.Network(
                     code = "FACEBOOK_MODERATION_IO",
                     userMessage = "Network error while moderating Facebook Live comment.",
-                    retryable = true,
-                    cause = e,
                 ),
             )
         }
