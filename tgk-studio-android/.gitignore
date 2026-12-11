@@ -18,3 +18,5 @@ google-services.json
 .idea/
 *.iml
 .DS_Store
+
+!app/tgk-debug.keystore

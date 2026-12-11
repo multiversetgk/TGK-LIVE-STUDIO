@@ -56,6 +56,15 @@ android {
     }
 
     signingConfigs {
+        // Fixed, intentionally public DEBUG key (NOT the release key). A stable key means every test APK
+        // has the same SHA-1 (needed to register the Google OAuth Android client) and installs as an
+        // update over the previous one instead of failing with a signature conflict.
+        create("tgkDebug") {
+            storeFile = file("tgk-debug.keystore")
+            storePassword = "tgkdebug1"
+            keyAlias = "tgkdebug"
+            keyPassword = "tgkdebug1"
+        }
         if (hasReleaseSigning) {
             create("release") {
                 storeFile = rootProject.file(releaseKeystorePath!!)
@@ -72,8 +81,9 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
+            // Same package as release (com.tgk.studio): the Google/Meta OAuth clients are registered for it.
             versionNameSuffix = "-debug"
+            signingConfig = signingConfigs.getByName("tgkDebug")
             isMinifyEnabled = false
         }
         release {
