@@ -57,6 +57,7 @@ fun MultistreamScreen(
     val snapshot by viewModel.engineSnapshot.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     var showAddDialog by remember { mutableStateOf(false) }
+    var showDualDialog by remember { mutableStateOf(false) }
 
     val horizontalPadding = when (layoutMode) {
         StudioLayoutMode.PHONE_PORTRAIT -> 16.dp
@@ -77,6 +78,7 @@ fun MultistreamScreen(
                 selectedCount = snapshot.destinations.count { it.selectedForBatchStart },
                 activeOutputCount = snapshot.statuses.values.count { it is OutputConnectionStatus.Live },
                 onAddDestination = { showAddDialog = true },
+                onAddDual = { showDualDialog = true },
                 onStartAllSelected = viewModel::startAllSelected,
                 onStopAll = viewModel::stopAllOutputs,
             )
@@ -180,6 +182,16 @@ fun MultistreamScreen(
         }
     }
 
+    if (showDualDialog) {
+        DualLiveDialog(
+            onDismiss = { showDualDialog = false },
+            onConfirm = { name, url, horizontalKey, verticalKey ->
+                viewModel.addDualLive(name, url, horizontalKey, verticalKey)
+                showDualDialog = false
+            },
+        )
+    }
+
     if (showAddDialog) {
         AddDestinationDialog(
             onDismiss = { showAddDialog = false },
@@ -208,6 +220,7 @@ private fun MultistreamHeaderToolbar(
     selectedCount: Int,
     activeOutputCount: Int,
     onAddDestination: () -> Unit,
+    onAddDual: () -> Unit,
     onStartAllSelected: () -> Unit,
     onStopAll: () -> Unit,
 ) {
@@ -259,6 +272,13 @@ private fun MultistreamHeaderToolbar(
                 ),
             ) {
                 Text("Start Selected ($selectedCount)")
+            }
+
+            OutlinedButton(
+                onClick = onAddDual,
+                border = BorderStroke(1.dp, TgkPalette.NeonCyan),
+            ) {
+                Text("Dual Live 16:9 + 9:16", color = TgkPalette.NeonCyan)
             }
 
             OutlinedButton(
@@ -567,6 +587,75 @@ private fun DestinationOutputCard(
             }
         }
     }
+}
+
+@Composable
+private fun DualLiveDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, ingestUrl: String, horizontalKey: String, verticalKey: String) -> Unit,
+) {
+    var name by remember { mutableStateOf("YouTube") }
+    var ingestUrl by remember { mutableStateOf("rtmps://a.rtmps.youtube.com:443/live2") }
+    var horizontalKey by remember { mutableStateOf("") }
+    var verticalKey by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = TgkPalette.SurfacePanel,
+        title = { Text("Dual Live: Horizontal + Vertical", color = TgkPalette.TextPrimary) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "Ek hi scene do size me ek saath live: 16:9 (1280x720) aur 9:16 (720x1280). " +
+                        "YouTube Studio me do alag live banao (ek horizontal, ek vertical) aur dono ki Stream Key yahan daalo.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TgkPalette.TextSecondary,
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = ingestUrl,
+                    onValueChange = { ingestUrl = it },
+                    label = { Text("Server URL") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = horizontalKey,
+                    onValueChange = { horizontalKey = it },
+                    label = { Text("Horizontal (16:9) Stream Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                OutlinedTextField(
+                    value = verticalKey,
+                    onValueChange = { verticalKey = it },
+                    label = { Text("Vertical (9:16) Stream Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                Text(
+                    "Dono outputs ek saath encode hote hain, isliye phone par load zyada hota hai. " +
+                        "Garam ho to bitrate kam karo.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TgkPalette.SignalWarning,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(name, ingestUrl, horizontalKey, verticalKey) },
+                enabled = horizontalKey.isNotBlank() && verticalKey.isNotBlank() && ingestUrl.isNotBlank(),
+            ) { Text("Add Both") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 private data class RtmpPreset(val label: String, val ingestUrl: String)

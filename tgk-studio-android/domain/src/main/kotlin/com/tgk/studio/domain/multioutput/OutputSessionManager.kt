@@ -28,6 +28,10 @@ interface MasterCaptureController {
     val isRunning: Boolean
     suspend fun ensureStarted(): TgkResult<Unit>
     suspend fun stopIfUnused()
+
+    /** Remembers the source for the next start and, if capture is running, hot-swaps it. */
+    suspend fun switchVideoSource(source: com.tgk.studio.domain.streaming.VideoSourceKind): TgkResult<Unit> =
+        TgkResult.Success(Unit)
 }
 
 /**
@@ -328,6 +332,10 @@ class OutputSessionManager(
         publishSnapshotLocked()
         res
     }
+
+    override suspend fun selectVideoSource(
+        source: com.tgk.studio.domain.streaming.VideoSourceKind,
+    ): TgkResult<Unit> = masterCapture.switchVideoSource(source)
 
     override suspend fun assignOrientationScenes(
         landscapeSceneId: String?,

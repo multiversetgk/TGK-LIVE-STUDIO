@@ -98,6 +98,47 @@ class MultistreamViewModel @Inject constructor(
         }
     }
 
+    /**
+     * "Dual Live": one horizontal (16:9) and one vertical (9:16) output of the same scene, started together.
+     * YouTube needs a separate live (own stream key) per orientation, so both keys are required.
+     */
+    fun addDualLive(
+        baseName: String,
+        ingestUrl: String,
+        horizontalKey: String,
+        verticalKey: String,
+    ) {
+        val name = baseName.trim().ifBlank { "YouTube" }
+        if (horizontalKey.isBlank() || verticalKey.isBlank()) {
+            _notice.value = MultistreamUiNotice("Horizontal aur Vertical dono stream keys daalo.", isError = true)
+            return
+        }
+        addDestination(
+            displayName = "$name · Horizontal 16:9",
+            platform = DestinationPlatform.CUSTOM_RTMP,
+            accountOrPageId = "dual-live",
+            ingestUrl = ingestUrl,
+            plainStreamKey = horizontalKey,
+            orientation = OutputOrientation.LANDSCAPE_16_9,
+            width = 1280,
+            height = 720,
+            fps = 30,
+            videoBitrateKbps = 4500,
+        )
+        addDestination(
+            displayName = "$name · Vertical 9:16",
+            platform = DestinationPlatform.CUSTOM_RTMP,
+            accountOrPageId = "dual-live",
+            ingestUrl = ingestUrl,
+            plainStreamKey = verticalKey,
+            orientation = OutputOrientation.PORTRAIT_9_16,
+            width = 720,
+            height = 1280,
+            fps = 30,
+            videoBitrateKbps = 3500,
+        )
+    }
+
     fun removeDestination(outputId: String) {
         viewModelScope.launch {
             when (val res = multiOutputEngine.removeDestination(outputId)) {

@@ -61,9 +61,86 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     @Volatile private var mediaProjectionProvider: () -> MediaProjection? = { null }
 
     private var videoCaptureSource: VideoCaptureSource? = null
+    private var masterSurface: android.view.Surface? = null
     private var micCapture: AudioRecordCaptureEngine? = null
     private var internalAudioCapture: InternalAudioPlaybackCaptureEngine? = null
     private val latestInternalPcm = AtomicReference<ShortArray?>(null)
+
+    /** Screen capture is used for gameplay, so capture the game's own audio as well (Android 10+). */
+    private fun effectiveAudio(): AudioCaptureSelection {
+        val base = selectedAudio
+        val wantsInternal = base.enableInternalAudio ||
+            (selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE && android.os.Build.VERSION.SDK_INT >= 29)
+        return base.copy(enableInternalAudio = wantsInternal)
+    }
+
+    private fun createSource(kind: VideoSourceKind): VideoCaptureSource = when (kind) {
+        VideoSourceKind.CAMERA_FRONT -> CameraXCaptureSource(
+            context = context,
+            lifecycleOwnerProvider = lifecycleOwnerProvider,
+            lensFacing = CameraSelector.LENS_FACING_FRONT,
+        )
+
+        VideoSourceKind.CAMERA_BACK -> CameraXCaptureSource(
+            context = context,
+            lifecycleOwnerProvider = lifecycleOwnerProvider,
+            lensFacing = CameraSelector.LENS_FACING_BACK,
+        )
+
+        VideoSourceKind.SCREEN_CAPTURE -> MediaProjectionCaptureSource(
+            mediaProjectionProvider = mediaProjectionProvider,
+            onProjectionRevoked = { runningFlag.set(false) },
+        )
+    }
+
+    override suspend fun switchVideoSource(source: VideoSourceKind): TgkResult<Unit> = captureMutex.withLock {
+        val previous = selectedVideoSource
+        selectedVideoSource = source
+        val surface = masterSurface
+        if (!runningFlag.get() || surface == null) return@withLock TgkResult.Success(Unit)
+        if (previous == source) return@withLock TgkResult.Success(Unit)
+
+        val preflight = permissionManager.evaluatePreflight(
+            StreamSessionConfig(
+                videoSource = source,
+                videoEncode = VideoEncodeRequest(),
+                audioCapture = effectiveAudio(),
+                target = BroadcastTargetSpec("master-switch", "rtmps://preflight.local/live", "preflight", ""),
+            ),
+        )
+        if (!preflight.isSatisfied) {
+            selectedVideoSource = previous
+            if (preflight.missingRuntimePermissions.isNotEmpty()) {
+                permissionManager.requestRuntimePermissions(preflight.missingRuntimePermissions)
+            } else if (preflight.needsMediaProjectionConsent) {
+                permissionManager.requestScreenCapture()
+            }
+            return@withLock TgkResult.Failure(
+                TgkError.Authentication(
+                    code = "PERMISSIONS_REQUIRED",
+                    userMessage = "Permission allow karke source dobara select karo.",
+                ),
+            )
+        }
+
+        // One persistent compositor surface: swap only the capture behind it; encoders/RTMP keep running.
+        val densityDpi = context.resources.displayMetrics.densityDpi
+        runCatching { videoCaptureSource?.stopCapture() }
+        videoCaptureSource = null
+        val replacement = createSource(source)
+        val started = replacement.startCapture(surface, MASTER_SCENE_WIDTH, MASTER_SCENE_HEIGHT, densityDpi)
+        if (started is TgkResult.Failure) {
+            replacement.stopCapture()
+            selectedVideoSource = previous
+            val restore = createSource(previous)
+            if (restore.startCapture(surface, MASTER_SCENE_WIDTH, MASTER_SCENE_HEIGHT, densityDpi) is TgkResult.Success) {
+                videoCaptureSource = restore
+            }
+            return@withLock started
+        }
+        videoCaptureSource = replacement
+        TgkResult.Success(Unit)
+    }
 
     override val isRunning: Boolean
         get() = runningFlag.get()
@@ -90,7 +167,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         val preflightConfig = StreamSessionConfig(
             videoSource = selectedVideoSource,
             videoEncode = VideoEncodeRequest(),
-            audioCapture = selectedAudio,
+            audioCapture = effectiveAudio(),
             target = BroadcastTargetSpec(
                 destinationId = "master-capture-preflight",
                 ingestUrl = "rtmps://preflight.local/live",
@@ -100,10 +177,16 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         )
         val preflight = permissionManager.evaluatePreflight(preflightConfig)
         if (!preflight.isSatisfied) {
+            // Show the OS dialogs (runtime permissions first, screen-capture consent afterwards).
+            if (preflight.missingRuntimePermissions.isNotEmpty()) {
+                permissionManager.requestRuntimePermissions(preflight.missingRuntimePermissions)
+            } else if (preflight.needsMediaProjectionConsent) {
+                permissionManager.requestScreenCapture()
+            }
             return@withLock TgkResult.Failure(
                 TgkError.Authentication(
                     code = "PERMISSIONS_REQUIRED",
-                    userMessage = "Grant required Android runtime permissions and/or screen capture consent before going live.",
+                    userMessage = "Permission allow karo (camera/mic/screen), phir Go Live dobara dabao.",
                 ),
             )
         }
@@ -118,26 +201,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
             is TgkResult.Success -> glStart.data
         }
 
-        val source = when (selectedVideoSource) {
-            VideoSourceKind.CAMERA_FRONT -> CameraXCaptureSource(
-                context = context,
-                lifecycleOwnerProvider = lifecycleOwnerProvider,
-                lensFacing = CameraSelector.LENS_FACING_FRONT,
-            )
-
-            VideoSourceKind.CAMERA_BACK -> CameraXCaptureSource(
-                context = context,
-                lifecycleOwnerProvider = lifecycleOwnerProvider,
-                lensFacing = CameraSelector.LENS_FACING_BACK,
-            )
-
-            VideoSourceKind.SCREEN_CAPTURE -> MediaProjectionCaptureSource(
-                mediaProjectionProvider = mediaProjectionProvider,
-                onProjectionRevoked = {
-                    runningFlag.set(false)
-                },
-            )
-        }
+        val source = createSource(selectedVideoSource)
 
         val densityDpi = context.resources.displayMetrics.densityDpi
         val videoStart = source.startCapture(
@@ -152,6 +216,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
             return@withLock videoStart
         }
         videoCaptureSource = source
+        masterSurface = masterInputSurface
 
         val audioRes = startMasterAudioLocked()
         if (audioRes is TgkResult.Failure) {
@@ -169,7 +234,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     }
 
     private fun startMasterAudioLocked(): TgkResult<Unit> {
-        val audioCfg = selectedAudio
+        val audioCfg = effectiveAudio()
         if (audioCfg.enableInternalAudio) {
             val internal = InternalAudioPlaybackCaptureEngine(context, dispatchers.io)
             val res = internal.start(
@@ -230,6 +295,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         runningFlag.set(false)
         runCatching { videoCaptureSource?.stopCapture() }
         videoCaptureSource = null
+        masterSurface = null
 
         runCatching { micCapture?.stopAndRelease() }
         micCapture = null
