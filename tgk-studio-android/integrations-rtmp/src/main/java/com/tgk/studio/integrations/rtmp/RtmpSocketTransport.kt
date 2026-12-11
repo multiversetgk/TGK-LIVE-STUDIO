@@ -354,7 +354,7 @@ class RtmpSocketTransport(
                     )
                 }
                 return@withLock try {
-                    val timestampMs = computeRelativeTimestampMs(packet.presentationTimeUs)
+                    val timestampMs = if (packet.isCodecConfig) 0 else computeRelativeTimestampMs(packet.presentationTimeUs)
                     val flvPayload = buildFlvVideoPayload(packet)
                     val sent = RtmpChunkWriter.write(
                         out = out,
@@ -393,7 +393,7 @@ class RtmpSocketTransport(
                     )
                 }
                 return@withLock try {
-                    val timestampMs = computeRelativeTimestampMs(packet.presentationTimeUs)
+                    val timestampMs = if (packet.isCodecConfig) 0 else computeRelativeTimestampMs(packet.presentationTimeUs)
                     val flvPayload = buildFlvAudioPayload(packet)
                     val sent = RtmpChunkWriter.write(
                         out = out,
