@@ -26,6 +26,11 @@ interface MultiOutputEngine {
     suspend fun stopAllOutputs(reason: String = "user_requested"): TgkResult<Unit>
     suspend fun retryFailedOutput(outputId: String): TgkResult<Unit>
 
+    /** Chooses camera/screen for the shared master capture (applies live if already streaming). */
+    suspend fun selectVideoSource(
+        source: com.tgk.studio.domain.streaming.VideoSourceKind,
+    ): TgkResult<Unit> = TgkResult.Success(Unit)
+
     suspend fun assignOrientationScenes(
         landscapeSceneId: String?,
         portraitSceneId: String?,

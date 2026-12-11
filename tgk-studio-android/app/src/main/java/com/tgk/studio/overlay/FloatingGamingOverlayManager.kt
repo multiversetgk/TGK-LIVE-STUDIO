@@ -59,6 +59,12 @@ import com.tgk.studio.domain.gaming.GamingScreencastState
 import com.tgk.studio.domain.gaming.ScreencastFrameOutputMode
 import com.tgk.studio.domain.gaming.StreamHealthGrade
 import com.tgk.studio.domain.studio.StudioSceneService
+import com.tgk.studio.feature.settings.overlay.OverlayPrefs
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -79,7 +85,13 @@ class FloatingGamingOverlayManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val screencastController: GamingScreencastController,
     private val sceneService: StudioSceneService,
+    private val overlaySettings: OverlaySettingsStore,
 ) {
+    private val scope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate,
+    )
+    private var privacyAutoOffJob: kotlinx.coroutines.Job? = null
+
     private val windowManager: WindowManager by lazy {
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     }
@@ -127,8 +139,10 @@ class FloatingGamingOverlayManager @Inject constructor(
             setContent {
                 val state by screencastController.state.collectAsState()
                 val sceneState by sceneService.state.collectAsState()
+                val prefs by overlaySettings.prefs.collectAsState()
                 FloatingGamingOverlayContent(
                     state = state,
+                    prefs = prefs,
                     sceneOptions = sceneState.scenes.map { it.id to it.name },
                     onDragDelta = { dx, dy -> moveOverlayBy(dx, dy) },
                     onDragEnd = { snapOverlayToHorizontalEdge() },
@@ -165,6 +179,7 @@ class FloatingGamingOverlayManager @Inject constructor(
             layoutParams = params
             lifecycleOwner = owner
             owner.onResume()
+            startPrivacyAutoOffWatcher()
             true
         }.getOrElse {
             owner.onDestroy()
@@ -172,7 +187,25 @@ class FloatingGamingOverlayManager @Inject constructor(
         }
     }
 
+    /** Prism-style screensaver timer: the privacy screen switches itself off after the chosen delay. */
+    private fun startPrivacyAutoOffWatcher() {
+        privacyAutoOffJob?.cancel()
+        privacyAutoOffJob = scope.launch {
+            kotlinx.coroutines.flow.combine(
+                screencastController.state.map { it.privacyScreen.enabled }.distinctUntilChanged(),
+                overlaySettings.prefs.map { it.privacyAutoOffSec }.distinctUntilChanged(),
+            ) { enabled, sec -> enabled to sec }.collectLatest { (enabled, sec) ->
+                if (enabled && sec > 0) {
+                    delay(sec * 1_000L)
+                    screencastController.setPrivacyScreenEnabled(false)
+                }
+            }
+        }
+    }
+
     fun detach() {
+        privacyAutoOffJob?.cancel()
+        privacyAutoOffJob = null
         val view = overlayView ?: return
         overlayView = null
         layoutParams = null
@@ -253,6 +286,7 @@ class FloatingGamingOverlayManager @Inject constructor(
 @Composable
 private fun FloatingGamingOverlayContent(
     state: GamingScreencastState,
+    prefs: OverlayPrefs,
     sceneOptions: List<Pair<String, String>>,
     onDragDelta: (Float, Float) -> Unit,
     onDragEnd: () -> Unit,
@@ -267,7 +301,9 @@ private fun FloatingGamingOverlayContent(
     onSelectScene: (String, String) -> Unit,
     onReturnToStudio: () -> Unit,
 ) {
-    val bgDark = Color(0xF211151E)
+    val bgDark = Color(0xFF11151E).copy(alpha = prefs.opacityPercent / 100f)
+    val hiddenTabs = prefs.hiddenTabs.map { FloatingPanelTab.valueOf(it.name) }.toSet()
+    val activeTab = state.floatingPanel.activeTab.takeUnless { it in hiddenTabs } ?: FloatingPanelTab.CONTROLS
     val borderStroke = if (state.frameOutputMode == ScreencastFrameOutputMode.PRIVACY_SCENE) {
         Color(0xFF8B5CF6)
     } else {
@@ -324,7 +360,7 @@ private fun FloatingGamingOverlayContent(
 
     Column(
         modifier = dragModifier
-            .width(292.dp)
+            .width(prefs.size.widthDp.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(bgDark)
             .border(1.5.dp, borderStroke, RoundedCornerShape(16.dp))
@@ -356,8 +392,8 @@ private fun FloatingGamingOverlayContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            FloatingPanelTab.entries.forEach { tab ->
-                val active = state.floatingPanel.activeTab == tab
+            FloatingPanelTab.entries.filter { it !in hiddenTabs }.forEach { tab ->
+                val active = activeTab == tab
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -377,7 +413,7 @@ private fun FloatingGamingOverlayContent(
             }
         }
 
-        when (state.floatingPanel.activeTab) {
+        when (activeTab) {
             FloatingPanelTab.CONTROLS -> {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

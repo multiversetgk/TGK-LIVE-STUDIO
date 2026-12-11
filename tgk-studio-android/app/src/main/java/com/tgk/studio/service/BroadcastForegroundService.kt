@@ -24,11 +24,13 @@ import com.tgk.studio.domain.streaming.StreamLifecycleState
 import com.tgk.studio.overlay.FloatingGamingOverlayManager
 import com.tgk.studio.permissions.MediaProjectionConsentToken
 import com.tgk.studio.permissions.StudioPermissionManager
+import com.tgk.studio.domain.multioutput.OutputConnectionStatus
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -48,6 +50,7 @@ import javax.inject.Inject
 class BroadcastForegroundService : Service() {
 
     @Inject lateinit var mediaEngine: MediaEngine
+    @Inject lateinit var multiOutputEngine: com.tgk.studio.domain.multioutput.MultiOutputEngine
     @Inject lateinit var permissionManager: StudioPermissionManager
     @Inject lateinit var dispatchers: DispatcherProvider
     @Inject lateinit var reliabilityMonitor: com.tgk.studio.reliability.AndroidDeviceReliabilityMonitor
@@ -174,7 +177,12 @@ class BroadcastForegroundService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        val outputsActive = multiOutputEngine.snapshot.value.statuses.values.any {
+            it is OutputConnectionStatus.Live || it is OutputConnectionStatus.Connecting ||
+                it is OutputConnectionStatus.Starting || it is OutputConnectionStatus.Reconnecting
+        }
         if (mediaEngine.lifecycleState.value is StreamLifecycleState.Idle &&
+            !outputsActive &&
             !gamingScreencastController.state.value.isScreencastActive
         ) {
             stopForegroundAndSelf()
@@ -187,6 +195,7 @@ class BroadcastForegroundService : Service() {
         floatingOverlayManager.detach()
         gamingScreencastController.stopScreencast(reason = "service_destroyed")
         serviceScope.launch {
+            multiOutputEngine.stopAllOutputs("service_destroyed")
             mediaEngine.stopSession(reason = "service_destroyed")
         }
         releaseMediaProjection()
@@ -199,8 +208,10 @@ class BroadcastForegroundService : Service() {
         gamingScreencastController.stopScreencast(reason = reason)
         reliabilityMonitor.coordinator.executeGracefulShutdown(reason) { stage ->
             when (stage) {
-                com.tgk.studio.domain.reliability.GracefulShutdownStage.STOP_RTMP_TRANSPORTS ->
+                com.tgk.studio.domain.reliability.GracefulShutdownStage.STOP_RTMP_TRANSPORTS -> {
+                    multiOutputEngine.stopAllOutputs(reason)
                     mediaEngine.stopSession(reason = reason)
+                }
                 com.tgk.studio.domain.reliability.GracefulShutdownStage.RELEASE_MEDIA_PROJECTION_AND_CAMERA ->
                     releaseMediaProjection()
                 com.tgk.studio.domain.reliability.GracefulShutdownStage.STOP_FOREGROUND_SERVICE ->
@@ -236,47 +247,75 @@ class BroadcastForegroundService : Service() {
 
     private fun observeEngineStateForNotification() {
         serviceScope.launch {
-            mediaEngine.lifecycleState.collectLatest { state ->
-                val notificationManager =
-                    getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                when (state) {
-                    is StreamLifecycleState.Live -> {
-                        ensureStartedAsForeground()
-                        notificationManager.notify(
-                            NOTIFICATION_ID,
-                            buildNotification("Live · ${state.endpointHost} (${state.encoderName})"),
-                        )
+            // Go Live runs on the multi-output engine, so its outputs count as "broadcast active" too.
+            var wasActive = false
+            combine(mediaEngine.lifecycleState, multiOutputEngine.snapshot) { state, multi -> state to multi }
+                .collectLatest { (state, multi) ->
+                    val notificationManager =
+                        getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    val liveOutputs = multi.statuses.values.count { it is OutputConnectionStatus.Live }
+                    val busyOutputs = multi.statuses.values.count {
+                        it is OutputConnectionStatus.Starting ||
+                            it is OutputConnectionStatus.Connecting ||
+                            it is OutputConnectionStatus.Reconnecting ||
+                            it is OutputConnectionStatus.Live
                     }
-
-                    is StreamLifecycleState.Reconnecting -> {
-                        notificationManager.notify(
-                            NOTIFICATION_ID,
-                            buildNotification("Reconnecting (${state.attempt}/${state.maxAttempts}) · ${state.endpointHost}"),
-                        )
-                    }
-
-                    is StreamLifecycleState.Connecting -> {
-                        ensureStartedAsForeground()
-                        notificationManager.notify(
-                            NOTIFICATION_ID,
-                            buildNotification("Connecting to ${state.endpointHost}"),
-                        )
-                    }
-
-                    is StreamLifecycleState.Idle -> {
-                        if (!gamingScreencastController.state.value.isScreencastActive) {
-                            releaseMediaProjection()
-                            ServiceCompat.stopForeground(
-                                this@BroadcastForegroundService,
-                                ServiceCompat.STOP_FOREGROUND_REMOVE,
+                    val engineBusy = state !is StreamLifecycleState.Idle
+                    when {
+                        state is StreamLifecycleState.Live -> {
+                            wasActive = true
+                            ensureStartedAsForeground()
+                            notificationManager.notify(
+                                NOTIFICATION_ID,
+                                buildNotification("Live · ${state.endpointHost} (${state.encoderName})"),
                             )
-                            stopSelf() // also ends the "started" state set by ensureStartedAsForeground()
                         }
-                    }
 
-                    else -> Unit
+                        state is StreamLifecycleState.Reconnecting -> {
+                            wasActive = true
+                            notificationManager.notify(
+                                NOTIFICATION_ID,
+                                buildNotification("Reconnecting (${state.attempt}/${state.maxAttempts}) · ${state.endpointHost}"),
+                            )
+                        }
+
+                        state is StreamLifecycleState.Connecting -> {
+                            wasActive = true
+                            ensureStartedAsForeground()
+                            notificationManager.notify(
+                                NOTIFICATION_ID,
+                                buildNotification("Connecting to ${state.endpointHost}"),
+                            )
+                        }
+
+                        busyOutputs > 0 -> {
+                            wasActive = true
+                            ensureStartedAsForeground()
+                            val text = if (liveOutputs > 0) {
+                                "Live · $liveOutputs output(s)"
+                            } else {
+                                "Connecting $busyOutputs output(s)…"
+                            }
+                            notificationManager.notify(NOTIFICATION_ID, buildNotification(text))
+                        }
+
+                        !engineBusy -> {
+                            // Only tear down after something was actually running: this flow also emits
+                            // Idle right after the service is created, before a broadcast has started.
+                            if (wasActive && !gamingScreencastController.state.value.isScreencastActive) {
+                                wasActive = false
+                                releaseMediaProjection()
+                                ServiceCompat.stopForeground(
+                                    this@BroadcastForegroundService,
+                                    ServiceCompat.STOP_FOREGROUND_REMOVE,
+                                )
+                                stopSelf() // also ends the "started" state set by ensureStartedAsForeground()
+                            }
+                        }
+
+                        else -> Unit
+                    }
                 }
-            }
         }
     }
 

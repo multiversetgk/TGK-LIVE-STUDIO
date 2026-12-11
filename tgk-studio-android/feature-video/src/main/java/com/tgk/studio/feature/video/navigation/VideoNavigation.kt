@@ -91,8 +91,9 @@ class VideoStudioViewModel @Inject constructor(
     /** Remembers the choice and, while live, really swaps the capture source behind the encoder. */
     private fun applySource(source: VideoSourceKind) {
         localConfig.update { it.copy(sourceSelection = source) }
-        if (mediaEngine.lifecycleState.value is StreamLifecycleState.Live) {
-            viewModelScope.launch { mediaEngine.switchVideoSource(source) }
+        viewModelScope.launch {
+            multiOutputEngine.selectVideoSource(source)
+            if (mediaEngine.lifecycleState.value is StreamLifecycleState.Live) mediaEngine.switchVideoSource(source)
         }
     }
 

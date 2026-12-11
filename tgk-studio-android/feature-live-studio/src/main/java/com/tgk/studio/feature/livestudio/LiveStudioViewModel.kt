@@ -142,12 +142,12 @@ class LiveStudioViewModel @Inject constructor(
     fun selectVideoSource(source: VideoSourceKind) {
         controls.update { it.copy(selectedVideoSource = source, cameraEnabled = true, statusNotice = null) }
         viewModelScope.launch {
-            if (uiState.value.mediaState is StreamLifecycleState.Live) {
-                val res = mediaEngine.switchVideoSource(source)
-                if (res is TgkResult.Failure) {
-                    controls.update { it.copy(statusNotice = res.error.userMessage) }
-                }
+            // Go Live runs on the multi-output engine, so that is the one that owns the capture source.
+            val res = multiOutputEngine.selectVideoSource(source)
+            if (res is TgkResult.Failure) {
+                controls.update { it.copy(statusNotice = res.error.userMessage) }
             }
+            if (uiState.value.mediaState is StreamLifecycleState.Live) mediaEngine.switchVideoSource(source)
         }
     }
 

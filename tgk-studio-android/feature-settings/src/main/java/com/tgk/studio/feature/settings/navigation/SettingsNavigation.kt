@@ -28,6 +28,7 @@ import com.tgk.studio.core.ui.navigation.StudioLayoutMode
 import com.tgk.studio.core.ui.navigation.TgkRoute
 import com.tgk.studio.core.ui.theme.TgkPalette
 import com.tgk.studio.feature.settings.accounts.AccountsSection
+import com.tgk.studio.feature.settings.overlay.OverlaySettingsSection
 
 fun NavGraphBuilder.settingsScreen(layoutMode: StudioLayoutMode) {
     composable<TgkRoute.Settings> {
@@ -59,6 +60,8 @@ fun SettingsScreen(layoutMode: StudioLayoutMode) {
         }
 
         item { AccountsSection() }
+
+        item { OverlaySettingsSection() }
 
         item {
             Surface(
