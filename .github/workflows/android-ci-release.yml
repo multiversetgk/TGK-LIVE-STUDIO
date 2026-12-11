@@ -20,6 +20,7 @@ defaults:
 
 env:
   YOUTUBE_ANDROID_CLIENT_ID: ${{ vars.YOUTUBE_ANDROID_CLIENT_ID }}
+  FACEBOOK_APP_ID: ${{ vars.FACEBOOK_APP_ID }}
 
 concurrency:
   group: android-ci-${{ github.ref }}

@@ -27,6 +27,7 @@ import androidx.navigation.compose.composable
 import com.tgk.studio.core.ui.navigation.StudioLayoutMode
 import com.tgk.studio.core.ui.navigation.TgkRoute
 import com.tgk.studio.core.ui.theme.TgkPalette
+import com.tgk.studio.feature.settings.accounts.AccountsSection
 
 fun NavGraphBuilder.settingsScreen(layoutMode: StudioLayoutMode) {
     composable<TgkRoute.Settings> {
@@ -56,6 +57,8 @@ fun SettingsScreen(layoutMode: StudioLayoutMode) {
                 fontWeight = FontWeight.Bold,
             )
         }
+
+        item { AccountsSection() }
 
         item {
             Surface(
