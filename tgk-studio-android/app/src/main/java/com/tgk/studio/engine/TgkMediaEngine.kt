@@ -12,6 +12,7 @@ import com.tgk.studio.core.coroutines.DispatcherProvider
 import com.tgk.studio.core.media.capture.CameraXCaptureSource
 import com.tgk.studio.core.media.capture.MediaProjectionCaptureSource
 import com.tgk.studio.core.media.capture.VideoCaptureSource
+import com.tgk.studio.core.media.codec.EncodedAudioPacket
 import com.tgk.studio.core.media.codec.EncodedVideoPacket
 import com.tgk.studio.core.media.codec.HardwareEncoderQuotaManager
 import com.tgk.studio.core.media.codec.MediaCodecAudioEncoder
@@ -39,6 +40,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -97,6 +100,13 @@ class TgkMediaEngine @Inject constructor(
 
     private val latestInternalPcm = AtomicReference<ShortArray?>(null)
     @Volatile private var cachedVideoConfigPacket: EncodedVideoPacket? = null
+    @Volatile private var cachedAudioConfigPacket: EncodedAudioPacket? = null
+
+    // Packets are delivered by ONE consumer per stream so they reach the wire in encoder order
+    // (a coroutine per packet on a multi-threaded dispatcher can reorder frames and timestamps).
+    private var videoQueue: Channel<EncodedVideoPacket>? = null
+    private var audioQueue: Channel<EncodedAudioPacket>? = null
+    private var sendJobs: List<Job> = emptyList()
     @Volatile private var activeDecryptedStreamKey: String? = null
 
     fun attachHostProviders(
@@ -153,6 +163,7 @@ class TgkMediaEngine @Inject constructor(
             _telemetry.value = StreamRuntimeTelemetry()
 
             transition(StreamLifecycleState.Preparing("Allocating hardware MediaCodec encoder"))
+            startSendQueues()
 
             // 3. Encoding Layer (hardware capability discovery + quota enforcement)
             val vEncoder = MediaCodecVideoEncoder(quotaManager)
@@ -235,6 +246,10 @@ class TgkMediaEngine @Inject constructor(
             return@withLock when (val connectRes = rtmpTransport.connect(config.target.ingestUrl, plainStreamKey)) {
                 is TgkResult.Failure -> failAndTeardown(connectRes.error, recoverable = true)
                 is TgkResult.Success -> {
+                    // The encoders emitted SPS/PPS and the AAC config before the link existed; a player
+                    // cannot decode anything without these sequence headers, so send them first.
+                    cachedVideoConfigPacket?.let { rtmpTransport.sendVideo(it) }
+                    cachedAudioConfigPacket?.let { rtmpTransport.sendAudio(it) }
                     val encoderName = vEncoder.encoderName ?: "unknown"
                     _telemetry.update {
                         it.copy(
@@ -410,49 +425,68 @@ class TgkMediaEngine @Inject constructor(
     private fun encodeAndSendMixedAudio(samples: ShortArray, ptsUs: Long) {
         val pcmBytes = AudioPcmMixer.shortsToLittleEndianBytes(samples)
         audioEncoder?.encodePcmFrame(pcmBytes, ptsUs) { packet ->
-            engineScope.launch(dispatchers.io) {
-                val activeTransport = transport ?: return@launch
-                when (val sent = activeTransport.sendAudio(packet)) {
-                    is TgkResult.Success -> {
-                        _telemetry.update {
-                            it.copy(
-                                encodedAudioFrames = it.encodedAudioFrames + 1,
-                                bytesTransmitted = it.bytesTransmitted + sent.data,
-                            )
-                        }
-                    }
+            if (packet.isCodecConfig) cachedAudioConfigPacket = packet
+            if (_lifecycleState.value is StreamLifecycleState.Live) audioQueue?.trySend(packet)
+        }
+    }
 
-                    is TgkResult.Failure -> triggerReconnectIfLive(sent.error.userMessage)
+    private fun startSendQueues() {
+        val vq = Channel<EncodedVideoPacket>(capacity = 120, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        val aq = Channel<EncodedAudioPacket>(capacity = 400, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        videoQueue = vq
+        audioQueue = aq
+        sendJobs = listOf(
+            engineScope.launch(dispatchers.io) { for (packet in vq) deliverVideo(packet) },
+            engineScope.launch(dispatchers.io) { for (packet in aq) deliverAudio(packet) },
+        )
+    }
+
+    private suspend fun deliverVideo(packet: EncodedVideoPacket) {
+        if (_lifecycleState.value !is StreamLifecycleState.Live) return
+        val activeTransport = transport ?: return
+        when (val sent = activeTransport.sendVideo(packet)) {
+            is TgkResult.Success -> {
+                _telemetry.update {
+                    it.copy(
+                        encodedVideoFrames = it.encodedVideoFrames + 1,
+                        bytesTransmitted = it.bytesTransmitted + sent.data,
+                    )
                 }
             }
+
+            is TgkResult.Failure -> {
+                _telemetry.update { it.copy(droppedVideoFrames = it.droppedVideoFrames + 1) }
+                triggerReconnectIfLive(sent.error.userMessage)
+            }
+        }
+    }
+
+    private suspend fun deliverAudio(packet: EncodedAudioPacket) {
+        if (_lifecycleState.value !is StreamLifecycleState.Live) return
+        val activeTransport = transport ?: return
+        when (val sent = activeTransport.sendAudio(packet)) {
+            is TgkResult.Success -> {
+                _telemetry.update {
+                    it.copy(
+                        encodedAudioFrames = it.encodedAudioFrames + 1,
+                        bytesTransmitted = it.bytesTransmitted + sent.data,
+                    )
+                }
+            }
+
+            is TgkResult.Failure -> triggerReconnectIfLive(sent.error.userMessage)
         }
     }
 
     private fun handleEncodedVideoPacket(packet: EncodedVideoPacket) {
-        if (packet.isCodecConfig) {
-            cachedVideoConfigPacket = packet
-        }
-        engineScope.launch(dispatchers.io) {
-            val activeTransport = transport ?: return@launch
-            when (val sent = activeTransport.sendVideo(packet)) {
-                is TgkResult.Success -> {
-                    _telemetry.update {
-                        it.copy(
-                            encodedVideoFrames = it.encodedVideoFrames + 1,
-                            bytesTransmitted = it.bytesTransmitted + sent.data,
-                        )
-                    }
-                }
-
-                is TgkResult.Failure -> {
-                    _telemetry.update { it.copy(droppedVideoFrames = it.droppedVideoFrames + 1) }
-                    triggerReconnectIfLive(sent.error.userMessage)
-                }
-            }
-        }
+        if (packet.isCodecConfig) cachedVideoConfigPacket = packet
+        // Frames produced while connecting / reconnecting are stale by the time the link is up: drop them.
+        if (_lifecycleState.value is StreamLifecycleState.Live) videoQueue?.trySend(packet)
     }
 
     private fun triggerReconnectIfLive(reason: String) {
+        // A send failing while we are still connecting (or already reconnecting) is expected, not a drop.
+        if (_lifecycleState.value !is StreamLifecycleState.Live) return
         if (reconnectJob?.isActive == true) return
         val config = activeConfig ?: return
         val key = activeDecryptedStreamKey ?: return
@@ -483,6 +517,7 @@ class TgkMediaEngine @Inject constructor(
                         is TgkResult.Failure -> res
                         is TgkResult.Success -> {
                             cachedVideoConfigPacket?.let { activeTransport.sendVideo(it) }
+                            cachedAudioConfigPacket?.let { activeTransport.sendAudio(it) }
                             videoEncoder?.requestKeyFrame()
                             TgkResult.Success(Unit)
                         }
@@ -532,6 +567,12 @@ class TgkMediaEngine @Inject constructor(
     private suspend fun teardownPipelineLocked() {
         reconnectJob?.cancel()
         reconnectJob = null
+        sendJobs.forEach { it.cancel() }
+        sendJobs = emptyList()
+        videoQueue?.close()
+        videoQueue = null
+        audioQueue?.close()
+        audioQueue = null
 
         // Tear down strictly upstream -> downstream so no dangling Surface references remain
         runCatching { videoCaptureSource?.stopCapture() }
@@ -561,6 +602,7 @@ class TgkMediaEngine @Inject constructor(
         networkObserver = null
 
         cachedVideoConfigPacket = null
+        cachedAudioConfigPacket = null
         activeDecryptedStreamKey = null
         activeConfig = null
     }
