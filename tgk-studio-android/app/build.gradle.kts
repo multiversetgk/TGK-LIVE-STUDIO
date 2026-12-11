@@ -44,6 +44,11 @@ android {
         manifestPlaceholders["youtubeAndroidClientId"] =
             (findProperty("YOUTUBE_ANDROID_CLIENT_ID") as String?)?.takeIf { it.isNotBlank() }
                 ?: System.getenv("YOUTUBE_ANDROID_CLIENT_ID").orEmpty()
+        // Public Meta App ID (not the secret). Prefixed with "id" so aapt never parses a long numeric
+        // string as an integer; the app strips the prefix again. Blank => Facebook login reports "not configured".
+        val facebookAppId = ((findProperty("FACEBOOK_APP_ID") as String?)?.takeIf { it.isNotBlank() }
+            ?: System.getenv("FACEBOOK_APP_ID").orEmpty()).trim()
+        manifestPlaceholders["facebookAppId"] = if (facebookAppId.isBlank()) "" else "id$facebookAppId"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -104,6 +109,7 @@ dependencies {
     implementation(projects.integrationsYoutube)
     implementation(projects.integrationsFacebook)
     implementation(projects.integrationsRtmp)
+    implementation(libs.appauth)
 
     // Feature modules wired at the app navigation graph boundary
     implementation(projects.featureHome)

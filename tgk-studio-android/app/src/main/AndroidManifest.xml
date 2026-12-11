@@ -53,6 +53,9 @@
         <meta-data
             android:name="com.tgk.studio.YOUTUBE_CLIENT_ID"
             android:value="${youtubeAndroidClientId}" />
+        <meta-data
+            android:name="com.tgk.studio.FACEBOOK_APP_ID"
+            android:value="${facebookAppId}" />
 
 
         <!-- Adaptive single-activity Jetpack Compose host supporting independent Portrait & Landscape layouts -->

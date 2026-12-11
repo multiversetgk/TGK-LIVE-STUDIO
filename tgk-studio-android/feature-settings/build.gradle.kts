@@ -5,3 +5,7 @@ plugins {
 android {
     namespace = "com.tgk.studio.feature.settings"
 }
+
+dependencies {
+    implementation(libs.androidx.activity.compose)
+}
