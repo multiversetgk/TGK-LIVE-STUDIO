@@ -572,6 +572,10 @@ class OutputSessionManager(
                                 encoderName = pipelineSlot.handle.encoderName,
                                 isHardwareAccelerated = pipelineSlot.handle.isHardwareAccelerated,
                                 framesSent = base.framesSent + 1L,
+                                videoPacketsSent = base.videoPacketsSent +
+                                    if (packet.mediaType == PacketMediaType.VIDEO_AVC && !packet.isCodecConfig) 1L else 0L,
+                                audioPacketsSent = base.audioPacketsSent +
+                                    if (packet.mediaType == PacketMediaType.AUDIO_AAC && !packet.isCodecConfig) 1L else 0L,
                                 totalBytesSent = base.totalBytesSent + sent.data.toLong(),
                                 currentBandwidthBps = measuredBps,
                                 lastPacketAtEpochMs = now,

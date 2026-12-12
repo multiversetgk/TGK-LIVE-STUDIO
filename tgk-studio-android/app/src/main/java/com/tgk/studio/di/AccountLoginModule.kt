@@ -91,6 +91,18 @@ class AppAccountLoginGateway @Inject constructor(
         }
     }
 
+    private val idPrefs get() = context.getSharedPreferences("tgk_oauth_ids", Context.MODE_PRIVATE)
+
+    override fun savedClientIds(): Pair<String, String> =
+        idPrefs.getString("youtube_client_id", "").orEmpty() to idPrefs.getString("facebook_app_id", "").orEmpty()
+
+    override fun saveClientIds(youTubeClientId: String, facebookAppId: String) {
+        idPrefs.edit()
+            .putString("youtube_client_id", youTubeClientId.trim())
+            .putString("facebook_app_id", facebookAppId.trim())
+            .apply()
+    }
+
     override suspend fun handleLoginResult(platform: LoginPlatform, data: Intent?): TgkResult<String> {
         authService?.dispose()
         authService = null

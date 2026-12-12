@@ -148,6 +148,10 @@ object FacebookOAuthProvisionModule {
     fun provideFacebookOAuthConfig(@ApplicationContext context: Context): FacebookOAuthConfig = FacebookOAuthConfig(
         // Public app id injected into the manifest at build time (FACEBOOK_APP_ID). Blank => not configured.
         appId = runCatching {
+            // An ID typed into Settings > Connected Accounts wins over the build-time value.
+            context.getSharedPreferences("tgk_oauth_ids", Context.MODE_PRIVATE)
+                .getString("facebook_app_id", null)?.trim()?.takeIf { it.isNotEmpty() }
+        }.getOrNull() ?: runCatching {
             context.packageManager
                 .getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
                 .metaData?.get("com.tgk.studio.FACEBOOK_APP_ID")?.toString()
