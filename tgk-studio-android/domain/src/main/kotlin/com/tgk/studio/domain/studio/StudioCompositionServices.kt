@@ -267,13 +267,124 @@ data class OverlayLayerModel(
     val locked: Boolean = false,
 )
 
+/** The two output canvases. Each has its own overlay layout, because a 16:9 and a 9:16 frame need different placement. */
+enum class OverlayCanvas { LANDSCAPE, PORTRAIT }
+
+/** Both overlay layouts, as drawn into the matching outputs. */
+data class OverlayLayouts(
+    val landscape: List<OverlayLayerModel>,
+    val portrait: List<OverlayLayerModel>,
+)
+
 /**
  * Shared application service managing GPU-composited broadcast overlay layers:
  * PNG, GIF, Text, Logo positioning, transitions, z-order, opacity, scale, and rotation.
+ *
+ * There are two layouts: [OverlayCanvas.LANDSCAPE] (16:9 outputs) and [OverlayCanvas.PORTRAIT] (9:16 outputs).
+ * [layers] and every editing method act on the canvas chosen with [setEditingCanvas]; [layouts] always holds both.
  */
 class StudioOverlayService {
-    private val _layers = MutableStateFlow(
-        listOf(
+    private val lock = Any()
+    private var landscape: List<OverlayLayerModel> = defaultLandscape()
+    private var portrait: List<OverlayLayerModel> = defaultPortrait()
+    private val _editing = MutableStateFlow(OverlayCanvas.LANDSCAPE)
+    private val _layers = MutableStateFlow(landscape)
+    private val _layouts = MutableStateFlow(OverlayLayouts(landscape, portrait))
+
+    val editingCanvas: StateFlow<OverlayCanvas> = _editing.asStateFlow()
+
+    /** Layers of the canvas currently being edited. */
+    val layers: StateFlow<List<OverlayLayerModel>> = _layers.asStateFlow()
+
+    /** Both layouts (what the outputs draw). */
+    val layouts: StateFlow<OverlayLayouts> = _layouts.asStateFlow()
+
+    fun setEditingCanvas(canvas: OverlayCanvas) = synchronized(lock) {
+        if (_editing.value == canvas) return@synchronized
+        _editing.value = canvas
+        _layers.value = if (canvas == OverlayCanvas.LANDSCAPE) landscape else portrait
+    }
+
+    private fun mutate(change: (List<OverlayLayerModel>) -> List<OverlayLayerModel>) = synchronized(lock) {
+        val updated = change(_layers.value)
+        if (_editing.value == OverlayCanvas.LANDSCAPE) landscape = updated else portrait = updated
+        _layers.value = updated
+        _layouts.value = OverlayLayouts(landscape, portrait)
+    }
+
+    fun addLayer(layer: OverlayLayerModel) {
+        mutate { it + layer }
+    }
+
+    fun removeLayer(id: String) {
+        mutate { list -> list.filterNot { it.id == id } }
+    }
+
+    fun updateLayer(id: String, transform: (OverlayLayerModel) -> OverlayLayerModel) {
+        mutate { list ->
+            list.map { existing ->
+                if (existing.id == id) {
+                    val updated = transform(existing)
+                    updated.copy(
+                        positionXPercent = updated.positionXPercent.coerceIn(0f, 100f),
+                        positionYPercent = updated.positionYPercent.coerceIn(0f, 100f),
+                        opacity = updated.opacity.coerceIn(0f, 1f),
+                        scale = updated.scale.coerceIn(0.25f, 2.5f),
+                        rotationDegrees = updated.rotationDegrees.coerceIn(-180f, 180f),
+                    )
+                } else {
+                    existing
+                }
+            }
+        }
+    }
+
+    fun moveLayerOrder(id: String, delta: Int) {
+        mutate { list ->
+            val index = list.indexOfFirst { it.id == id }
+            if (index == -1) return@mutate list
+            val targetIndex = (index + delta).coerceIn(0, list.lastIndex)
+            if (targetIndex == index) return@mutate list
+            val mutable = list.toMutableList()
+            val item = mutable.removeAt(index)
+            mutable.add(targetIndex, item)
+            mutable
+        }
+    }
+
+    /**
+     * Replaces the *other* canvas with a copy of the one being edited, converting sizes so a layer keeps the
+     * same pixel size (a 16:9 and a 9:16 frame have different percent-to-pixel ratios) and the same centre.
+     * Copies get new ids so the two layouts never share textures.
+     */
+    fun copyEditingLayoutToOtherCanvas(newId: () -> String) = synchronized(lock) {
+        val toPortrait = _editing.value == OverlayCanvas.LANDSCAPE
+        val source = _layers.value
+        // Pixel ratio between the frames, taking the master as 1920x1080 / 1080x1920.
+        val wFactor = if (toPortrait) 1920f / 1080f else 1080f / 1920f
+        val hFactor = 1f / wFactor
+        val converted = source.map { l ->
+            var w = l.widthPercent * wFactor
+            var h = l.heightPercent * hFactor
+            val fit = minOf(1f, 100f / (w * l.scale).coerceAtLeast(0.01f))
+            w *= fit
+            h *= fit
+            val cx = l.positionXPercent + l.widthPercent * l.scale / 2f
+            val cy = l.positionYPercent + l.heightPercent * l.scale / 2f
+            l.copy(
+                id = if (l.id == "ov-logo") l.id else newId(),
+                widthPercent = w,
+                heightPercent = h,
+                positionXPercent = (cx - w * l.scale / 2f).coerceIn(0f, 100f),
+                positionYPercent = (cy - h * l.scale / 2f).coerceIn(0f, 100f),
+            )
+        }
+        if (toPortrait) portrait = converted else landscape = converted
+        _layouts.value = OverlayLayouts(landscape, portrait)
+    }
+
+    private companion object {
+        fun defaultLandscape() = listOf(
             OverlayLayerModel(
                 id = "ov-logo",
                 title = "TGK Brand Logo",
@@ -296,47 +407,34 @@ class StudioOverlayService {
                 positionYPercent = 80f,
                 transition = OverlayTransitionType.SLIDE_UP,
             ),
-        ),
-    )
-    val layers: StateFlow<List<OverlayLayerModel>> = _layers.asStateFlow()
+        )
 
-    fun addLayer(layer: OverlayLayerModel) {
-        _layers.update { it + layer }
-    }
-
-    fun removeLayer(id: String) {
-        _layers.update { list -> list.filterNot { it.id == id } }
-    }
-
-    fun updateLayer(id: String, transform: (OverlayLayerModel) -> OverlayLayerModel) {
-        _layers.update { list ->
-            list.map { existing ->
-                if (existing.id == id) {
-                    val updated = transform(existing)
-                    updated.copy(
-                        positionXPercent = updated.positionXPercent.coerceIn(0f, 100f),
-                        positionYPercent = updated.positionYPercent.coerceIn(0f, 100f),
-                        opacity = updated.opacity.coerceIn(0f, 1f),
-                        scale = updated.scale.coerceIn(0.25f, 2.5f),
-                        rotationDegrees = updated.rotationDegrees.coerceIn(-180f, 180f),
-                    )
-                } else {
-                    existing
-                }
-            }
-        }
-    }
-
-    fun moveLayerOrder(id: String, delta: Int) {
-        _layers.update { list ->
-            val index = list.indexOfFirst { it.id == id }
-            if (index == -1) return@update list
-            val targetIndex = (index + delta).coerceIn(0, list.lastIndex)
-            if (targetIndex == index) return@update list
-            val mutable = list.toMutableList()
-            val item = mutable.removeAt(index)
-            mutable.add(targetIndex, item)
-            mutable
-        }
+        /** Same pixel sizes as the landscape defaults, placed for a tall frame. */
+        fun defaultPortrait() = listOf(
+            OverlayLayerModel(
+                id = "ov-logo",
+                title = "TGK Brand Logo",
+                mediaType = OverlayMediaType.LOGO,
+                textContent = "TGK STUDIO",
+                subtext = "LIVE PRODUCTION",
+                widthPercent = 14.2f,
+                heightPercent = 8f,
+                positionXPercent = 6f,
+                positionYPercent = 4f,
+                transition = OverlayTransitionType.FADE,
+            ),
+            OverlayLayerModel(
+                id = "p-lower-third",
+                title = "Host Lower Third",
+                mediaType = OverlayMediaType.TEXT,
+                textContent = "TGK STUDIO Broadcast Desk",
+                subtext = "16:9 + 9:16 Multi-Output",
+                widthPercent = 80f,
+                heightPercent = 9f,
+                positionXPercent = 10f,
+                positionYPercent = 84f,
+                transition = OverlayTransitionType.SLIDE_UP,
+            ),
+        )
     }
 }

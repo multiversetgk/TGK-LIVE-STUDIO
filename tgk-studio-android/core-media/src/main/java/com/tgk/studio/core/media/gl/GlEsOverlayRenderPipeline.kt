@@ -42,6 +42,7 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
 
     @Volatile
     private var activeLayers: List<CreatorOverlayLayer> = emptyList()
+    private var activePortraitLayers: List<CreatorOverlayLayer> = emptyList()
 
     @Volatile
     private var activeMemoryPlan: MediaMemoryBudgetPlan =
@@ -70,9 +71,14 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
             position(0)
         }
 
-    fun updateLayers(layers: List<CreatorOverlayLayer>, budgetMb: Int = 64) {
+    fun updateLayers(
+        layers: List<CreatorOverlayLayer>,
+        budgetMb: Int = 64,
+        portraitLayers: List<CreatorOverlayLayer> = layers,
+    ) {
         activeLayers = layers.filter { it.visible }.sortedBy { it.zIndex }
-        activeMemoryPlan = GifAndVideoMemoryOptimizer.evaluateMemoryPlan(activeLayers, budgetMb)
+        activePortraitLayers = portraitLayers.filter { it.visible }.sortedBy { it.zIndex }
+        activeMemoryPlan = GifAndVideoMemoryOptimizer.evaluateMemoryPlan(activeLayers + activePortraitLayers, budgetMb)
     }
 
     fun currentMemoryPlan(): MediaMemoryBudgetPlan = activeMemoryPlan
@@ -95,7 +101,8 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         targetHeight: Int,
         timestampNs: Long,
     ) {
-        val layers = activeLayers
+        // Tall outputs (9:16) draw their own layout; wide outputs draw the 16:9 one.
+        val layers = if (targetHeight > targetWidth) activePortraitLayers else activeLayers
         if (layers.isEmpty() || overlayProgramId == 0) return
 
         GLES20.glEnable(GLES20.GL_BLEND)

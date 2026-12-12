@@ -70,11 +70,14 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         overlayJob = scope.launch {
             val logoPath = OverlayMapping.ensureBrandLogo(context)
             webOverlayRenderer.start()
-            kotlinx.coroutines.flow.combine(overlayService.layers, webOverlayRenderer.snapshots) { layers, web ->
-                layers to web
-            }.collect { (layers, web) ->
-                webOverlayRenderer.sync(layers)
-                sceneCompositor.setActiveCreatorOverlays(OverlayMapping.toCreatorLayers(layers, logoPath, web))
+            kotlinx.coroutines.flow.combine(overlayService.layouts, webOverlayRenderer.snapshots) { layouts, web ->
+                layouts to web
+            }.collect { (layouts, web) ->
+                webOverlayRenderer.sync(layouts.landscape + layouts.portrait)
+                sceneCompositor.setActiveCreatorOverlays(
+                    layers = OverlayMapping.toCreatorLayers(layouts.landscape, logoPath, web),
+                    portraitLayers = OverlayMapping.toCreatorLayers(layouts.portrait, logoPath, web, idPrefix = "p:"),
+                )
             }
         }
     }

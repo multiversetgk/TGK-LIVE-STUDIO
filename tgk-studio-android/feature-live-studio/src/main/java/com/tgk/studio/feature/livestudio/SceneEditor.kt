@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -31,6 +32,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,7 +68,8 @@ fun SceneEditorDialog(
     onClose: () -> Unit,
 ) {
     var tab by remember { mutableStateOf(EditorTab.LAYERS) }
-    var safeZone by remember { mutableStateOf(true) }
+    val canvas by viewModel.editingCanvas.collectAsStateWithLifecycle()
+    val portrait = canvas == com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT
     var showWebDialog by remember { mutableStateOf(false) }
     val selectedId = state.controls.selectedOverlayId
     val layers = state.overlayLayers
@@ -76,6 +80,11 @@ fun SceneEditorDialog(
             onAdd = { t, src, w, h -> viewModel.addWebOverlay(t, src, w, h); showWebDialog = false; tab = EditorTab.LAYERS },
             onDismiss = { showWebDialog = false },
         )
+    }
+
+    // Leaving the editor always goes back to the 16:9 layout that the Live screen's inline editor works on.
+    DisposableEffect(Unit) {
+        onDispose { viewModel.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.LANDSCAPE) }
     }
 
     Dialog(
@@ -93,17 +102,20 @@ fun SceneEditorDialog(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = onClose) { Text("< Done", color = TgkPalette.NeonCyan) }
                 Text("Scene edit", style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("9:16 zone", style = MaterialTheme.typography.labelSmall, color = TgkPalette.TextSecondary)
-                    Switch(checked = safeZone, onCheckedChange = { safeZone = it }, modifier = Modifier.padding(start = 6.dp))
+                TextButton(onClick = viewModel::copyLayoutToOtherCanvas) {
+                    Text(if (portrait) "Copy > 16:9" else "Copy > 9:16", color = TgkPalette.NeonCyan)
                 }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TabButton("16:9 Landscape", !portrait) { viewModel.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.LANDSCAPE) }
+                TabButton("9:16 Portrait", portrait) { viewModel.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT) }
             }
 
             // ---- Canvas ----
             BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
+                    .then(if (portrait) Modifier.fillMaxHeight(0.52f).align(Alignment.CenterHorizontally) else Modifier.fillMaxWidth())
+                    .aspectRatio(if (portrait) 9f / 16f else 16f / 9f)
                     .background(Color(0xFF0B1730)),
             ) {
                 val density = LocalDensity.current
@@ -111,7 +123,7 @@ fun SceneEditorDialog(
                 val hPx = with(density) { maxHeight.toPx() }
                 if (state.isMasterRunning) {
                     ScenePreviewSurface(
-                        previewId = "editor",
+                        previewId = if (portrait) "editor-portrait" else "editor",
                         controller = viewModel.previewController,
                         sceneRunning = true,
                         modifier = Modifier.fillMaxSize(),
@@ -131,7 +143,6 @@ fun SceneEditorDialog(
                     onTransform = viewModel::transformSelectedOverlay,
                     drawContent = !state.isMasterRunning,
                     onGestureEnd = viewModel::endOverlayGesture,
-                    showSafeZone = safeZone,
                     guideVertical = state.controls.snapGuideVertical,
                     guideHorizontal = state.controls.snapGuideHorizontal,
                     modifier = Modifier.fillMaxSize(),
@@ -149,7 +160,7 @@ fun SceneEditorDialog(
                 }
             }
             Text(
-                "Drag = hilao · 2 ungli ya kone ka handle = bada/chhota + ghumao · peeli line = center",
+                "${if (portrait) "9:16" else "16:9"} ka layout alag hai. Drag = hilao · kone ka handle = bada/chhota + ghumao · peeli line = center",
                 style = MaterialTheme.typography.labelSmall,
                 color = TgkPalette.TextSecondary,
             )

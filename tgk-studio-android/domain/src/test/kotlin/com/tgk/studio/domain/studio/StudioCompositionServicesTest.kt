@@ -62,4 +62,25 @@ class StudioCompositionServicesTest {
         service.moveLayerOrder("ov-gif-1", -1)
         assertThat(service.layers.value[1].id).isEqualTo("ov-gif-1")
     }
+
+    @Test
+    fun `overlay canvases are edited independently and copy converts sizes`() {
+        val service = StudioOverlayService()
+        val landscapeCount = service.layers.value.size
+        service.setEditingCanvas(OverlayCanvas.PORTRAIT)
+        service.addLayer(OverlayLayerModel(id = "p-only", title = "P", mediaType = OverlayMediaType.TEXT))
+        assertThat(service.layouts.value.portrait.any { it.id == "p-only" }).isTrue()
+        assertThat(service.layouts.value.landscape.any { it.id == "p-only" }).isFalse()
+        service.setEditingCanvas(OverlayCanvas.LANDSCAPE)
+        assertThat(service.layers.value).hasSize(landscapeCount)
+
+        service.updateLayer("ov-logo") { it.copy(widthPercent = 10f, heightPercent = 10f, positionXPercent = 40f, positionYPercent = 40f) }
+        var n = 0
+        service.copyEditingLayoutToOtherCanvas { "copy-${n++}" }
+        val copied = service.layouts.value.portrait.first { it.id == "ov-logo" }
+        // Same centre, same pixel size: width grows by 16/9 (as % of the narrower frame), height shrinks by 9/16.
+        assertThat(copied.widthPercent).isWithin(0.01f).of(10f * 1920f / 1080f)
+        assertThat(copied.heightPercent).isWithin(0.01f).of(10f * 1080f / 1920f)
+        assertThat(copied.positionXPercent + copied.widthPercent / 2f).isWithin(0.01f).of(45f)
+    }
 }
