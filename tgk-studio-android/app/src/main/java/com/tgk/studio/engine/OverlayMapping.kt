@@ -17,7 +17,7 @@ object OverlayMapping {
         val dir = File(context.filesDir, "overlays").apply { mkdirs() }
         val f = File(dir, "tgk_logo.png")
         if (!f.exists() || f.length() == 0L) {
-            context.resources.openRawResource(R.drawable.tgk_logo).use { input ->
+            context.resources.openRawResource(R.raw.tgk_logo).use { input ->
                 f.outputStream().use { out -> input.copyTo(out) }
             }
         }
