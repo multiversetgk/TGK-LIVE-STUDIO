@@ -178,7 +178,7 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         layer: CreatorOverlayLayer,
         timestampNs: Long,
     ): Int {
-        val contentHash = (layer.content + "|" + layer.subtext + "|" + (layer.qrPayload ?: "") + "|" + layer.sourceType.name).hashCode()
+        val contentHash = (layer.content + "|" + layer.subtext + "|" + (layer.qrPayload ?: "") + "|" + layer.sourceType.name + "|" + (layer.assetUri ?: "") + "|" + layer.widthPercent + "x" + layer.heightPercent).hashCode()
         val cached = textureCache[layer.id]
         if (cached != null && cached.contentHash == contentHash) {
             textureCache[layer.id] = cached.copy(lastUsedTimestampNs = timestampNs)
@@ -207,7 +207,44 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         return texId
     }
 
+    /** Image overlays (PNG/JPEG/GIF first frame/logo) from a local file; null when not an image layer or unreadable. */
+    private fun rasterizeImageLayer(layer: CreatorOverlayLayer): Bitmap? {
+        val path = layer.assetUri?.takeIf { it.isNotBlank() } ?: return null
+        if (layer.sourceType !in setOf(
+                CreatorMediaSourceType.PNG,
+                CreatorMediaSourceType.JPEG,
+                CreatorMediaSourceType.GIF,
+                CreatorMediaSourceType.LOGO,
+            )
+        ) return null
+        return runCatching {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(path, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / sample > 1024 || bounds.outHeight / sample > 1024) sample *= 2
+            val src = android.graphics.BitmapFactory.decodeFile(
+                path,
+                android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
+            ) ?: return null
+            // Box aspect (on a 16:9 frame) so the image is not stretched.
+            val boxAspect = (layer.widthPercent * 1920f) / (layer.heightPercent * 1080f)
+            val outW = 512
+            val outH = (outW / boxAspect).toInt().coerceIn(32, 1024)
+            val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val scale = minOf(outW.toFloat() / src.width, outH.toFloat() / src.height)
+            val dw = src.width * scale
+            val dh = src.height * scale
+            val dst = RectF((outW - dw) / 2f, (outH - dh) / 2f, (outW + dw) / 2f, (outH + dh) / 2f)
+            canvas.drawBitmap(src, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            src.recycle()
+            out
+        }.getOrNull()
+    }
+
     private fun rasterizeLayerBitmap(layer: CreatorOverlayLayer): Bitmap {
+        rasterizeImageLayer(layer)?.let { return it }
         val w = if (layer.sourceType == CreatorMediaSourceType.QR_CODE) 256 else 512
         val h = if (layer.sourceType == CreatorMediaSourceType.QR_CODE) 256 else 160
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

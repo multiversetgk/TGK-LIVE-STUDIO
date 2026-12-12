@@ -86,6 +86,7 @@ enum class FloatingPanelTab {
     AUDIO,
     SCENES,
     CHAT,
+    OVERLAYS,
     STATS,
 }
 

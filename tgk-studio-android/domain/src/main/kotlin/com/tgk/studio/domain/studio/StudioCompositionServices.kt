@@ -255,6 +255,9 @@ data class OverlayLayerModel(
     val rotationDegrees: Float = 0f,
     val transition: OverlayTransitionType = OverlayTransitionType.FADE,
     val visible: Boolean = true,
+    /** Size of the layer box as % of the frame (images use their own aspect ratio). */
+    val widthPercent: Float = 28f,
+    val heightPercent: Float = 16f,
 )
 
 /**
@@ -270,6 +273,8 @@ class StudioOverlayService {
                 mediaType = OverlayMediaType.LOGO,
                 textContent = "TGK STUDIO",
                 subtext = "LIVE PRODUCTION",
+                widthPercent = 8f,
+                heightPercent = 14.2f,
                 positionXPercent = 4f,
                 positionYPercent = 5f,
                 transition = OverlayTransitionType.FADE,

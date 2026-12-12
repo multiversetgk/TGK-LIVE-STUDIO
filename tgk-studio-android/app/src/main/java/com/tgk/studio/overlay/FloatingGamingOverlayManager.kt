@@ -86,6 +86,7 @@ class FloatingGamingOverlayManager @Inject constructor(
     private val screencastController: GamingScreencastController,
     private val sceneService: StudioSceneService,
     private val overlaySettings: OverlaySettingsStore,
+    private val overlayService: com.tgk.studio.domain.studio.StudioOverlayService,
 ) {
     private val scope = kotlinx.coroutines.CoroutineScope(
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate,
@@ -140,9 +141,24 @@ class FloatingGamingOverlayManager @Inject constructor(
                 val state by screencastController.state.collectAsState()
                 val sceneState by sceneService.state.collectAsState()
                 val prefs by overlaySettings.prefs.collectAsState()
+                val overlayLayers by overlayService.layers.collectAsState()
                 FloatingGamingOverlayContent(
                     state = state,
                     prefs = prefs,
+                    overlayLayers = overlayLayers,
+                    onOverlayUpdate = { id, t -> overlayService.updateLayer(id, t) },
+                    onOverlayAddText = { text ->
+                        overlayService.addLayer(
+                            com.tgk.studio.domain.studio.OverlayLayerModel(
+                                id = "ov-" + java.util.UUID.randomUUID().toString().substring(0, 6),
+                                title = text,
+                                mediaType = com.tgk.studio.domain.studio.OverlayMediaType.TEXT,
+                                textContent = text,
+                                positionXPercent = 30f,
+                                positionYPercent = 45f,
+                            ),
+                        )
+                    },
                     sceneOptions = sceneState.scenes.map { it.id to it.name },
                     onDragDelta = { dx, dy -> moveOverlayBy(dx, dy) },
                     onDragEnd = { snapOverlayToHorizontalEdge() },
@@ -287,6 +303,9 @@ class FloatingGamingOverlayManager @Inject constructor(
 private fun FloatingGamingOverlayContent(
     state: GamingScreencastState,
     prefs: OverlayPrefs,
+    overlayLayers: List<com.tgk.studio.domain.studio.OverlayLayerModel>,
+    onOverlayUpdate: (String, (com.tgk.studio.domain.studio.OverlayLayerModel) -> com.tgk.studio.domain.studio.OverlayLayerModel) -> Unit,
+    onOverlayAddText: (String) -> Unit,
     sceneOptions: List<Pair<String, String>>,
     onDragDelta: (Float, Float) -> Unit,
     onDragEnd: () -> Unit,
@@ -531,6 +550,75 @@ private fun FloatingGamingOverlayContent(
                     color = Color(0xFF94A3B8),
                     fontSize = 10.sp,
                 )
+            }
+
+            FloatingPanelTab.OVERLAYS -> {
+                Text(
+                    text = "Overlay (stream me dikhte hain)",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                overlayLayers.take(4).forEach { layer ->
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (layer.visible) Color(0xFF10B981) else Color(0xFF475569))
+                                    .clickable { onOverlayUpdate(layer.id) { it.copy(visible = !it.visible) } }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(if (layer.visible) "ON" else "OFF", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Text(
+                                text = layer.title.take(18),
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf(
+                                "◀" to { l: com.tgk.studio.domain.studio.OverlayLayerModel -> l.copy(positionXPercent = l.positionXPercent - 5f) },
+                                "▶" to { l: com.tgk.studio.domain.studio.OverlayLayerModel -> l.copy(positionXPercent = l.positionXPercent + 5f) },
+                                "▲" to { l: com.tgk.studio.domain.studio.OverlayLayerModel -> l.copy(positionYPercent = l.positionYPercent - 5f) },
+                                "▼" to { l: com.tgk.studio.domain.studio.OverlayLayerModel -> l.copy(positionYPercent = l.positionYPercent + 5f) },
+                                "−" to { l: com.tgk.studio.domain.studio.OverlayLayerModel -> l.copy(scale = l.scale - 0.15f) },
+                                "+" to { l: com.tgk.studio.domain.studio.OverlayLayerModel -> l.copy(scale = l.scale + 0.15f) },
+                            ).forEach { (label, change) ->
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFF181D28))
+                                        .clickable { onOverlayUpdate(layer.id, change) }
+                                        .padding(vertical = 5.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(label, color = Color(0xFF00E5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("LIVE", "Subscribe", "BRB").forEach { t ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFF287BFF))
+                                .clickable { onOverlayAddText(t) }
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                        ) {
+                            Text("+ $t", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
 
             FloatingPanelTab.STATS -> {
