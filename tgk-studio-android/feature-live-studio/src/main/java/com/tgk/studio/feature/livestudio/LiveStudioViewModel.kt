@@ -2,7 +2,15 @@ package com.tgk.studio.feature.livestudio
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tgk.studio.core.recording.RecordingPaths
 import com.tgk.studio.core.result.TgkResult
+import com.tgk.studio.domain.multioutput.DestinationPlatform
+import com.tgk.studio.domain.multioutput.MasterCaptureController
+import com.tgk.studio.domain.multioutput.OutputDestinationConfig
+import com.tgk.studio.domain.multioutput.OutputEncodingProfile
+import com.tgk.studio.domain.multioutput.ScenePreviewController
+import com.tgk.studio.domain.multioutput.StreamSecretProtector
+import java.util.UUID
 import com.tgk.studio.domain.audio.AudioMixerEngine
 import com.tgk.studio.domain.audio.AudioStudioState
 import com.tgk.studio.domain.multioutput.MultiOutputEngine
@@ -30,6 +38,15 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+enum class HealthSeverity { OK, INFO, WARNING, CRITICAL }
+
+data class StreamHealthLine(
+    val name: String,
+    val message: String,
+    val severity: HealthSeverity,
+    val detail: String = "",
+)
 
 enum class PreviewLayoutMode {
     DUAL_LANDSCAPE_AND_PORTRAIT,
@@ -59,10 +76,58 @@ data class LiveStudioUiState(
     val sceneState: SceneWorkspaceState = SceneWorkspaceState(),
     val overlayLayers: List<OverlayLayerModel> = emptyList(),
     val prepDraft: BroadcastPreparationDraft = BroadcastPreparationDraft(),
+    val micLevelDbfs: Float = -96f,
 ) {
+    private val localRecordingIds: Set<String>
+        get() = multiOutput.destinations.filter { it.adapterKey == RecordingPaths.ADAPTER_KEY }.map { it.id }.toSet()
+
+    /** Real state of the local MP4 output (not a UI flag). */
+    val isRecording: Boolean
+        get() = localRecordingIds.any {
+            when (multiOutput.statuses[it]) {
+                is OutputConnectionStatus.Live,
+                is OutputConnectionStatus.Starting,
+                is OutputConnectionStatus.Connecting -> true
+                else -> false
+            }
+        }
+
+    val recordingBytes: Long
+        get() = localRecordingIds.sumOf { multiOutput.telemetry[it]?.totalBytesSent ?: 0L }
+
+    /** Live network outputs only; a local MP4 recording is not a "stream". */
+    val liveStreamOutputCount: Int
+        get() = multiOutput.statuses.filter { (id, st) -> id !in localRecordingIds && st is OutputConnectionStatus.Live }.size
+
+    val isMasterRunning: Boolean
+        get() = multiOutput.isMasterCaptureActive
+
+    val streamHealth: List<StreamHealthLine>
+        get() = multiOutput.destinations
+            .filter { it.id !in localRecordingIds && multiOutput.statuses[it.id] is OutputConnectionStatus.Live }
+            .map { d ->
+                val t = multiOutput.telemetry[d.id] ?: return@map StreamHealthLine(d.displayName, "Data bhejna shuru ho raha hai…", HealthSeverity.INFO)
+                val sinceMs = System.currentTimeMillis() - t.lastPacketAtEpochMs
+                val (msg, sev) = when {
+                    t.videoPacketsSent == 0L && t.audioPacketsSent > 0L ->
+                        "Video frames nahi ja rahe (sirf audio). Camera/screen source check karo." to HealthSeverity.CRITICAL
+                    t.lastPacketAtEpochMs > 0L && sinceMs > 5_000L ->
+                        "Data ruk gaya (${sinceMs / 1000}s se kuch nahi gaya)." to HealthSeverity.CRITICAL
+                    t.videoPacketsSent > 0L && t.currentBandwidthBps < 300_000L ->
+                        "Video ja raha hai par bitrate kam hai (scene static ho sakta hai)." to HealthSeverity.WARNING
+                    t.videoPacketsSent > 0L -> "Stream chal rahi hai: platform ko data mil raha hai." to HealthSeverity.OK
+                    else -> "Data bhejna shuru ho raha hai…" to HealthSeverity.INFO
+                }
+                StreamHealthLine(
+                    name = d.displayName,
+                    message = msg,
+                    severity = sev,
+                    detail = "Video ${t.videoPacketsSent} · Audio ${t.audioPacketsSent} · ${"%.1f".format(t.totalBytesSent / 1_048_576.0)} MB · ${t.currentBandwidthBps / 1000} kbps",
+                )
+            }
+
     val isStreamingLive: Boolean
-        get() = mediaState is StreamLifecycleState.Live ||
-            multiOutput.statuses.values.any { it is OutputConnectionStatus.Live }
+        get() = mediaState is StreamLifecycleState.Live || liveStreamOutputCount > 0
 
     val totalDroppedFrames: Long
         get() = mediaTelemetry.droppedVideoFrames +
@@ -85,6 +150,9 @@ class LiveStudioViewModel @Inject constructor(
     private val sceneService: StudioSceneService,
     private val overlayService: StudioOverlayService,
     private val broadcastPrepService: BroadcastPreparationService,
+    private val masterCapture: MasterCaptureController,
+    val previewController: ScenePreviewController,
+    private val secretProtector: StreamSecretProtector,
 ) : ViewModel() {
 
     private val controls = MutableStateFlow(LiveStudioControlsState())
@@ -110,11 +178,13 @@ class LiveStudioViewModel @Inject constructor(
         sceneService.state,
         overlayService.layers,
         broadcastPrepService.draft,
-    ) { base, scenes, overlays, prep ->
+        masterCapture.micLevelDbfs,
+    ) { base, scenes, overlays, prep, micLevel ->
         base.copy(
             sceneState = scenes,
             overlayLayers = overlays,
             prepDraft = prep,
+            micLevelDbfs = micLevel,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -179,14 +249,41 @@ class LiveStudioViewModel @Inject constructor(
 
     fun selectResolution(resolution: OutputResolution) {
         controls.update { it.copy(resolution = resolution) }
+        applyProfileToOutputs()
     }
 
     fun selectFps(fps: Int) {
         controls.update { it.copy(fps = fps.coerceIn(15, 60)) }
+        applyProfileToOutputs()
     }
 
     fun selectBitrateKbps(bitrateKbps: Int) {
         controls.update { it.copy(bitrateKbps = bitrateKbps.coerceIn(1000, 15000)) }
+        applyProfileToOutputs()
+    }
+
+    /** Pushes the chosen resolution/fps/bitrate into the real (network) destinations; applies on the next Go Live. */
+    private fun applyProfileToOutputs() {
+        viewModelScope.launch {
+            val c = controls.value
+            val snap = uiState.value
+            val live = snap.isStreamingLive
+            if (live) {
+                controls.update { it.copy(statusNotice = "Stream chal rahi hai. Quality ka naya setting agle Go Live se lagega.") }
+                return@launch
+            }
+            snap.multiOutput.destinations
+                .filter { it.adapterKey != RecordingPaths.ADAPTER_KEY }
+                .forEach { d ->
+                    val portrait = d.profile.orientation == OutputOrientation.PORTRAIT_9_16
+                    val w = if (portrait) minOf(c.resolution.width, c.resolution.height) else maxOf(c.resolution.width, c.resolution.height)
+                    val h = if (portrait) maxOf(c.resolution.width, c.resolution.height) else minOf(c.resolution.width, c.resolution.height)
+                    multiOutputEngine.updateDestinationProfile(
+                        d.id,
+                        d.profile.copy(resolution = OutputResolution(w, h), fps = c.fps, videoBitrateBps = c.bitrateKbps * 1_000),
+                    )
+                }
+        }
     }
 
     fun selectMicrophone(deviceId: String) {
@@ -209,12 +306,16 @@ class LiveStudioViewModel @Inject constructor(
             .firstOrNull { it.busId == AudioStudioState.BUS_MICROPHONE }
             ?.isMuted ?: false
         audioMixerEngine.setBusMuted(AudioStudioState.BUS_MICROPHONE, !current)
+        masterCapture.setMicMuted(!current)
     }
 
     fun toggleStreaming() {
         viewModelScope.launch {
             if (uiState.value.isStreamingLive) {
-                multiOutputEngine.stopAllOutputs("user_stopped_from_live_studio")
+                // Stop only network outputs; a running local MP4 recording keeps going until "Stop REC".
+                uiState.value.multiOutput.destinations
+                    .filter { it.adapterKey != RecordingPaths.ADAPTER_KEY }
+                    .forEach { multiOutputEngine.stopOutput(it.id, "user_stopped_from_live_studio") }
                 mediaEngine.stopSession("user_stopped_from_live_studio")
                 controls.update { it.copy(statusNotice = "Broadcast stopped cleanly.") }
             } else {
@@ -240,24 +341,89 @@ class LiveStudioViewModel @Inject constructor(
         }
     }
 
+    /** Real local MP4 recording: starts/stops the "Local MP4" output of the shared encoder (works without streaming). */
     fun toggleLocalRecording() {
-        val currentlyRecording = controls.value.isLocalRecordingActive
-        if (!currentlyRecording && !uiState.value.audio.compatibility.hasRecordAudioPermission) {
-            controls.update {
-                it.copy(statusNotice = "Grant microphone and capture permissions before starting local MP4 recording.")
+        viewModelScope.launch {
+            val snap = uiState.value.multiOutput
+            val local = snap.destinations.firstOrNull { it.adapterKey == RecordingPaths.ADAPTER_KEY }
+            if (uiState.value.isRecording) {
+                local?.let { multiOutputEngine.stopOutput(it.id, "user_stopped_recording") }
+                controls.update { it.copy(statusNotice = "Recording save ho gayi. MEDIA tab me dekho.") }
+                return@launch
             }
-            return
+            val id = local?.id ?: run {
+                val newId = "out-${UUID.randomUUID().toString().substring(0, 8)}"
+                val alias = "tgk_stream_key_$newId"
+                val encrypted = when (val enc = secretProtector.encryptStreamKey(alias, "local")) {
+                    is TgkResult.Failure -> {
+                        controls.update { it.copy(statusNotice = enc.error.userMessage) }
+                        return@launch
+                    }
+                    is TgkResult.Success -> enc.data
+                }
+                val cfg = OutputDestinationConfig(
+                    id = newId,
+                    displayName = "Local MP4 Recording",
+                    platform = DestinationPlatform.CUSTOM_ADAPTER,
+                    adapterKey = RecordingPaths.ADAPTER_KEY,
+                    accountOrPageId = "local",
+                    ingestUrl = RecordingPaths.LOCAL_URL,
+                    keystoreSecretAlias = alias,
+                    encryptedStreamKey = encrypted,
+                    profile = OutputEncodingProfile(
+                        orientation = OutputOrientation.LANDSCAPE_16_9,
+                        resolution = OutputResolution(1280, 720),
+                        fps = 30,
+                        videoBitrateBps = 5_000_000,
+                    ),
+                    selectedForBatchStart = false,
+                )
+                when (val added = multiOutputEngine.addDestination(cfg)) {
+                    is TgkResult.Failure -> {
+                        controls.update { it.copy(statusNotice = added.error.userMessage) }
+                        return@launch
+                    }
+                    is TgkResult.Success -> newId
+                }
+            }
+            when (val res = multiOutputEngine.startOutput(id)) {
+                is TgkResult.Failure -> controls.update { it.copy(statusNotice = res.error.userMessage) }
+                is TgkResult.Success -> controls.update { it.copy(statusNotice = "Recording shuru. Files MEDIA tab me milengi.") }
+            }
         }
-        controls.update {
-            it.copy(
-                isLocalRecordingActive = !currentlyRecording,
-                statusNotice = if (!currentlyRecording) {
-                    "Local Media3 MP4 recorder armed for active hardware encoder pipeline."
-                } else {
-                    "Local recording finalized."
-                },
-            )
+    }
+
+    // ---- Real preview ----
+    fun startPreview() {
+        viewModelScope.launch {
+            val res = previewController.startPreviewCapture()
+            if (res is TgkResult.Failure) controls.update { it.copy(statusNotice = res.error.userMessage) }
         }
+    }
+
+    fun stopPreview() {
+        viewModelScope.launch { previewController.stopPreviewCapture() }
+    }
+
+    // ---- Overlay editing (these layers are drawn into the live stream) ----
+    fun updateOverlay(id: String, transform: (OverlayLayerModel) -> OverlayLayerModel) {
+        overlayService.updateLayer(id, transform)
+    }
+
+    fun removeOverlay(id: String) = overlayService.removeLayer(id)
+
+    fun addTextOverlay(text: String) {
+        val clean = text.trim().ifBlank { "Mera text" }.take(42)
+        overlayService.addLayer(
+            OverlayLayerModel(
+                id = "ov-${UUID.randomUUID().toString().substring(0, 6)}",
+                title = clean,
+                mediaType = com.tgk.studio.domain.studio.OverlayMediaType.TEXT,
+                textContent = clean,
+                positionXPercent = 30f,
+                positionYPercent = 40f,
+            ),
+        )
     }
 
     fun dismissNotice() {

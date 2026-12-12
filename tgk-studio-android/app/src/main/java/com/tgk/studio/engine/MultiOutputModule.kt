@@ -33,6 +33,12 @@ abstract class MultiOutputBindModule {
 
     @Binds
     @Singleton
+    abstract fun bindScenePreviewController(
+        impl: AndroidScenePreviewController,
+    ): com.tgk.studio.domain.multioutput.ScenePreviewController
+
+    @Binds
+    @Singleton
     abstract fun bindMultiOutputEngine(
         impl: OutputSessionManager,
     ): MultiOutputEngine

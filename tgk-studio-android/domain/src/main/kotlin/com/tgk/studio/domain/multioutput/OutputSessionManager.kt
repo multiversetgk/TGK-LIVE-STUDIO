@@ -35,6 +35,13 @@ interface MasterCaptureController {
      */
     fun setMasterSizeHint(width: Int, height: Int) {}
 
+    /** Latest microphone level (dBFS) of the master capture, -96 when silent or not running. */
+    val micLevelDbfs: kotlinx.coroutines.flow.StateFlow<Float>
+        get() = kotlinx.coroutines.flow.MutableStateFlow(-96f)
+
+    /** Silences the microphone in the master mix (game audio keeps playing). */
+    fun setMicMuted(muted: Boolean) {}
+
     /** Remembers the source for the next start and, if capture is running, hot-swaps it. */
     suspend fun switchVideoSource(source: com.tgk.studio.domain.streaming.VideoSourceKind): TgkResult<Unit> =
         TgkResult.Success(Unit)

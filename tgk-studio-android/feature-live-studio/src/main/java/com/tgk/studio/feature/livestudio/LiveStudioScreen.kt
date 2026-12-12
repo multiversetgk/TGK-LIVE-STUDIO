@@ -55,8 +55,8 @@ fun LiveStudioScreen(
 
     val micBus = state.audio.inputBuses.firstOrNull { it.busId == AudioStudioState.BUS_MICROPHONE }
     val gameBus = state.audio.inputBuses.firstOrNull { it.busId == AudioStudioState.BUS_INTERNAL_AUDIO }
-    val liveCount = state.multiOutput.statuses.values.count { it is OutputConnectionStatus.Live }
-    val micActivityFraction = (((micBus?.rmsDbfs ?: -60f) + 60f) / 60f).coerceIn(0f, 1f)
+    val liveCount = state.liveStreamOutputCount
+    val micActivityFraction = ((state.micLevelDbfs + 60f) / 60f).coerceIn(0f, 1f)
     val visibleOverlays = state.overlayLayers.filter { it.visible }
 
     LazyColumn(
@@ -106,9 +106,9 @@ fun LiveStudioScreen(
                                 color = if (state.totalDroppedFrames > 0) TgkPalette.SignalWarning else TgkPalette.TextPrimary,
                             )
                             Text(
-                                text = if (state.controls.isLocalRecordingActive) "REC: ACTIVE (MP4)" else "REC: STANDBY",
+                                text = if (state.isRecording) "REC ● ${"%.1f".format(state.recordingBytes / 1_048_576.0)} MB" else "REC: STANDBY",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (state.controls.isLocalRecordingActive) TgkPalette.SignalLive else TgkPalette.TextSecondary,
+                                color = if (state.isRecording) TgkPalette.SignalLive else TgkPalette.TextSecondary,
                             )
                         }
                     }
@@ -142,6 +142,43 @@ fun LiveStudioScreen(
                         }
                     }
 
+                    // Real preview on/off + live stream health (what the platform is actually receiving)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { if (state.isMasterRunning) viewModel.stopPreview() else viewModel.startPreview() },
+                            enabled = !(state.isStreamingLive || state.isRecording) || !state.isMasterRunning,
+                            border = BorderStroke(1.dp, TgkPalette.NeonCyan),
+                        ) {
+                            Text(
+                                text = if (state.isMasterRunning) "Preview band karo" else "Preview shuru karo (camera/screen on)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TgkPalette.NeonCyan,
+                            )
+                        }
+                        state.streamHealth.forEach { line ->
+                            val color = when (line.severity) {
+                                HealthSeverity.OK -> TgkPalette.SignalNominal
+                                HealthSeverity.INFO -> TgkPalette.TextSecondary
+                                HealthSeverity.WARNING -> TgkPalette.SignalWarning
+                                HealthSeverity.CRITICAL -> TgkPalette.SignalCritical
+                            }
+                            Text(
+                                text = "${line.name}: ${line.message}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = color,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (line.detail.isNotBlank()) {
+                                Text(line.detail, style = MaterialTheme.typography.labelSmall, color = TgkPalette.TextSecondary)
+                            }
+                        }
+                    }
+
                     // Native SurfaceView Render Targets
                     Row(
                         modifier = Modifier
@@ -157,10 +194,10 @@ fun LiveStudioScreen(
                                     .aspectRatio(16f / 9f)
                                     .background(TgkPalette.SurfaceSubtle),
                             ) {
-                                AndroidView(
-                                    factory = { ctx ->
-                                        SurfaceView(ctx).apply { keepScreenOn = true }
-                                    },
+                                ScenePreviewSurface(
+                                    previewId = "landscape",
+                                    controller = viewModel.previewController,
+                                    sceneRunning = state.isMasterRunning,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                                 Text(
@@ -189,10 +226,10 @@ fun LiveStudioScreen(
                                     .aspectRatio(9f / 16f)
                                     .background(TgkPalette.SurfaceSubtle),
                             ) {
-                                AndroidView(
-                                    factory = { ctx ->
-                                        SurfaceView(ctx).apply { keepScreenOn = true }
-                                    },
+                                ScenePreviewSurface(
+                                    previewId = "portrait",
+                                    controller = viewModel.previewController,
+                                    sceneRunning = state.isMasterRunning,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                                 Text(
@@ -224,7 +261,7 @@ fun LiveStudioScreen(
                                 color = TgkPalette.TextSecondary,
                             )
                             Text(
-                                text = if (micBus?.isMuted == true) "MUTED" else "${"%.1f".format(micBus?.rmsDbfs ?: -60f)} dBFS",
+                                text = if (micBus?.isMuted == true) "MUTED" else "${"%.1f".format(state.micLevelDbfs)} dBFS",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (micBus?.isMuted == true) TgkPalette.SignalCritical else TgkPalette.NeonCyan,
                             )
@@ -267,12 +304,12 @@ fun LiveStudioScreen(
                                 onClick = viewModel::toggleLocalRecording,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (state.controls.isLocalRecordingActive) TgkPalette.SignalLive else TgkPalette.BorderHairline,
+                                    if (state.isRecording) TgkPalette.SignalLive else TgkPalette.BorderHairline,
                                 ),
                             ) {
                                 Text(
-                                    text = if (state.controls.isLocalRecordingActive) "Stop REC" else "Record",
-                                    color = if (state.controls.isLocalRecordingActive) TgkPalette.SignalLive else TgkPalette.TextPrimary,
+                                    text = if (state.isRecording) "Stop REC" else "Record",
+                                    color = if (state.isRecording) TgkPalette.SignalLive else TgkPalette.TextPrimary,
                                 )
                             }
                         }
@@ -355,6 +392,15 @@ fun LiveStudioScreen(
                     }
                 }
             }
+        }
+
+        item {
+            OverlayEditorPanel(
+                layers = state.overlayLayers,
+                onUpdate = viewModel::updateOverlay,
+                onRemove = viewModel::removeOverlay,
+                onAddText = viewModel::addTextOverlay,
+            )
         }
 
         // Connected Destinations Live Status Strip

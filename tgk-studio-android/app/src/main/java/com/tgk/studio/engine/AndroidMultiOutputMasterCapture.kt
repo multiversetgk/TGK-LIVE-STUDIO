@@ -26,6 +26,7 @@ import com.tgk.studio.permissions.StudioPermissionManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicBoolean
@@ -49,7 +50,28 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     private val permissionManager: StudioPermissionManager,
     private val sceneCompositor: MultiTargetGlEsSceneCompositor,
     private val encoderPipelineFactory: AndroidEncoderPipelineFactory,
+    private val overlayService: com.tgk.studio.domain.studio.StudioOverlayService,
 ) : MasterCaptureController {
+
+    private val _micLevelDbfs = kotlinx.coroutines.flow.MutableStateFlow(-96f)
+    override val micLevelDbfs: kotlinx.coroutines.flow.StateFlow<Float> = _micLevelDbfs
+    @Volatile private var micMuted = false
+    private var overlayJob: kotlinx.coroutines.Job? = null
+
+    override fun setMicMuted(muted: Boolean) {
+        micMuted = muted
+        if (muted) _micLevelDbfs.value = -96f
+    }
+
+    /** Pushes the user's overlay layers (text, logo, ...) into the GL scene so they appear in the stream. */
+    private fun startOverlaySync() {
+        overlayJob?.cancel()
+        overlayJob = scope.launch {
+            overlayService.layers.collect { layers ->
+                sceneCompositor.setActiveCreatorOverlays(OverlayMapping.toCreatorLayers(layers))
+            }
+        }
+    }
 
     private val captureMutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.default)
@@ -226,6 +248,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         }
         videoCaptureSource = source
         masterSurface = masterInputSurface
+        startOverlaySync()
 
         val audioRes = startMasterAudioLocked()
         if (audioRes is TgkResult.Failure) {
@@ -276,15 +299,19 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
                 preferredDeviceId = audioCfg.preferredMicDeviceId,
                 onChunk = { chunk ->
                     val internalSamples = latestInternalPcm.getAndSet(null)
+                    val micSamples = if (micMuted) ShortArray(chunk.samples.size) else chunk.samples
+                    if (!micMuted && kotlin.math.abs(chunk.rmsDbfs - _micLevelDbfs.value) >= 1.5f) {
+                        _micLevelDbfs.value = chunk.rmsDbfs
+                    }
                     val mixed = if (internalSamples != null) {
                         AudioPcmMixer.mix(
                             listOf(
-                                MixerInputChannel(chunk.samples),
+                                MixerInputChannel(micSamples),
                                 MixerInputChannel(internalSamples),
                             ),
                         )
                     } else {
-                        chunk.samples
+                        micSamples
                     }
                     val bytes = AudioPcmMixer.shortsToLittleEndianBytes(mixed)
                     encoderPipelineFactory.submitMasterAudioPcm(bytes, chunk.presentationTimeUs)
@@ -302,6 +329,9 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
 
     private suspend fun stopInternalLocked() {
         runningFlag.set(false)
+        overlayJob?.cancel()
+        overlayJob = null
+        _micLevelDbfs.value = -96f
         runCatching { videoCaptureSource?.stopCapture() }
         videoCaptureSource = null
         masterSurface = null
