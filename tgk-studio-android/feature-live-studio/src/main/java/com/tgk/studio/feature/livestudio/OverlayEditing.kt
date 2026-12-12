@@ -1,0 +1,252 @@
+package com.tgk.studio.feature.livestudio
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.unit.dp
+import com.tgk.studio.core.ui.theme.TgkPalette
+import com.tgk.studio.domain.studio.OverlayLayerModel
+import com.tgk.studio.domain.studio.OverlayMediaType
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+
+private fun boxWidthPx(l: OverlayLayerModel, frameW: Float) = frameW * l.widthPercent * l.scale / 100f
+private fun boxHeightPx(l: OverlayLayerModel, frameH: Float) = frameH * l.heightPercent * l.scale / 100f
+
+private fun hitTest(layers: List<OverlayLayerModel>, p: Offset, frameW: Float, frameH: Float): OverlayLayerModel? {
+    val pad = 14f
+    return layers.asReversed().firstOrNull { l ->
+        val bw = boxWidthPx(l, frameW)
+        val bh = boxHeightPx(l, frameH)
+        val cx = frameW * l.positionXPercent / 100f + bw / 2f
+        val cy = frameH * l.positionYPercent / 100f + bh / 2f
+        val rad = Math.toRadians(-l.rotationDegrees.toDouble())
+        val dx = p.x - cx
+        val dy = p.y - cy
+        val lx = dx * cos(rad) - dy * sin(rad)
+        val ly = dx * sin(rad) + dy * cos(rad)
+        abs(lx) <= bw / 2f + pad && abs(ly) <= bh / 2f + pad
+    }
+}
+
+/**
+ * Prism-style on-preview editor drawn over the 16:9 scene. Tap = select, one finger drag = move,
+ * two fingers = resize + rotate. Single-finger drags that start on empty space are left alone so the page can scroll.
+ */
+@Composable
+fun OverlayEditCanvas(
+    layers: List<OverlayLayerModel>,
+    selectedId: String?,
+    onSelect: (String?) -> Unit,
+    onTransform: (dxPercent: Float, dyPercent: Float, zoom: Float, rotationDeg: Float) -> Unit,
+    drawContent: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val bitmaps = remember { androidx.compose.runtime.mutableStateMapOf<String, ImageBitmap>() }
+    LaunchedEffect(layers.map { it.id to it.assetUri }) {
+        layers.filter { it.mediaType == OverlayMediaType.LOGO || it.mediaType == OverlayMediaType.IMAGE_PNG || it.mediaType == OverlayMediaType.ANIMATED_GIF }
+            .forEach { l ->
+                val key = l.id + "|" + l.assetUri
+                if (bitmaps.containsKey(key)) return@forEach
+                val bmp = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
+                        if (l.assetUri != null) {
+                            android.graphics.BitmapFactory.decodeFile(l.assetUri, opts)
+                        } else {
+                            val resId = context.resources.getIdentifier("tgk_logo", "raw", context.packageName)
+                            if (resId == 0) null else context.resources.openRawResource(resId).use {
+                                android.graphics.BitmapFactory.decodeStream(it, null, opts)
+                            }
+                        }
+                    }.getOrNull()
+                }
+                if (bmp != null) bitmaps[key] = bmp.asImageBitmap()
+            }
+    }
+    val layersNow by rememberUpdatedState(layers)
+    val selectedNow by rememberUpdatedState(selectedId)
+    val onSelectNow by rememberUpdatedState(onSelect)
+    val onTransformNow by rememberUpdatedState(onTransform)
+    val slop = LocalViewConfiguration.current.touchSlop
+    val cyan = TgkPalette.NeonCyan
+
+    Canvas(
+        modifier = modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val w = size.width.toFloat()
+                val h = size.height.toFloat()
+                val hit = hitTest(layersNow, down.position, w, h)
+                if (hit != null) onSelectNow(hit.id)
+                var targeted = hit != null
+                var pastSlop = false
+                var travelled = 0f
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    if (event.changes.any { it.isConsumed }) break
+                    val multi = event.changes.count { it.pressed } > 1
+                    val pan = event.calculatePan()
+                    val zoom = event.calculateZoom()
+                    val rot = event.calculateRotation()
+                    if (!pastSlop) {
+                        travelled += pan.getDistance()
+                        if (multi || travelled > slop) pastSlop = true
+                    }
+                    if (pastSlop && !targeted && multi && selectedNow != null) targeted = true
+                    if (pastSlop && targeted) {
+                        onTransformNow(pan.x / w * 100f, pan.y / h * 100f, zoom, rot)
+                        event.changes.forEach { if (it.positionChanged()) it.consume() }
+                    }
+                } while (event.changes.any { it.pressed })
+                if (!pastSlop && hit == null) onSelectNow(null)
+            }
+        },
+    ) {
+        val strokeW = 2.dp.toPx()
+        val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+        layersNow.forEach { l ->
+            val bw = boxWidthPx(l, size.width)
+            val bh = boxHeightPx(l, size.height)
+            val left = size.width * l.positionXPercent / 100f
+            val top = size.height * l.positionYPercent / 100f
+            val selected = l.id == selectedNow
+            rotate(l.rotationDegrees, Offset(left + bw / 2f, top + bh / 2f)) {
+                if (drawContent) {
+                    val bmp = bitmaps[l.id + "|" + l.assetUri]
+                    if (bmp != null) {
+                        drawImage(
+                            bmp,
+                            dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()),
+                            dstSize = androidx.compose.ui.unit.IntSize(bw.toInt().coerceAtLeast(1), bh.toInt().coerceAtLeast(1)),
+                            alpha = l.opacity,
+                        )
+                    } else if (l.mediaType == OverlayMediaType.TEXT) {
+                        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = android.graphics.Color.WHITE
+                            alpha = (l.opacity * 255).toInt()
+                            textSize = (bh * 0.42f).coerceAtLeast(10f)
+                            isFakeBoldText = true
+                            setShadowLayer(4f, 0f, 0f, android.graphics.Color.BLACK)
+                        }
+                        drawContext.canvas.nativeCanvas.drawText(l.textContent, left + 6f, top + bh * 0.55f, paint)
+                        if (l.subtext.isNotBlank()) {
+                            paint.textSize = (bh * 0.26f).coerceAtLeast(8f)
+                            paint.isFakeBoldText = false
+                            drawContext.canvas.nativeCanvas.drawText(l.subtext, left + 6f, top + bh * 0.9f, paint)
+                        }
+                    }
+                }
+                drawRect(
+                    color = if (selected) cyan else Color.White.copy(alpha = 0.45f),
+                    topLeft = Offset(left, top),
+                    size = Size(bw, bh),
+                    style = Stroke(width = if (selected) strokeW * 1.5f else strokeW / 2f, pathEffect = if (selected) null else dash),
+                )
+                if (selected) {
+                    val r = 5.dp.toPx()
+                    listOf(
+                        Offset(left, top), Offset(left + bw, top),
+                        Offset(left, top + bh), Offset(left + bw, top + bh),
+                    ).forEach { drawCircle(cyan, radius = r, center = it) }
+                }
+            }
+        }
+    }
+}
+
+/** Buttons + fine controls for the selected overlay (sits right under the preview, like Prism's editor bar). */
+@Composable
+fun OverlayToolbar(
+    layers: List<OverlayLayerModel>,
+    selectedId: String?,
+    onAddText: () -> Unit,
+    onAddImage: () -> Unit,
+    onDuplicate: () -> Unit,
+    onFront: () -> Unit,
+    onBack: () -> Unit,
+    onCenter: () -> Unit,
+    onDelete: () -> Unit,
+    onUpdate: (String, (OverlayLayerModel) -> OverlayLayerModel) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val selected = layers.firstOrNull { it.id == selectedId }
+    val pad = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            if (selected == null) "Overlay edit: preview par kisi overlay ko tap karo. Drag = hilao, 2 ungli = bada/chhota + ghumao."
+            else "Selected: ${selected.title}",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected == null) TgkPalette.TextSecondary else TgkPalette.NeonCyan,
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OutlinedButton(onClick = onAddText, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) { Text("+ Text", color = TgkPalette.NeonCyan) }
+            OutlinedButton(onClick = onAddImage, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) { Text("+ Image", color = TgkPalette.NeonCyan) }
+            if (selected != null) {
+                OutlinedButton(onClick = onDuplicate, contentPadding = pad) { Text("Copy") }
+                OutlinedButton(onClick = onFront, contentPadding = pad) { Text("Aage") }
+                OutlinedButton(onClick = onBack, contentPadding = pad) { Text("Peeche") }
+                OutlinedButton(onClick = onCenter, contentPadding = pad) { Text("Center") }
+                OutlinedButton(onClick = onDelete, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.SignalCritical)) {
+                    Text("Delete", color = TgkPalette.SignalCritical)
+                }
+            }
+        }
+        if (selected != null) {
+            if (selected.mediaType == OverlayMediaType.TEXT) {
+                OutlinedTextField(
+                    value = selected.textContent,
+                    onValueChange = { v -> onUpdate(selected.id) { it.copy(textContent = v.take(42), title = v.take(42).ifBlank { it.title }) } },
+                    label = { Text("Text") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            LabeledSlider("Opacity", selected.opacity, 0f..1f) { v -> onUpdate(selected.id) { it.copy(opacity = v) } }
+            LabeledSlider("Rotation", selected.rotationDegrees, -180f..180f) { v -> onUpdate(selected.id) { it.copy(rotationDegrees = v) } }
+            LabeledSlider("Size", selected.scale, 0.25f..2.5f) { v -> onUpdate(selected.id) { it.copy(scale = v) } }
+        }
+    }
+}

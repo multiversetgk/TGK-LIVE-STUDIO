@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
             unbindService(serviceConnection)
             serviceBound = false
         }
+        broadcastService = null
         super.onStop()
     }
 
@@ -147,9 +148,14 @@ class MainActivity : ComponentActivity() {
      * Android 14+ requires the media-projection foreground service type to be active *before*
      * getMediaProjection(): promote first, then give the single-use consent token to the service.
      */
+    /**
+     * The consent token is consumed by the service itself (see BroadcastForegroundService.onStartCommand) so the
+     * MediaProjection always lives in the *running* service instance. Using a bound reference here was unsafe:
+     * the consent dialog stops this activity, which unbinds (and destroys) the service, so a stale reference
+     * received the projection and the capture source later found none.
+     */
     private fun handOverProjectionConsent() {
-        val service = broadcastService ?: return
-        val token = permissionManager.consumeMediaProjectionConsent() ?: return
+        if (!permissionManager.hasPendingMediaProjectionConsent()) return
         ContextCompat.startForegroundService(
             this,
             Intent(this, BroadcastForegroundService::class.java)
@@ -157,13 +163,6 @@ class MainActivity : ComponentActivity() {
                 .putExtra(BroadcastForegroundService.EXTRA_INCLUDE_PROJECTION, true)
                 .putExtra(BroadcastForegroundService.EXTRA_INCLUDE_MICROPHONE, true),
         )
-        service.promoteToForeground(
-            statusText = "Screen capture ready",
-            includeCamera = false,
-            includeMic = true,
-            includeProjection = true,
-        )
-        service.acquireMediaProjection(token)
     }
 
     fun requestMissingPermissions(permissions: List<String>) {

@@ -155,7 +155,7 @@ fun OverlayEditorPanel(
 }
 
 @Composable
-private fun LabeledSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+internal fun LabeledSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
     Column {
         Text("$label: ${"%.2f".format(value)}", style = MaterialTheme.typography.labelSmall, color = TgkPalette.TextSecondary)
         Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range)

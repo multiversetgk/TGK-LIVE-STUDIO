@@ -223,6 +223,18 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
             )
         }
 
+        if (selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE && mediaProjectionProvider() == null) {
+            // Consent was given earlier but the projection is gone (service restarted / revoked): ask again.
+            permissionManager.markProjectionActive(false)
+            permissionManager.requestScreenCapture()
+            return@withLock TgkResult.Failure(
+                TgkError.Authentication(
+                    code = "PERMISSIONS_REQUIRED",
+                    userMessage = "Screen capture permission dobara allow karo, phir Go Live dabao.",
+                ),
+            )
+        }
+
         val masterInputSurface = when (
             val glStart = sceneCompositor.startMasterScene(
                 sourceWidth = masterWidth,

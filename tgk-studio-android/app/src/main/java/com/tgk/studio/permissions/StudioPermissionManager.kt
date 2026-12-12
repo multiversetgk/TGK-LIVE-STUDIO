@@ -154,6 +154,8 @@ class StudioPermissionManager @Inject constructor(
         refreshRuntimePermissions()
     }
 
+    fun hasPendingMediaProjectionConsent(): Boolean = projectionConsentToken != null
+
     fun consumeMediaProjectionConsent(): MediaProjectionConsentToken? {
         // Android 14+ treats MediaProjection consent tokens as single-use; clear upon consumption.
         val token = projectionConsentToken
