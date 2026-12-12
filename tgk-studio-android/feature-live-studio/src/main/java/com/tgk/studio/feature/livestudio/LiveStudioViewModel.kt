@@ -572,6 +572,20 @@ class LiveStudioViewModel @Inject constructor(
     private var rawDragX: Float? = null
     private var rawDragY: Float? = null
 
+    /** Which output layout (16:9 or 9:16) the scene editor is changing. */
+    val editingCanvas: StateFlow<com.tgk.studio.domain.studio.OverlayCanvas> = overlayService.editingCanvas
+
+    fun setEditingCanvas(canvas: com.tgk.studio.domain.studio.OverlayCanvas) {
+        overlayService.setEditingCanvas(canvas)
+        selectOverlay(null)
+    }
+
+    /** Copies this canvas's layout to the other one (same pixel sizes and centres, new layer ids). */
+    fun copyLayoutToOtherCanvas() {
+        overlayService.copyEditingLayoutToOtherCanvas { "ov-${UUID.randomUUID().toString().substring(0, 6)}" }
+        controls.update { it.copy(statusNotice = "Layout dusre canvas me copy ho gaya. Wahan jaake adjust karo.") }
+    }
+
     fun endOverlayGesture() {
         rawDragX = null
         rawDragY = null

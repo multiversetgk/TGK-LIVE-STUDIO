@@ -28,11 +28,13 @@ object OverlayMapping {
         layers: List<OverlayLayerModel>,
         brandLogoPath: String?,
         webSnapshots: Map<String, String> = emptyMap(),
+        /** Prefix for output ids so the two canvases never share cached textures. */
+        idPrefix: String = "",
     ): List<CreatorOverlayLayer> =
         layers.mapIndexed { index, l ->
             val isBrandLogo = l.id == BRAND_LOGO_LAYER_ID && brandLogoPath != null && l.assetUri == null
             CreatorOverlayLayer(
-                id = l.id,
+                id = idPrefix + l.id,
                 title = l.title,
                 sourceType = when {
                     isBrandLogo -> CreatorMediaSourceType.PNG

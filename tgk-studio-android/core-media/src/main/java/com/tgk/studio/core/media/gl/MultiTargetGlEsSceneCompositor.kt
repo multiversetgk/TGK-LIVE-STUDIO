@@ -139,8 +139,13 @@ class MultiTargetGlEsSceneCompositor(
 
     fun attachedOutputCount(): Int = outputTargets.size
 
-    fun setActiveCreatorOverlays(layers: List<CreatorOverlayLayer>, budgetMb: Int = 64) {
-        overlayRenderPipeline.updateLayers(layers, budgetMb)
+    /** [layers] are drawn into wide outputs, [portraitLayers] into tall (9:16) outputs. */
+    fun setActiveCreatorOverlays(
+        layers: List<CreatorOverlayLayer>,
+        budgetMb: Int = 64,
+        portraitLayers: List<CreatorOverlayLayer> = layers,
+    ) {
+        overlayRenderPipeline.updateLayers(layers, budgetMb, portraitLayers)
     }
 
     fun setVtuberAndEffectsState(avatar: VtuberAvatarState, effects: LiveEffectsState) {
