@@ -21,6 +21,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -70,8 +76,32 @@ fun OverlayEditCanvas(
     selectedId: String?,
     onSelect: (String?) -> Unit,
     onTransform: (dxPercent: Float, dyPercent: Float, zoom: Float, rotationDeg: Float) -> Unit,
+    drawContent: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val bitmaps = remember { androidx.compose.runtime.mutableStateMapOf<String, ImageBitmap>() }
+    LaunchedEffect(layers.map { it.id to it.assetUri }) {
+        layers.filter { it.mediaType == OverlayMediaType.LOGO || it.mediaType == OverlayMediaType.IMAGE_PNG || it.mediaType == OverlayMediaType.ANIMATED_GIF }
+            .forEach { l ->
+                val key = l.id + "|" + l.assetUri
+                if (bitmaps.containsKey(key)) return@forEach
+                val bmp = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
+                        if (l.assetUri != null) {
+                            android.graphics.BitmapFactory.decodeFile(l.assetUri, opts)
+                        } else {
+                            val resId = context.resources.getIdentifier("tgk_logo", "raw", context.packageName)
+                            if (resId == 0) null else context.resources.openRawResource(resId).use {
+                                android.graphics.BitmapFactory.decodeStream(it, null, opts)
+                            }
+                        }
+                    }.getOrNull()
+                }
+                if (bmp != null) bitmaps[key] = bmp.asImageBitmap()
+            }
+    }
     val layersNow by rememberUpdatedState(layers)
     val selectedNow by rememberUpdatedState(selectedId)
     val onSelectNow by rememberUpdatedState(onSelect)
@@ -120,6 +150,31 @@ fun OverlayEditCanvas(
             val top = size.height * l.positionYPercent / 100f
             val selected = l.id == selectedNow
             rotate(l.rotationDegrees, Offset(left + bw / 2f, top + bh / 2f)) {
+                if (drawContent) {
+                    val bmp = bitmaps[l.id + "|" + l.assetUri]
+                    if (bmp != null) {
+                        drawImage(
+                            bmp,
+                            dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()),
+                            dstSize = androidx.compose.ui.unit.IntSize(bw.toInt().coerceAtLeast(1), bh.toInt().coerceAtLeast(1)),
+                            alpha = l.opacity,
+                        )
+                    } else if (l.mediaType == OverlayMediaType.TEXT) {
+                        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = android.graphics.Color.WHITE
+                            alpha = (l.opacity * 255).toInt()
+                            textSize = (bh * 0.42f).coerceAtLeast(10f)
+                            isFakeBoldText = true
+                            setShadowLayer(4f, 0f, 0f, android.graphics.Color.BLACK)
+                        }
+                        drawContext.canvas.nativeCanvas.drawText(l.textContent, left + 6f, top + bh * 0.55f, paint)
+                        if (l.subtext.isNotBlank()) {
+                            paint.textSize = (bh * 0.26f).coerceAtLeast(8f)
+                            paint.isFakeBoldText = false
+                            drawContext.canvas.nativeCanvas.drawText(l.subtext, left + 6f, top + bh * 0.9f, paint)
+                        }
+                    }
+                }
                 drawRect(
                     color = if (selected) cyan else Color.White.copy(alpha = 0.45f),
                     topLeft = Offset(left, top),

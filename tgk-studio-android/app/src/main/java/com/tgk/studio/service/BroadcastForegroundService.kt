@@ -102,12 +102,15 @@ class BroadcastForegroundService : Service() {
                 val includeCamera = intent.getBooleanExtra(EXTRA_INCLUDE_CAMERA, false)
                 val includeMic = intent.getBooleanExtra(EXTRA_INCLUDE_MICROPHONE, false)
                 val includeProjection = intent.getBooleanExtra(EXTRA_INCLUDE_PROJECTION, false)
+                val token = if (includeProjection) permissionManager.consumeMediaProjectionConsent() else null
                 promoteToForeground(
-                    statusText = "Preparing native broadcast pipeline",
+                    statusText = if (token != null) "Screen capture ready" else "Preparing native broadcast pipeline",
                     includeCamera = includeCamera,
                     includeMic = includeMic,
                     includeProjection = includeProjection,
                 )
+                // Android 14+: getMediaProjection() needs the mediaProjection foreground service already running.
+                if (token != null) acquireMediaProjection(token)
             }
         }
         return START_NOT_STICKY

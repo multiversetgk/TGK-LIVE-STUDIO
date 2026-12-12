@@ -218,6 +218,7 @@ fun LiveStudioScreen(
                                     selectedId = state.controls.selectedOverlayId,
                                     onSelect = viewModel::selectOverlay,
                                     onTransform = viewModel::transformSelectedOverlay,
+                                    drawContent = !state.isMasterRunning,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                                 Text(
