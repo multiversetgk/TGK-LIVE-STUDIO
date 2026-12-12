@@ -60,6 +60,15 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     @Volatile private var lifecycleOwnerProvider: () -> LifecycleOwner? = { null }
     @Volatile private var mediaProjectionProvider: () -> MediaProjection? = { null }
 
+    @Volatile private var masterWidth: Int = DEFAULT_MASTER_WIDTH
+    @Volatile private var masterHeight: Int = DEFAULT_MASTER_HEIGHT
+
+    override fun setMasterSizeHint(width: Int, height: Int) {
+        if (isRunning) return
+        masterWidth = width.coerceIn(640, DEFAULT_MASTER_WIDTH)
+        masterHeight = height.coerceIn(360, DEFAULT_MASTER_HEIGHT)
+    }
+
     private var videoCaptureSource: VideoCaptureSource? = null
     private var masterSurface: android.view.Surface? = null
     private var micCapture: AudioRecordCaptureEngine? = null
@@ -128,12 +137,12 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         runCatching { videoCaptureSource?.stopCapture() }
         videoCaptureSource = null
         val replacement = createSource(source)
-        val started = replacement.startCapture(surface, MASTER_SCENE_WIDTH, MASTER_SCENE_HEIGHT, densityDpi)
+        val started = replacement.startCapture(surface, masterWidth, masterHeight, densityDpi)
         if (started is TgkResult.Failure) {
             replacement.stopCapture()
             selectedVideoSource = previous
             val restore = createSource(previous)
-            if (restore.startCapture(surface, MASTER_SCENE_WIDTH, MASTER_SCENE_HEIGHT, densityDpi) is TgkResult.Success) {
+            if (restore.startCapture(surface, masterWidth, masterHeight, densityDpi) is TgkResult.Success) {
                 videoCaptureSource = restore
             }
             return@withLock started
@@ -193,8 +202,8 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
 
         val masterInputSurface = when (
             val glStart = sceneCompositor.startMasterScene(
-                sourceWidth = MASTER_SCENE_WIDTH,
-                sourceHeight = MASTER_SCENE_HEIGHT,
+                sourceWidth = masterWidth,
+                sourceHeight = masterHeight,
             )
         ) {
             is TgkResult.Failure -> return@withLock glStart
@@ -206,8 +215,8 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         val densityDpi = context.resources.displayMetrics.densityDpi
         val videoStart = source.startCapture(
             targetSurface = masterInputSurface,
-            width = MASTER_SCENE_WIDTH,
-            height = MASTER_SCENE_HEIGHT,
+            width = masterWidth,
+            height = masterHeight,
             densityDpi = densityDpi,
         )
         if (videoStart is TgkResult.Failure) {
@@ -308,7 +317,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     }
 
     private companion object {
-        const val MASTER_SCENE_WIDTH = 1920
-        const val MASTER_SCENE_HEIGHT = 1080
+        const val DEFAULT_MASTER_WIDTH = 1920
+        const val DEFAULT_MASTER_HEIGHT = 1080
     }
 }

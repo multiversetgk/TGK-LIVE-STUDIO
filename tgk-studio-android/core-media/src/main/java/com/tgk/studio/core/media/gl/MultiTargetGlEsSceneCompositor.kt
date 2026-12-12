@@ -69,6 +69,24 @@ class MultiTargetGlEsSceneCompositor(
     private var glThread: HandlerThread? = null
     private var glHandler: Handler? = null
 
+    // Steady-frame heartbeat: MediaProjection/VirtualDisplay only delivers a frame when the screen content
+    // changes, so a static screen (menu, loading, paused game) would starve the encoder and RTMP ingest.
+    // When no new frame arrived for HEARTBEAT_IDLE_NS we re-draw the last frame with an advancing timestamp.
+    private var lastPtsNs: Long = 0L
+    private var lastRenderWallNs: Long = 0L
+    private var hasRealFrame = false
+    private var lastRenderError: String? = null
+    private val heartbeat = object : Runnable {
+        override fun run() {
+            if (!running.get()) return
+            val idleNs = System.nanoTime() - lastRenderWallNs
+            if (hasRealFrame && idleNs >= HEARTBEAT_IDLE_NS && outputTargets.isNotEmpty()) {
+                renderSceneToAllAttachedOutputs(repeatLast = true)
+            }
+            glHandler?.postDelayed(this, HEARTBEAT_PERIOD_MS)
+        }
+    }
+
     private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var eglConfig: EGLConfig? = null
     private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
@@ -420,6 +438,11 @@ class MultiTargetGlEsSceneCompositor(
         }
         inputSurfaceTexture = st
         inputSurface = Surface(st)
+        hasRealFrame = false
+        lastPtsNs = 0L
+        lastRenderWallNs = System.nanoTime()
+        glHandler?.removeCallbacks(heartbeat)
+        glHandler?.postDelayed(heartbeat, HEARTBEAT_PERIOD_MS)
     }
 
     private fun uploadPrivacySlateTextureOnGlThread(title: String, subtitle: String) {
@@ -461,20 +484,33 @@ class MultiTargetGlEsSceneCompositor(
         bitmap.recycle()
     }
 
-    private fun renderSceneToAllAttachedOutputs(forcePrivacyFrame: Boolean = false) {
+    private fun renderSceneToAllAttachedOutputs(forcePrivacyFrame: Boolean = false, repeatLast: Boolean = false) {
         if (!running.get()) return
         val st = inputSurfaceTexture ?: return
 
         runCatching {
             EGL14.eglMakeCurrent(eglDisplay, pbufferSurface, pbufferSurface, eglContext)
-            if (!forcePrivacyFrame) {
+            val syntheticFrame = forcePrivacyFrame || repeatLast
+            if (!syntheticFrame) {
                 // Always consume SurfaceTexture frames so MediaProjection buffer queue never stalls,
                 // even when privacy screen blocks them from being drawn to encoders.
                 st.updateTexImage()
                 st.getTransformMatrix(texMatrix)
+                hasRealFrame = true
             }
 
-            val ptsNs = if (!forcePrivacyFrame && st.timestamp > 0L) st.timestamp else System.nanoTime()
+            // Timestamps must be strictly increasing for the encoder. Real frames use the source clock;
+            // synthetic (repeat / privacy) frames advance the last timestamp by elapsed wall time so both
+            // stay in the same clock domain.
+            val nowNs = System.nanoTime()
+            val candidate = when {
+                !syntheticFrame && st.timestamp > 0L -> st.timestamp
+                lastPtsNs > 0L -> lastPtsNs + (nowNs - lastRenderWallNs)
+                else -> nowNs
+            }
+            val ptsNs = if (candidate <= lastPtsNs) lastPtsNs + MIN_PTS_STEP_NS else candidate
+            lastPtsNs = ptsNs
+            lastRenderWallNs = nowNs
             if (outputTargets.isEmpty()) return
 
             val usePrivacySlate = isPrivacyScreenActive
@@ -526,6 +562,13 @@ class MultiTargetGlEsSceneCompositor(
                 EGL14.eglSwapBuffers(eglDisplay, target.eglSurface)
             }
             framesComposited.incrementAndGet()
+        }.onFailure { t ->
+            // Never swallow GL failures silently: a broken render loop otherwise looks like "live but no video".
+            val msg = "${t.javaClass.simpleName}: ${t.message}"
+            if (msg != lastRenderError) {
+                lastRenderError = msg
+                android.util.Log.e("TgkSceneGl", "render failed: $msg")
+            }
         }
     }
 
@@ -540,6 +583,7 @@ class MultiTargetGlEsSceneCompositor(
     }
 
     private fun releaseAllOnGlThread() {
+        glHandler?.removeCallbacks(heartbeat)
         runCatching { inputSurfaceTexture?.setOnFrameAvailableListener(null) }
         runCatching { inputSurface?.release() }
         runCatching { inputSurfaceTexture?.release() }
@@ -636,6 +680,9 @@ class MultiTargetGlEsSceneCompositor(
 
     private companion object {
         const val EGL_RECORDABLE_ANDROID = 0x3142
+        const val HEARTBEAT_PERIOD_MS = 16L
+        const val HEARTBEAT_IDLE_NS = 40_000_000L // ~25 fps floor: repeat the last frame if the source is idle
+        const val MIN_PTS_STEP_NS = 1_000_000L
 
         val FULL_QUAD_VERTICES = floatArrayOf(
             -1f, -1f,

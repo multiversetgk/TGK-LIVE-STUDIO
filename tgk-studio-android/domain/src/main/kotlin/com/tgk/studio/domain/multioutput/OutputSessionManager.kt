@@ -29,6 +29,12 @@ interface MasterCaptureController {
     suspend fun ensureStarted(): TgkResult<Unit>
     suspend fun stopIfUnused()
 
+    /**
+     * Hint for the master scene size used on the NEXT start (ignored while running). Lets lighter
+     * setups (e.g. a single 720p output on a mid-range phone) avoid compositing a 1080p master scene.
+     */
+    fun setMasterSizeHint(width: Int, height: Int) {}
+
     /** Remembers the source for the next start and, if capture is running, hot-swaps it. */
     suspend fun switchVideoSource(source: com.tgk.studio.domain.streaming.VideoSourceKind): TgkResult<Unit> =
         TgkResult.Success(Unit)
@@ -440,7 +446,14 @@ class OutputSessionManager(
             return markOutputFailedLocked(outputId, error, canRetry = true)
         }
 
-        // 3. Ensure ONE master capture source + scene compositor is active
+        // 3. Ensure ONE master capture source + scene compositor is active.
+        // Master height = tallest selected output (capped at 1080p) so a lone 720p stream is not composed at 1080p.
+        if (!masterCapture.isRunning) {
+            val wanted = destinations.values.filter { it.selectedForBatchStart || it.id == outputId }
+                .maxOfOrNull { it.profile.resolution.height } ?: config.profile.resolution.height
+            val h = wanted.coerceIn(720, 1080).let { it - (it % 2) }
+            masterCapture.setMasterSizeHint(h * 16 / 9 / 2 * 2, h)
+        }
         val captureResult = masterCapture.ensureStarted()
         if (captureResult is TgkResult.Failure) {
             return markOutputFailedLocked(outputId, captureResult.error, canRetry = true)

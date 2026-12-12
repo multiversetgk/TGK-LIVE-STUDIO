@@ -155,10 +155,10 @@ class MultistreamViewModel @Inject constructor(
             ingestUrl = RecordingPaths.LOCAL_URL,
             plainStreamKey = "local",
             orientation = OutputOrientation.LANDSCAPE_16_9,
-            width = 1920,
-            height = 1080,
+            width = 1280,
+            height = 720,
             fps = 30,
-            videoBitrateKbps = 8000,
+            videoBitrateKbps = 5000,
             adapterKeyOverride = RecordingPaths.ADAPTER_KEY,
         )
     }
