@@ -74,7 +74,11 @@ fun AccountsSection(viewModel: AccountsViewModel = hiltViewModel()) {
                 }
             }
 
-            if (state.issues.values.any { it != null }) {
+            var showSetup by rememberSaveable { mutableStateOf(state.issues.values.any { it != null }) }
+            TextButton(onClick = { showSetup = !showSetup }) {
+                Text(if (showSetup) "Login setup band karo" else "Login setup / guide (Client ID)", color = TgkPalette.NeonCyan)
+            }
+            if (showSetup) {
                 val saved = remember { viewModel.savedClientIds() }
                 var ytId by rememberSaveable { mutableStateOf(saved.first) }
                 var fbId by rememberSaveable { mutableStateOf(saved.second) }
@@ -102,6 +106,12 @@ fun AccountsSection(viewModel: AccountsViewModel = hiltViewModel()) {
                     onClick = { viewModel.saveClientIds(ytId, fbId) },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Save IDs") }
+                Text(
+                    "Save ke baad app poori band karke dobara kholo, tab login chalega.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TgkPalette.TextSecondary,
+                )
+                LoginSetupGuide()
             }
 
             state.notice?.let { message ->
@@ -151,5 +161,52 @@ fun AccountsSection(viewModel: AccountsViewModel = hiltViewModel()) {
                 }
             }
         }
+    }
+}
+
+private const val DEBUG_SHA1 = "4D:C5:0B:1D:96:78:C2:1C:CC:2F:53:49:0D:15:51:C0:0A:68:50:17"
+private const val DEBUG_FB_KEY_HASH = "TcULHZZ4whzML1NJDRVRwApoUBc="
+
+/** Step by step Google Cloud / Meta setup with copy buttons for the values those consoles ask for. */
+@Composable
+private fun LoginSetupGuide() {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val pkg = androidx.compose.ui.platform.LocalContext.current.packageName
+
+    @Composable
+    fun CopyRow(label: String, value: String) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = TgkPalette.TextSecondary)
+                Text(value, style = MaterialTheme.typography.bodySmall, color = TgkPalette.TextPrimary)
+            }
+            TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(value)) }) { Text("Copy") }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Google / YouTube login kaise banaye", style = MaterialTheme.typography.titleSmall, color = TgkPalette.NeonCyan)
+        Text(
+            "1. console.cloud.google.com par project banao, \"YouTube Data API v3\" Enable karo.\n" +
+                "2. OAuth consent screen: External chuno, apna Gmail \"Test users\" me add karo.\n" +
+                "3. Credentials > Create OAuth client ID > Android. Neeche ka package aur SHA-1 daalo.\n" +
+                "4. Us client ke \"Advanced settings\" me \"Enable custom URI scheme\" ON karo (Google naye Android clients me ye band rakhta hai, bina iske login fail hoga).\n" +
+                "5. Jo Client ID mile use upar paste karke Save IDs dabao.",
+            style = MaterialTheme.typography.bodySmall,
+            color = TgkPalette.TextSecondary,
+        )
+        CopyRow("Package name", pkg)
+        CopyRow("SHA-1 (is test APK ka)", DEBUG_SHA1)
+
+        Text("Facebook login kaise banaye", style = MaterialTheme.typography.titleSmall, color = TgkPalette.NeonCyan)
+        Text(
+            "1. developers.facebook.com par app banao, \"Facebook Login\" add karo.\n" +
+                "2. Settings > Basic > Add Platform > Android: package aur Key Hash daalo.\n" +
+                "3. App ID upar paste karo. Development mode me sirf app ke admin/tester login kar sakte hain; " +
+                "Page par live ke liye baad me Meta ka app review lagta hai.",
+            style = MaterialTheme.typography.bodySmall,
+            color = TgkPalette.TextSecondary,
+        )
+        CopyRow("Key Hash (is test APK ka)", DEBUG_FB_KEY_HASH)
     }
 }
