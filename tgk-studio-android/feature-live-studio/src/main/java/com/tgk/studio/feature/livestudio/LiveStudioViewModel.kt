@@ -698,33 +698,70 @@ class LiveStudioViewModel @Inject constructor(
         selectOverlay(id)
     }
 
-    /** Imports a PNG/JPEG/GIF (first frame) picked by the user as an image overlay, keeping its aspect ratio. */
+    /**
+     * Imports a picked PNG/JPEG/GIF as an overlay. GIFs are kept as-is and animate in the stream; other images are
+     * re-encoded as PNG. The box matches the picture's aspect on the canvas being edited (16:9 or 9:16); a picture with
+     * the same shape as the canvas becomes a full-frame overlay.
+     */
     fun addImageOverlay(uri: android.net.Uri) {
+        val portrait = overlayService.editingCanvas.value == com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val result = runCatching {
                 val dir = java.io.File(appContext.filesDir, "overlays").apply { mkdirs() }
-                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                appContext.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
-                require(bounds.outWidth > 0 && bounds.outHeight > 0) { "invalid image" }
-                var sample = 1
-                while (bounds.outWidth / sample > 1024 || bounds.outHeight / sample > 1024) sample *= 2
-                val bmp = appContext.contentResolver.openInputStream(uri)?.use {
-                    android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
-                } ?: error("decode failed")
                 val id = "ov-${UUID.randomUUID().toString().substring(0, 6)}"
-                val file = java.io.File(dir, "$id.png")
-                file.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                val aspect = bmp.width.toFloat() / bmp.height.toFloat()
-                val h = 24f
-                val w = (h * aspect * (1080f / 1920f)).coerceIn(4f, 70f)
-                bmp.recycle()
+                val head = ByteArray(6)
+                val read = appContext.contentResolver.openInputStream(uri)?.use { it.read(head) } ?: -1
+                val isGif = read == 6 && String(head, Charsets.US_ASCII).startsWith("GIF8")
+                val file = java.io.File(dir, if (isGif) "$id.gif" else "$id.png")
+                val imgW: Int
+                val imgH: Int
+                if (isGif) {
+                    appContext.contentResolver.openInputStream(uri)?.use { input ->
+                        file.outputStream().use { out ->
+                            val copied = input.copyTo(out)
+                            require(copied <= MAX_GIF_BYTES) { "gif too large" }
+                        }
+                    } ?: error("open failed")
+                    val b = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(file.absolutePath, b)
+                    imgW = b.outWidth
+                    imgH = b.outHeight
+                } else {
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    appContext.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+                    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "invalid image" }
+                    var sample = 1
+                    while (bounds.outWidth / sample > 1024 || bounds.outHeight / sample > 1024) sample *= 2
+                    val bmp = appContext.contentResolver.openInputStream(uri)?.use {
+                        android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+                    } ?: error("decode failed")
+                    file.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    imgW = bmp.width
+                    imgH = bmp.height
+                    bmp.recycle()
+                }
+                require(imgW > 0 && imgH > 0) { "invalid image" }
+                val imgAspect = imgW.toFloat() / imgH.toFloat()
+                val frameAspect = if (portrait) 9f / 16f else 16f / 9f
+                var x = 0f
+                var y = 0f
+                var w = 100f
+                var h = 100f
+                if (kotlin.math.abs(imgAspect / frameAspect - 1f) >= 0.2f) {
+                    h = 40f
+                    w = h * imgAspect / frameAspect
+                    if (w > 90f) { val k = 90f / w; w *= k; h *= k }
+                    x = (100f - w) / 2f
+                    y = (100f - h) / 2f
+                }
                 OverlayLayerModel(
                     id = id,
-                    title = "Image",
-                    mediaType = com.tgk.studio.domain.studio.OverlayMediaType.IMAGE_PNG,
+                    title = if (isGif) "GIF" else "Image",
+                    mediaType = if (isGif) com.tgk.studio.domain.studio.OverlayMediaType.ANIMATED_GIF
+                    else com.tgk.studio.domain.studio.OverlayMediaType.IMAGE_PNG,
                     assetUri = file.absolutePath,
-                    positionXPercent = 35f,
-                    positionYPercent = 30f,
+                    positionXPercent = x,
+                    positionYPercent = y,
                     widthPercent = w,
                     heightPercent = h,
                 )
@@ -733,7 +770,7 @@ class LiveStudioViewModel @Inject constructor(
                 overlayService.addLayer(layer)
                 selectOverlay(layer.id)
             }.onFailure {
-                controls.update { c -> c.copy(statusNotice = "Image add nahi ho paayi. Dusri PNG/JPG try karo.") }
+                controls.update { c -> c.copy(statusNotice = "Image/GIF add nahi ho paayi (GIF 25 MB se chhoti honi chahiye). Dusri file try karo.") }
             }
         }
     }
@@ -746,3 +783,4 @@ class LiveStudioViewModel @Inject constructor(
 private const val GAME_OVERLAY_ID = "ov-game"
 
 private const val SNAP_PERCENT = 1.5f
+private const val MAX_GIF_BYTES = 25L * 1024 * 1024

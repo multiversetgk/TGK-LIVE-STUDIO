@@ -122,7 +122,8 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
 
         for (layer in layers) {
             if (layer.sourceType == CreatorMediaSourceType.AUDIO_ASSET) continue
-            val textureId = ensureLayerTextureOnGlThread(layer, timestampNs)
+            val targetAspect = if (targetHeight > 0) targetWidth.toFloat() / targetHeight.toFloat() else 16f / 9f
+            val textureId = ensureLayerTextureOnGlThread(layer, timestampNs, targetAspect)
             if (textureId == 0) continue
 
             buildLayerTransformMatrix(layer, targetWidth, targetHeight)
@@ -154,6 +155,7 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
             }
         }
         textureCache.clear()
+        gifMovies.clear()
         if (overlayProgramId != 0) {
             GLES20.glDeleteProgram(overlayProgramId)
             overlayProgramId = 0
@@ -184,8 +186,10 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
     private fun ensureLayerTextureOnGlThread(
         layer: CreatorOverlayLayer,
         timestampNs: Long,
+        targetAspect: Float,
     ): Int {
-        val contentHash = (layer.content + "|" + layer.subtext + "|" + (layer.qrPayload ?: "") + "|" + layer.sourceType.name + "|" + (layer.assetUri ?: "") + "|" + layer.widthPercent + "x" + layer.heightPercent).hashCode()
+        val gifFrame = if (layer.sourceType == CreatorMediaSourceType.GIF) gifFrameIndex(layer.assetUri, timestampNs) else 0
+        val contentHash = (layer.content + "|" + layer.subtext + "|" + (layer.qrPayload ?: "") + "|" + layer.sourceType.name + "|" + (layer.assetUri ?: "") + "|" + layer.widthPercent + "x" + layer.heightPercent + "|" + (targetAspect * 100f).toInt() + "|" + gifFrame).hashCode()
         val cached = textureCache[layer.id]
         if (cached != null && cached.contentHash == contentHash) {
             textureCache[layer.id] = cached.copy(lastUsedTimestampNs = timestampNs)
@@ -205,7 +209,7 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         }[0]
 
-        val bitmap = rasterizeLayerBitmap(layer)
+        val bitmap = rasterizeLayerBitmap(layer, timestampNs, targetAspect)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
         bitmap.recycle()
@@ -214,8 +218,44 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         return texId
     }
 
+
+    // ---- Animated GIF support (android.graphics.Movie decodes every GIF frame; we draw ~20 fps) ----
+    private val gifMovies = HashMap<String, android.graphics.Movie?>()
+
+    private fun gifMovie(path: String): android.graphics.Movie? = gifMovies.getOrPut(path) {
+        runCatching { android.graphics.Movie.decodeFile(path) }.getOrNull()?.takeIf { it.width() > 0 && it.height() > 0 }
+    }
+
+    /** 0 for a still image; otherwise a changing number every [GIF_FRAME_STEP_MS] so the texture is refreshed. */
+    private fun gifFrameIndex(path: String?, timestampNs: Long): Int {
+        val movie = path?.let { gifMovie(it) } ?: return 0
+        val duration = movie.duration()
+        if (duration <= 0) return 0
+        return (((timestampNs / 1_000_000L) % duration) / GIF_FRAME_STEP_MS).toInt() + 1
+    }
+
+    private fun rasterizeGifFrame(layer: CreatorOverlayLayer, timestampNs: Long, targetAspect: Float): Bitmap? {
+        if (layer.sourceType != CreatorMediaSourceType.GIF) return null
+        val path = layer.assetUri?.takeIf { it.isNotBlank() } ?: return null
+        val movie = gifMovie(path) ?: return null
+        return runCatching {
+            val duration = movie.duration()
+            movie.setTime(if (duration > 0) ((timestampNs / 1_000_000L) % duration).toInt() else 0)
+            val boxAspect = (layer.widthPercent * targetAspect) / layer.heightPercent
+            val outW = 512
+            val outH = (outW / boxAspect).toInt().coerceIn(32, 1024)
+            val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val scale = minOf(outW.toFloat() / movie.width(), outH.toFloat() / movie.height())
+            canvas.translate((outW - movie.width() * scale) / 2f, (outH - movie.height() * scale) / 2f)
+            canvas.scale(scale, scale)
+            movie.draw(canvas, 0f, 0f)
+            out
+        }.getOrNull()
+    }
+
     /** Image overlays (PNG/JPEG/GIF first frame/logo) from a local file; null when not an image layer or unreadable. */
-    private fun rasterizeImageLayer(layer: CreatorOverlayLayer): Bitmap? {
+    private fun rasterizeImageLayer(layer: CreatorOverlayLayer, targetAspect: Float): Bitmap? {
         val path = layer.assetUri?.takeIf { it.isNotBlank() } ?: return null
         if (layer.sourceType !in setOf(
                 CreatorMediaSourceType.PNG,
@@ -234,8 +274,8 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
                 path,
                 android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
             ) ?: return null
-            // Box aspect (on a 16:9 frame) so the image is not stretched.
-            val boxAspect = (layer.widthPercent * 1920f) / (layer.heightPercent * 1080f)
+            // Box aspect on the frame this output actually has (16:9 or 9:16), so the image is not stretched.
+            val boxAspect = (layer.widthPercent * targetAspect) / layer.heightPercent
             val outW = 512
             val outH = (outW / boxAspect).toInt().coerceIn(32, 1024)
             val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
@@ -250,8 +290,9 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         }.getOrNull()
     }
 
-    private fun rasterizeLayerBitmap(layer: CreatorOverlayLayer): Bitmap {
-        rasterizeImageLayer(layer)?.let { return it }
+    private fun rasterizeLayerBitmap(layer: CreatorOverlayLayer, timestampNs: Long, targetAspect: Float): Bitmap {
+        rasterizeGifFrame(layer, timestampNs, targetAspect)?.let { return it }
+        rasterizeImageLayer(layer, targetAspect)?.let { return it }
         val w = if (layer.sourceType == CreatorMediaSourceType.QR_CODE) 256 else 512
         val h = if (layer.sourceType == CreatorMediaSourceType.QR_CODE) 256 else 160
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -336,6 +377,7 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
     }
 
     private companion object {
+        private const val GIF_FRAME_STEP_MS = 50L
         val QUAD_COORDS = floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
         val TEX_COORDS = floatArrayOf(0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f)
 

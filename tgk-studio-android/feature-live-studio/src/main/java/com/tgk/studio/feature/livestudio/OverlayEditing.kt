@@ -171,10 +171,14 @@ fun OverlayEditCanvas(
                 if (drawContent) {
                     val bmp = bitmaps[l.id + "|" + l.assetUri]
                     if (bmp != null) {
+                        // Same "contain" fit the stream renderer uses, so the editor matches the output.
+                        val fit = minOf(bw / bmp.width, bh / bmp.height)
+                        val dw = (bmp.width * fit).toInt().coerceAtLeast(1)
+                        val dh = (bmp.height * fit).toInt().coerceAtLeast(1)
                         drawImage(
                             bmp,
-                            dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()),
-                            dstSize = androidx.compose.ui.unit.IntSize(bw.toInt().coerceAtLeast(1), bh.toInt().coerceAtLeast(1)),
+                            dstOffset = androidx.compose.ui.unit.IntOffset((left + (bw - dw) / 2f).toInt(), (top + (bh - dh) / 2f).toInt()),
+                            dstSize = androidx.compose.ui.unit.IntSize(dw, dh),
                             alpha = l.opacity,
                         )
                     } else if (l.mediaType == OverlayMediaType.TEXT || l.mediaType == OverlayMediaType.WEB) {
