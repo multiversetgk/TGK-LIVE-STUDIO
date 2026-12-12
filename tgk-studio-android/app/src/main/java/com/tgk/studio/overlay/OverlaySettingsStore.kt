@@ -34,6 +34,7 @@ class OverlaySettingsStore @Inject constructor(
         _prefs.value = next
         runCatching {
             store?.edit()
+                ?.putBoolean(KEY_ENABLED, next.enabledDuringLive)
                 ?.putInt(KEY_OPACITY, next.opacityPercent)
                 ?.putString(KEY_SIZE, next.size.name)
                 ?.putStringSet(KEY_HIDDEN, next.hiddenTabs.map { it.name }.toSet())
@@ -46,6 +47,7 @@ class OverlaySettingsStore @Inject constructor(
         val s = store ?: return OverlayPrefs()
         return sanitize(
             OverlayPrefs(
+                enabledDuringLive = s.getBoolean(KEY_ENABLED, true),
                 opacityPercent = s.getInt(KEY_OPACITY, OverlayPrefs().opacityPercent),
                 size = runCatching { OverlayPanelSize.valueOf(s.getString(KEY_SIZE, null).orEmpty()) }
                     .getOrDefault(OverlayPanelSize.MEDIUM),
@@ -64,6 +66,7 @@ class OverlaySettingsStore @Inject constructor(
 
     private companion object {
         const val PREFS_FILE = "tgk_overlay_settings"
+        const val KEY_ENABLED = "enabled_during_live"
         const val KEY_OPACITY = "opacity"
         const val KEY_SIZE = "size"
         const val KEY_HIDDEN = "hidden_tabs"

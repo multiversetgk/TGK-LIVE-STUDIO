@@ -32,6 +32,12 @@ interface AccountLoginGateway {
     /** Intent to launch (browser sign-in); the result Intent goes to [handleLoginResult]. */
     fun createLoginIntent(platform: LoginPlatform): TgkResult<Intent>
 
+    /** Client IDs currently typed in by the user (empty when the build-time value is used). */
+    fun savedClientIds(): Pair<String, String>
+
+    /** Saves the public YouTube client id and Facebook app id; they apply after an app restart. */
+    fun saveClientIds(youTubeClientId: String, facebookAppId: String)
+
     /** Finishes sign-in; success carries a short message for the user. */
     suspend fun handleLoginResult(platform: LoginPlatform, data: Intent?): TgkResult<String>
 }

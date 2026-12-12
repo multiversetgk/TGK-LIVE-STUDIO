@@ -56,6 +56,7 @@ class BroadcastForegroundService : Service() {
     @Inject lateinit var reliabilityMonitor: com.tgk.studio.reliability.AndroidDeviceReliabilityMonitor
     @Inject lateinit var gamingScreencastController: GamingScreencastController
     @Inject lateinit var floatingOverlayManager: FloatingGamingOverlayManager
+    @Inject lateinit var overlaySettings: com.tgk.studio.overlay.OverlaySettingsStore
     @Inject lateinit var sceneCompositor: MultiTargetGlEsSceneCompositor
 
     private val binder = LocalBinder()
@@ -223,7 +224,11 @@ class BroadcastForegroundService : Service() {
 
     private fun observeGamingScreencastState() {
         serviceScope.launch {
-            gamingScreencastController.state.collectLatest { screencastState ->
+            combine(
+                gamingScreencastController.state,
+                multiOutputEngine.snapshot,
+                overlaySettings.prefs,
+            ) { sc, multi, prefs -> Triple(sc, multi, prefs) }.collectLatest { (screencastState, multi, prefs) ->
                 // Push Privacy Screen & FLAG_SECURE states directly to the OpenGL ES compositor
                 sceneCompositor.setPrivacyScreenState(
                     enabled = screencastState.privacyScreen.enabled,
@@ -236,7 +241,14 @@ class BroadcastForegroundService : Service() {
                 )
 
                 // Manage SYSTEM_ALERT_WINDOW floating gaming control panel lifecycle cleanly
-                if (screencastState.floatingPanel.visible && screencastState.isScreencastActive) {
+                val outputsBusy = multi.statuses.values.any {
+                    it is OutputConnectionStatus.Starting || it is OutputConnectionStatus.Connecting ||
+                        it is OutputConnectionStatus.Reconnecting || it is OutputConnectionStatus.Live
+                }
+                val showForScreencast = screencastState.floatingPanel.visible && screencastState.isScreencastActive
+                // Go Live runs on the multi-output engine: show the floating panel over the game while live.
+                val showForLive = outputsBusy && prefs.enabledDuringLive
+                if (showForScreencast || showForLive) {
                     floatingOverlayManager.attachIfPermitted()
                 } else {
                     floatingOverlayManager.detach()

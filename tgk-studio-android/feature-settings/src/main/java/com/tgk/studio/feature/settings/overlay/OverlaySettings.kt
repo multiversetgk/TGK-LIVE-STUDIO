@@ -18,6 +18,8 @@ enum class OverlayTab(val label: String) {
 
 /** User-tunable look & behaviour of the floating screen-cast overlay. */
 data class OverlayPrefs(
+    /** Show the floating panel over other apps while any output is live. */
+    val enabledDuringLive: Boolean = true,
     val opacityPercent: Int = 95,
     val size: OverlayPanelSize = OverlayPanelSize.MEDIUM,
     val hiddenTabs: Set<OverlayTab> = emptySet(),

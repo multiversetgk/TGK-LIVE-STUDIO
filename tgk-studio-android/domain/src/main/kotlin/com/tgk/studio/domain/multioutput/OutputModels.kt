@@ -227,6 +227,8 @@ data class OutputTelemetrySnapshot(
     val encoderName: String? = null,
     val isHardwareAccelerated: Boolean = false,
     val framesSent: Long = 0L,
+    val videoPacketsSent: Long = 0L,
+    val audioPacketsSent: Long = 0L,
     val droppedFrames: Long = 0L,
     val totalBytesSent: Long = 0L,
     val currentBandwidthBps: Long = 0L,

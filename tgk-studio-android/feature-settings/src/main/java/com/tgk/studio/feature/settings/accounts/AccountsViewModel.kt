@@ -87,6 +87,13 @@ class AccountsViewModel @Inject constructor(
         }
     }
 
+    fun savedClientIds(): Pair<String, String> = gateway.savedClientIds()
+
+    fun saveClientIds(youTubeClientId: String, facebookAppId: String) {
+        gateway.saveClientIds(youTubeClientId, facebookAppId)
+        showNotice("Save ho gaya. App ko poora band karke (recents se hata ke) dobara kholo, phir Connect dabao.", isError = false)
+    }
+
     fun dismissNotice() = _state.update { it.copy(notice = null) }
 
     private fun showNotice(message: String, isError: Boolean) =

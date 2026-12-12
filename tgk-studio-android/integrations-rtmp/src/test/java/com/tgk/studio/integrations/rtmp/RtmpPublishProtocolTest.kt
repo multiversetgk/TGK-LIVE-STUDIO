@@ -216,10 +216,14 @@ class RtmpPublishProtocolTest {
         assertThat(aacCfg.payload.toList()).isEqualTo(byteArrayOf(0xAF.toByte(), 0, 0x11, 0x90.toByte()).toList())
         assertThat(aac.payload.toList()).isEqualTo(byteArrayOf(0xAF.toByte(), 1, 1, 2, 3, 4).toList())
 
-        // timestamps are relative to the first packet, in milliseconds
+        // each stream is relative to its own first packet (audio/video clocks differ), in milliseconds
         assertThat(cfg.timestamp).isEqualTo(0L)
+        assertThat(key.timestamp).isEqualTo(0L)
         assertThat(delta.timestamp).isEqualTo(33L)
-        assertThat(aac.timestamp).isEqualTo(10L)
+        assertThat(aacCfg.timestamp).isEqualTo(0L)
+        // first audio frame is aligned to its arrival time (a few ms after the first video frame here)
+        assertThat(aac.timestamp).isAtLeast(0L)
+        assertThat(aac.timestamp).isLessThan(2_000L)
         transport.disconnect()
     }
 

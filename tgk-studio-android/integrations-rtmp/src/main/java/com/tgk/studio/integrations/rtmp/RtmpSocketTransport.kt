@@ -70,7 +70,14 @@ class RtmpSocketTransport(
     private var readerJob: Job? = null
     private var chunkSize: Int = DEFAULT_CHUNK_SIZE
     private var publishStreamId: Int = 1
-    private var baseTimestampUs: Long = -1L
+    // Audio comes from AudioRecord (CLOCK_MONOTONIC) while camera / MediaProjection frames carry their own
+    // clock, so the two presentation-time bases can differ by hours. Each stream therefore gets its own
+    // base, offset by the wall-clock time its first packet arrived, which keeps A/V roughly in sync.
+    private var sessionStartNanos: Long = -1L
+    private var videoBaseUs: Long = -1L
+    private var videoOffsetMs: Long = 0L
+    private var audioBaseUs: Long = -1L
+    private var audioOffsetMs: Long = 0L
 
     override val state: StateFlow<TransportConnectionState> = _state.asStateFlow()
     override val totalBytesSent: Long
@@ -106,7 +113,9 @@ class RtmpSocketTransport(
 
         disconnectInternal()
         _state.value = TransportConnectionState.CONNECTING
-        baseTimestampUs = -1L
+        sessionStartNanos = -1L
+        videoBaseUs = -1L
+        audioBaseUs = -1L
         chunkSize = DEFAULT_CHUNK_SIZE
         val session = sessionCounter.incrementAndGet()
 
@@ -354,7 +363,7 @@ class RtmpSocketTransport(
                     )
                 }
                 return@withLock try {
-                    val timestampMs = if (packet.isCodecConfig) 0 else computeRelativeTimestampMs(packet.presentationTimeUs)
+                    val timestampMs = if (packet.isCodecConfig) 0 else computeRelativeTimestampMs(packet.presentationTimeUs, isVideo = true)
                     val flvPayload = buildFlvVideoPayload(packet)
                     val sent = RtmpChunkWriter.write(
                         out = out,
@@ -393,7 +402,7 @@ class RtmpSocketTransport(
                     )
                 }
                 return@withLock try {
-                    val timestampMs = if (packet.isCodecConfig) 0 else computeRelativeTimestampMs(packet.presentationTimeUs)
+                    val timestampMs = if (packet.isCodecConfig) 0 else computeRelativeTimestampMs(packet.presentationTimeUs, isVideo = false)
                     val flvPayload = buildFlvAudioPayload(packet)
                     val sent = RtmpChunkWriter.write(
                         out = out,
@@ -536,9 +545,22 @@ class RtmpSocketTransport(
         return out.toByteArray()
     }
 
-    private fun computeRelativeTimestampMs(ptsUs: Long): Int {
-        if (baseTimestampUs < 0L) baseTimestampUs = ptsUs
-        return ((ptsUs - baseTimestampUs).coerceAtLeast(0L) / 1_000L).toInt()
+    private fun computeRelativeTimestampMs(ptsUs: Long, isVideo: Boolean): Int {
+        val nowNanos = System.nanoTime()
+        if (sessionStartNanos < 0L) sessionStartNanos = nowNanos
+        val arrivalMs = (nowNanos - sessionStartNanos) / 1_000_000L
+        val base: Long
+        val offset: Long
+        if (isVideo) {
+            if (videoBaseUs < 0L) { videoBaseUs = ptsUs; videoOffsetMs = arrivalMs }
+            base = videoBaseUs
+            offset = videoOffsetMs
+        } else {
+            if (audioBaseUs < 0L) { audioBaseUs = ptsUs; audioOffsetMs = arrivalMs }
+            base = audioBaseUs
+            offset = audioOffsetMs
+        }
+        return (offset + (ptsUs - base).coerceAtLeast(0L) / 1_000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 
     private fun disconnectInternal() {

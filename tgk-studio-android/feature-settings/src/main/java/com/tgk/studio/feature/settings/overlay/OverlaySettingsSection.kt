@@ -17,7 +17,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,6 +53,10 @@ private fun autoOffLabel(sec: Int): String = when {
 @Composable
 fun OverlaySettingsSection(viewModel: OverlaySettingsViewModel = hiltViewModel()) {
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var canDraw by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    // The user returns from the system settings screen: re-check the permission.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { canDraw = Settings.canDrawOverlays(context) }
 
     Surface(
         color = TgkPalette.SurfacePanel,
@@ -65,6 +78,40 @@ fun OverlaySettingsSection(viewModel: OverlaySettingsViewModel = hiltViewModel()
                 style = MaterialTheme.typography.bodySmall,
                 color = TgkPalette.TextSecondary,
             )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Live ke dauran overlay dikhao",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TgkPalette.TextPrimary,
+                )
+                Switch(
+                    checked = prefs.enabledDuringLive,
+                    onCheckedChange = { on -> viewModel.update { it.copy(enabledDuringLive = on) } },
+                )
+            }
+            if (!canDraw) {
+                Text(
+                    "Overlay dikhne ke liye \"Display over other apps\" permission zaroori hai.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TgkPalette.SignalWarning,
+                )
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(
+                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    },
+                ) { Text("Permission allow karo") }
+            } else {
+                Text("Overlay permission: allowed ✓", style = MaterialTheme.typography.labelSmall, color = TgkPalette.SignalNominal)
+            }
 
             Text("Transparency · ${prefs.opacityPercent}% opaque", style = MaterialTheme.typography.bodyMedium, color = TgkPalette.TextPrimary)
             Slider(

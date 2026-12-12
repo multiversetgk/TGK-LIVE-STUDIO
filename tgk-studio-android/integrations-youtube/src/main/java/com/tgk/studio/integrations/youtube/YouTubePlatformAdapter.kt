@@ -415,6 +415,10 @@ object YouTubePlatformProvisionModule {
         // Public client id injected at build time into the manifest (YOUTUBE_ANDROID_CLIENT_ID);
         // no client secret ever ships in the APK. Blank => the UI reports "not configured".
         clientId = runCatching {
+            // An ID typed into Settings > Connected Accounts wins over the build-time value.
+            context.getSharedPreferences("tgk_oauth_ids", Context.MODE_PRIVATE)
+                .getString("youtube_client_id", null)?.trim()?.takeIf { it.isNotEmpty() }
+        }.getOrNull() ?: runCatching {
             context.packageManager
                 .getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
                 .metaData?.getString("com.tgk.studio.YOUTUBE_CLIENT_ID")

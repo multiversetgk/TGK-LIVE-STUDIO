@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -70,6 +72,36 @@ fun AccountsSection(viewModel: AccountsViewModel = hiltViewModel()) {
                         Text(issue, style = MaterialTheme.typography.labelSmall, color = TgkPalette.SignalWarning)
                     }
                 }
+            }
+
+            if (state.issues.values.any { it != null }) {
+                val saved = remember { viewModel.savedClientIds() }
+                var ytId by rememberSaveable { mutableStateOf(saved.first) }
+                var fbId by rememberSaveable { mutableStateOf(saved.second) }
+                Text(
+                    "Pehli baar setup: Google Cloud ka Android OAuth Client ID aur Meta ka App ID yahan paste karo " +
+                        "(ye secret nahi, public IDs hain).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TgkPalette.TextSecondary,
+                )
+                OutlinedTextField(
+                    value = ytId,
+                    onValueChange = { ytId = it },
+                    label = { Text("YouTube/Google Client ID") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = fbId,
+                    onValueChange = { fbId = it },
+                    label = { Text("Facebook App ID") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedButton(
+                    onClick = { viewModel.saveClientIds(ytId, fbId) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Save IDs") }
             }
 
             state.notice?.let { message ->
