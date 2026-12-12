@@ -2,6 +2,7 @@ package com.tgk.studio.feature.multistream
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tgk.studio.core.recording.RecordingPaths
 import com.tgk.studio.core.result.TgkResult
 import com.tgk.studio.domain.multioutput.AdaptiveQualitySuggestion
 import com.tgk.studio.domain.multioutput.DestinationPlatform
@@ -47,6 +48,7 @@ class MultistreamViewModel @Inject constructor(
         height: Int,
         fps: Int,
         videoBitrateKbps: Int,
+        adapterKeyOverride: String? = null,
     ) {
         viewModelScope.launch {
             val id = "out-${UUID.randomUUID().toString().substring(0, 8)}"
@@ -59,7 +61,7 @@ class MultistreamViewModel @Inject constructor(
                 is TgkResult.Success -> enc.data
             }
 
-            val adapterKey = when (platform) {
+            val adapterKey = adapterKeyOverride ?: when (platform) {
                 DestinationPlatform.YOUTUBE -> "youtube_live"
                 DestinationPlatform.FACEBOOK_LIVE -> "facebook_live"
                 DestinationPlatform.CUSTOM_RTMP -> "custom_rtmp"
@@ -136,6 +138,28 @@ class MultistreamViewModel @Inject constructor(
             height = 1280,
             fps = 30,
             videoBitrateKbps = 3500,
+        )
+    }
+
+    /** Adds a "Local MP4" output: the same encoded stream is muxed into a real .mp4 file on this device. */
+    fun addLocalRecording() {
+        val already = engineSnapshot.value.destinations.any { it.adapterKey == RecordingPaths.ADAPTER_KEY }
+        if (already) {
+            _notice.value = MultistreamUiNotice("Local MP4 recording pehle se added hai.", isError = true)
+            return
+        }
+        addDestination(
+            displayName = "Local MP4 Recording",
+            platform = DestinationPlatform.CUSTOM_ADAPTER,
+            accountOrPageId = "local",
+            ingestUrl = RecordingPaths.LOCAL_URL,
+            plainStreamKey = "local",
+            orientation = OutputOrientation.LANDSCAPE_16_9,
+            width = 1920,
+            height = 1080,
+            fps = 30,
+            videoBitrateKbps = 8000,
+            adapterKeyOverride = RecordingPaths.ADAPTER_KEY,
         )
     }
 

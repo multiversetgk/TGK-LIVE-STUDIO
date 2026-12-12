@@ -5,3 +5,7 @@ plugins {
 android {
     namespace = "com.tgk.studio.feature.recordings"
 }
+
+dependencies {
+    implementation(libs.androidx.core.ktx)
+}

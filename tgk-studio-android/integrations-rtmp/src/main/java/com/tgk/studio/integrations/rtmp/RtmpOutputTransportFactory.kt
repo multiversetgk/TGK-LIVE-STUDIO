@@ -3,6 +3,7 @@ package com.tgk.studio.integrations.rtmp
 import com.tgk.studio.core.coroutines.DispatcherProvider
 import com.tgk.studio.core.media.codec.EncodedAudioPacket
 import com.tgk.studio.core.media.codec.EncodedVideoPacket
+import com.tgk.studio.core.recording.RecordingPaths
 import com.tgk.studio.core.result.TgkResult
 import com.tgk.studio.domain.multioutput.EncodedMediaPacket
 import com.tgk.studio.domain.multioutput.OutputTransportFactory
@@ -27,8 +28,12 @@ class RtmpOutputTransportFactory @Inject constructor(
 
     override fun createTransport(outputId: String): OutputTransportHandle {
         val delegate = RtmpSocketTransport(ioDispatcher = dispatchers.io)
+        val local = Mp4FileTransport()
+        var useLocal = false
         return object : OutputTransportHandle {
             override suspend fun connect(target: ResolvedIngestTarget): TgkResult<Unit> {
+                useLocal = target.platformMetadata["platform"] == RecordingPaths.META_PLATFORM
+                if (useLocal) return local.connect(target)
                 return when (val res = delegate.connect(target.ingestUrl, target.streamKey)) {
                     is TgkResult.Failure -> res
                     is TgkResult.Success -> TgkResult.Success(Unit)
@@ -36,6 +41,7 @@ class RtmpOutputTransportFactory @Inject constructor(
             }
 
             override suspend fun sendPacket(packet: EncodedMediaPacket): TgkResult<Int> {
+                if (useLocal) return local.sendPacket(packet)
                 return when (packet.mediaType) {
                     PacketMediaType.VIDEO_AVC -> delegate.sendVideo(
                         EncodedVideoPacket(
@@ -57,7 +63,7 @@ class RtmpOutputTransportFactory @Inject constructor(
             }
 
             override suspend fun disconnect() {
-                delegate.disconnect()
+                if (useLocal) local.disconnect() else delegate.disconnect()
             }
         }
     }

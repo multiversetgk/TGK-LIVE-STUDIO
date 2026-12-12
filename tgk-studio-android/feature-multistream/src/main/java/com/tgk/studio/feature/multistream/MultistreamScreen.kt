@@ -79,6 +79,7 @@ fun MultistreamScreen(
                 activeOutputCount = snapshot.statuses.values.count { it is OutputConnectionStatus.Live },
                 onAddDestination = { showAddDialog = true },
                 onAddDual = { showDualDialog = true },
+                onAddLocalRecording = viewModel::addLocalRecording,
                 onStartAllSelected = viewModel::startAllSelected,
                 onStopAll = viewModel::stopAllOutputs,
             )
@@ -221,6 +222,7 @@ private fun MultistreamHeaderToolbar(
     activeOutputCount: Int,
     onAddDestination: () -> Unit,
     onAddDual: () -> Unit,
+    onAddLocalRecording: () -> Unit,
     onStartAllSelected: () -> Unit,
     onStopAll: () -> Unit,
 ) {
@@ -279,6 +281,13 @@ private fun MultistreamHeaderToolbar(
                 border = BorderStroke(1.dp, TgkPalette.NeonCyan),
             ) {
                 Text("Dual Live 16:9 + 9:16", color = TgkPalette.NeonCyan)
+            }
+
+            OutlinedButton(
+                onClick = onAddLocalRecording,
+                border = BorderStroke(1.dp, TgkPalette.ElectricBlue),
+            ) {
+                Text("Local MP4 Record", color = TgkPalette.ElectricBlue)
             }
 
             OutlinedButton(
