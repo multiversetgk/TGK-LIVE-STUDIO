@@ -247,6 +247,7 @@ class MultiTargetGlEsSceneCompositor(
         encoderInputSurface: Surface,
         outputWidth: Int,
         outputHeight: Int,
+        isPreview: Boolean = false,
     ): TgkResult<Unit> {
         if (!running.get()) {
             return TgkResult.Failure(
@@ -287,6 +288,13 @@ class MultiTargetGlEsSceneCompositor(
                     0,
                 )
                 require(eglSurface != EGL14.EGL_NO_SURFACE) { "Failed to create EGLWindowSurface" }
+                if (isPreview) {
+                    // A display surface must never throttle the shared render loop that feeds the encoders.
+                    if (EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
+                        EGL14.eglSwapInterval(eglDisplay, 0)
+                    }
+                    EGL14.eglMakeCurrent(eglDisplay, pbufferSurface, pbufferSurface, eglContext)
+                }
 
                 val mvp = computeCenterCropMvp(
                     sourceWidth = masterSourceWidth,
