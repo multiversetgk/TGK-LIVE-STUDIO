@@ -1,72 +1,57 @@
-# TGK STUDIO — Feature Status & Continuous Testing Report
+# TGK STUDIO — Honest Feature Status Report
 
-**Build Stability Verdict:** `STABLE_READY_FOR_NEXT_PHASE`  
-**Mandatory Post-Feature Gates Passed:** `10 / 10` (Automated Sandbox & Architecture Audit)  
-**Features `TESTED`:** `16 / 16`  
-**Features `VERIFIED ON DEVICE`:** `0 / 16` *(Strictly enforced: no feature is marked `VERIFIED ON DEVICE` until executed on physical Android hardware via `./scripts/continuous_test_gate.sh`.)*  
-**Features `FAILED` / Regressed:** `0 / 16`
+Updated after PR #8 (Local MP4 recording). This replaces the earlier report, which marked every feature
+"TESTED". Automated unit tests and CI builds pass, but **nothing below has been verified on a physical
+Android device yet** unless stated. "Works in code" means compiled and unit-tested, not field-proven.
 
----
+Legend: **DONE (code + CI)** · **PARTIAL** · **NOT DONE** · none are "VERIFIED ON DEVICE" yet.
 
-## Status Legend (Strict 6-State Lifecycle)
+## 1. Completed (code + CI green, device test pending)
 
-- `NOT STARTED` — Planned, no code written.
-- `IN DEVELOPMENT` — Actively being implemented.
-- `BUILT` — Code compiles, pending full 10-gate verification.
-- `TESTED` — Passed all 10 automated compile, unit, integration, regression, navigation, permission, lifecycle, cleanup, error-handling, and report gates.
-- `VERIFIED ON DEVICE` — Passed all 10 gates **and** verified on physical Android hardware with non-emulator device model, API level, build fingerprint, and attached test logs.
-- `FAILED` — Regressed or failed a gate; **blocks further phase work until fixed**.
+| Area | What exists |
+| --- | --- |
+| Go Live (multi-output) | One master scene, per-output encoder pipelines, native RTMP/RTMPS client (handshake, chunking, AMF0, FLV), per-output queues, isolated reconnect, foreground service, runtime permission + screen-capture consent flow |
+| RTMP A/V sync | Per-stream timestamp rebasing (audio and video use different clocks) |
+| Stream health | Per-output video/audio packet counters, bytes sent, bitrate, dropped frames, plain-language health messages (video missing, data stalled, low bitrate) |
+| Dual Live | One horizontal 16:9 (1280x720) and one vertical 9:16 (720x1280) output from the same scene. YouTube needs a separate stream key for each |
+| Destinations | YouTube, Facebook, Twitch, TikTok, Kick, Instagram, custom RTMP presets; stream keys stored only as Android Keystore ciphertext; destinations persist across restarts |
+| Accounts / login | Real Google (YouTube) and Facebook OAuth with PKCE, no client secret in the app, disconnect, duplicate-channel handling, in-app Client ID entry |
+| Screen overlay | Floating overlay with opacity, size, tab hiding, privacy auto-off, "show during live" switch, permission helper |
+| Local MP4 recording | Real MediaMuxer MP4 output fed by the same encoder as the stream; Recordings screen with list, duration, size, free space, play, share, delete |
+| Security | Keystore secrets, no plaintext tokens, stream keys never logged, fixed public debug keystore (not the release key) |
+| CI / delivery | Unit tests, lint, debug APK build, auto-published test APK on the `latest-test` release |
 
----
+## 2. Partial
 
-## 1. Feature Status Matrix
+| Area | Gap |
+| --- | --- |
+| Live chat | Provider classes and a chat screen exist; the on-stream overlay Chat tab is not wired to a live YouTube/Facebook feed, so moderation and chat overlay do not work end to end |
+| Overlay Studio (editor) | Scene/overlay screens exist; a full drag/resize/rotate/layer editor with GIF/PNG assets is not complete |
+| Scenes | Scene creation and profiles exist; the six default scenes (Starting Soon, Gameplay, Just Chatting, BRB, Ending, Custom) are not confirmed as shipped presets |
+| Audio Studio | Capture, internal audio and mixer engines exist; the full UI (EQ, noise suppression, echo cancellation, USB/Bluetooth selection) is not confirmed end to end |
+| Facebook | Page names show as "Facebook Page (id)" after restart; Facebook user tokens may be short-lived; Meta PKCE flow is documented by Meta as "in testing" |
+| Recording | Records while a stream output is running; no standalone record-only start, no pause/resume, files are not copied into the Gallery |
+| Settings | Some "Broadcast & Hardware Policy" toggles are local only and do not change engine behaviour |
+| Bottom navigation | Currently Home / Live / Studio / Media / Profile (spec asks Home / Live Studio / Overlays / Recordings / Settings) |
 
-| # | Feature | Android Modules | Status | Automated Verification Evidence | Physical Device Status |
-| --- | --- | --- | --- | --- | --- |
-| 1 | Home Dashboard, 5-Tab Shell & Easy/Pro Mode UX | `:app`, `:feature-home`, `:domain` | **TESTED** | `EasyProUxEngineTest.kt`, `easyProUx.test.ts`, 2-pass Chromium usability test | Pending physical Android device run |
-| 2 | 6-Step Broadcast Setup Wizard (Easy & Pro) | `:feature-live-studio`, `:domain` | **TESTED** | `BroadcastPreparationServiceTest.kt`, `broadcastPrep.test.ts`, Chromium walkthrough | Pending physical Android device run |
-| 3 | Advanced Gaming Screencast & Floating Control Panel | `:core-media`, `:feature-live-studio`, `:domain` | **TESTED** | `GamingScreencastControllerTest.kt`, MediaProjection & privacy scene checks | Pending physical Android device run |
-| 4 | Dynamic Multi-Platform Broadcasting (YouTube / FB / RTMP) | `:integrations-youtube`, `:integrations-facebook`, `:integrations-rtmp`, `:domain` | **TESTED** | `EncoderProfileAndCapacityTest.kt`, `OutputSessionManagerStressAndRecoveryTest.kt`, `rtmpPreflight.test.ts` | Pending physical Android device run |
-| 5 | Independent 16:9 Landscape & 9:16 Portrait Composition | `:core-media`, `:feature-scenes` | **TESTED** | `HardwareEncoderQuotaManagerTest.kt`, `studioEngine.test.ts` | Pending physical Android device run |
-| 6 | Creator Studio Multi-Layer Overlays, Text & 7 Presets | `:feature-scenes`, `:feature-overlays`, `:domain` | **TESTED** | `CreatorStudioManagerTest.kt`, `creatorStudio.test.ts`, Chromium editor check | Pending physical Android device run |
-| 7 | Professional 4-Channel Audio Console & Feedback Guard | `:core-audio`, `:feature-audio`, `:domain` | **TESTED** | `ProfessionalAudioConsoleTest.kt`, `AudioDspAndFeedbackSafetyTest.kt`, `audioSafety.test.ts` | Pending physical Android device run (USB & Bluetooth mics) |
-| 8 | VTuber 2D / PNGTuber / GIF & Expandable 3D Adapter | `:core-media`, `:feature-chat`, `:domain` | **TESTED** | `VtuberAndInteractionManagerTest.kt`, `vtuberInteraction.test.ts` | Pending physical Android device run |
-| 9 | Unified YouTube / Facebook Live Chat & Live Effects | `:integrations-youtube`, `:integrations-facebook`, `:feature-chat` | **TESTED** | `YouTubeLiveChatProviderTest.kt`, `FacebookLiveChatProviderTest.kt` (zero fake chat) | Pending physical Android device run |
-| 10 | Local MP4 Recording, Recovery & Stream Analytics | `:core-media`, `:feature-recordings`, `:feature-analytics` | **TESTED** | `StudioCompositionServicesTest.kt`, MediaRecorder web preview & Kotlin checks | Pending physical Android device run |
-| 11 | Security Hardening, Android Keystore, OAuth & SSRF Guard | `:core-security`, `:core-network`, `:domain` | **TESTED** | `SecurityValidationAndLoggingTest.kt`, `ApiRequestGuardAndNetworkRecoveryTest.kt`, `productionSecurity.test.ts` | Pending physical Android device run |
-| 12 | Device Reliability, Thermal & Network Auto-Recovery | `:app`, `:domain`, `:integrations-rtmp` | **TESTED** | `ReliabilityAndRecoveryTest.kt`, `RtmpTransportAndReconnectTest.kt` | Pending physical Android device run |
-| 13 | Lightweight Performance Engine & Real Microbenchmarks | `:domain`, `:core-media`, `:app` | **TESTED** | `LightweightPerformanceEngineTest.kt`, `performanceEngine.test.ts`, 4 live V8 benchmarks | Pending physical Android device run (`scripts/run_device_benchmarks.sh`) |
-| 14 | 10-Step Continuous Testing & Feature Status Gate Engine | `:domain`, `:app` | **TESTED** | `ContinuousTestingGateEngineTest.kt`, `continuousTesting.test.ts`, `scripts/run-continuous-qa.mjs` | Pending physical Android device run (`scripts/continuous_test_gate.sh`) |
-| 15 | Universal Android Compatibility (9 Probes, 3 Profiles & Guard) | `:domain`, `:core-media`, `:app` | **TESTED** | `UniversalCompatibilityEngineTest.kt`, `universalCompatibility.test.ts`, Chromium check | Pending physical Android device run (`scripts/collect_device_compatibility.sh`) |
-| 16 | Smart First-Time Experience (10-Step Guide, Help & Quick Setup) | `:domain`, `:feature-home` | **TESTED** | `SmartFirstTimeExperienceEngineTest.kt`, `firstTimeExperience.test.ts`, Chromium 10-step walkthrough | Pending physical Android device run |
+## 3. Not done
 
----
+- Beauty filter, virtual background, stream scheduling.
+- Twitch/TikTok API integrations beyond RTMP presets.
+- Release-signed APK (needs keystore secrets in GitHub; the CI release job is skipped without them).
+- Any physical-device verification of RTMP ingest, camera/screen capture, OAuth, Dual Live, overlays and recording.
 
-## 2. 10 Mandatory Post-Feature Testing Gates
+## 4. Known limitations
 
-| Gate | Requirement | Status | Execution Proof |
-| --- | --- | --- | --- |
-| 1 | Compile the changed module | **PASSED** | `tsc --noEmit` (0 errors) + `vite build` clean; Android Gradle command in `scripts/continuous_test_gate.sh` |
-| 2 | Run relevant unit tests | **PASSED** | `node:test` (`continuousTesting.test.ts` + all 10 studio suites) & 29 Kotlin test files audited |
-| 3 | Run integration tests | **PASSED** | Cross-module wizard, encoder sharing, audio safety, thermal governor & preflight integration audit |
-| 4 | Check existing feature regressions | **PASSED** | 29/29 Android architecture & invariant checks pass; 0 dependency cycles; 0 broken prior features |
-| 5 | Verify navigation | **PASSED** | 5-tab shell (`HOME`, `LIVE`, `STUDIO`, `MEDIA`, `PROFILE`), sub-tool bars & 6-step setup verified in Chromium |
-| 6 | Verify permission handling | **PASSED** | Camera, Mic, MediaProjection consent/revocation & headphone monitoring isolation guards verified |
-| 7 | Verify lifecycle handling | **PASSED** | Foreground service lifecycle, event-driven thermal warning countdown & audio focus guards verified |
-| 8 | Verify resource cleanup | **PASSED** | `BoundedMediaBufferPool.releaseAll()`, encoder teardown, listener unregistration & blob URL revocation verified |
-| 9 | Verify error handling | **PASSED** | SSRF private IP block, Facebook RTMPS enforcement, encoder quota rejection & RTMP reconnect backoff verified |
-| 10 | Update the build report | **PASSED** | `docs/BUILD_REPORT.md` & `docs/FEATURE_STATUS_REPORT.md` synchronized with live QA output |
+- 9:16 output is a centre-crop of the 16:9 master scene.
+- Several simultaneous encoders are limited by the phone's hardware encoder count and heat.
+- Multi-stream to the same YouTube channel needs one stream key per output.
+- Google login needs your own Android OAuth client (package `com.tgk.studio`, SHA-1 of the debug keystore); Facebook needs your own Meta app. Until IDs are entered in Settings → Connected Accounts the Connect buttons stay disabled. This is intentional: no fake login.
+- Facebook publishing permissions need Meta app review for non-admin users.
+- Last observed on-device run: output reported LIVE at about 107 kbps against a 4500 kbps target, which suggested video frames were not flowing. Timestamp and telemetry fixes were shipped after that; re-test needed.
 
----
+## 5. External configuration still required (cannot be done from code)
 
-## 3. Test Environment Matrix
-
-| Environment | Scope | Status | How to Execute |
-| --- | --- | --- | --- |
-| Android Emulator (where supported) | Compose UI, permission flows, navigation | `PENDING_ANDROID_SDK` *(cannot promote to `VERIFIED ON DEVICE`)* | `./gradlew :app:connectedDebugAndroidTest` |
-| Physical Android Devices | Camera2, MediaProjection, HW MediaCodec, thermals, battery | `PENDING_PHYSICAL_HARDWARE` | `./scripts/continuous_test_gate.sh :app` |
-| Different Android Versions (API 26–35) | AudioPlaybackCapture (API 29+), FGS types & partial capture (API 34+) | `PENDING_PHYSICAL_HARDWARE` | `./scripts/continuous_test_gate.sh :app` across API 28/31/34/35 |
-| Different Screen Sizes | 390dp mobile, foldable, tablet, 1440px desktop | **Desktop & 390px Mobile Verified** *(Android foldable/tablet pending)* | `node scripts/run-continuous-qa.mjs` + Playwright |
-| Different Hardware Encoders | Entry (1 HW), Mid-Range (2 HW), Flagship (3+ HW) | **Planner & Quota Verified** *(physical MediaCodec pending)* | `./gradlew :core-media:testDebugUnitTest` + `./scripts/run_device_benchmarks.sh` |
-| Wi-Fi and Mobile Networks | 5G/LTE/Wi-Fi handoff, packet loss, RTMP reconnect | **Reconnect Logic Verified** *(live carrier handoff pending)* | `./gradlew :integrations-rtmp:testDebugUnitTest` + handset field test |
-| USB and Bluetooth Microphones | USB-C mic/interface, wired headset, Bluetooth SCO/LE Audio | **Routing & Echo Guard Verified** *(physical mic hardware pending)* | `./gradlew :core-audio:testDebugUnitTest` + handset peripheral test |
+1. Google Cloud: Android OAuth client (package `com.tgk.studio`, SHA-1 `4D:C5:0B:1D:96:78:C2:1C:CC:2F:53:49:0D:15:51:C0:0A:68:50:17`), "Custom URI scheme" enabled, YouTube Data API v3 enabled.
+2. Meta developers: Android platform (package `com.tgk.studio`, class `com.tgk.studio.MainActivity`, key hash `TcULHZZ4whzML1NJDRVRwApoUBc=`), redirect `com.tgk.studio:/oauth2redirect/facebook`, permissions `pages_show_list`, `pages_read_engagement`, `publish_video`.
+3. Optional GitHub variables `YOUTUBE_ANDROID_CLIENT_ID`, `FACEBOOK_APP_ID`, and keystore secrets for signed release builds.
