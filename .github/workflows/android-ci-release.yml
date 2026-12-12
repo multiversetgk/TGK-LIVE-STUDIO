@@ -30,6 +30,8 @@ jobs:
   security-and-unit-tests:
     name: Security Scan, Unit & Integration Tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 30
     steps:
       - name: Checkout repository
@@ -51,8 +53,24 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Install ffmpeg (real RTMP server for interop test)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
       - name: Run Android Lint & Full Unit / MockWebServer Test Suite
         run: ./gradlew testDebugUnitTest lintDebug --continue --stacktrace
+
+      # Publishes the RTMP interop result as a public pre-release note so it can be read without a login.
+      - name: Publish RTMP interop report
+        if: always() && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ${{ github.workspace }}
+        run: |
+          F=tgk-studio-android/integrations-rtmp/build/reports/rtmp-interop.txt
+          [ -f "$F" ] || echo "no report produced (test skipped or crashed before start)" > "$F"
+          { echo "Commit ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}"; echo; cat "$F"; } > /tmp/interop-notes.txt
+          gh release delete rtmp-interop-report -y --cleanup-tag >/dev/null 2>&1 || true
+          gh release create rtmp-interop-report --prerelease --title "RTMP interop report" --notes-file /tmp/interop-notes.txt --target "$GITHUB_SHA" || true
 
       - name: Upload Unit Test & Lint Reports
         if: always()
