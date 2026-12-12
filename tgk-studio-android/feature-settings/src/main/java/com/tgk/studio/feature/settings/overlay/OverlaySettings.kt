@@ -13,6 +13,7 @@ enum class OverlayTab(val label: String) {
     AUDIO("Audio"),
     SCENES("Scenes"),
     CHAT("Chat"),
+    OVERLAYS("Overlays"),
     STATS("Stats"),
 }
 

@@ -7,7 +7,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -156,4 +160,48 @@ private fun LabeledSlider(label: String, value: Float, range: ClosedFloatingPoin
         Text("$label: ${"%.2f".format(value)}", style = MaterialTheme.typography.labelSmall, color = TgkPalette.TextSecondary)
         Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range)
     }
+}
+
+/** "Kaunsa game live karna hai?" - searchable list of installed apps (games first). */
+@Composable
+fun GamePickerDialog(
+    apps: List<GameInfo>,
+    onPick: (GameInfo) -> Unit,
+    onSkip: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(apps, query) {
+        if (query.isBlank()) apps else apps.filter { it.label.contains(query, ignoreCase = true) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Kaunsa game live karna hai?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Search") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (apps.isEmpty()) {
+                    Text("Apps load ho rahe hain...", style = MaterialTheme.typography.bodySmall)
+                }
+                LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                    items(filtered, key = { it.packageName }) { app ->
+                        TextButton(onClick = { onPick(app) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = if (app.isGame) "🎮  ${app.label}" else app.label,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onSkip) { Text("Bina game ke (poori screen)") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

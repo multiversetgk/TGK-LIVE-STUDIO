@@ -67,8 +67,9 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     private fun startOverlaySync() {
         overlayJob?.cancel()
         overlayJob = scope.launch {
+            val logoPath = OverlayMapping.ensureBrandLogo(context)
             overlayService.layers.collect { layers ->
-                sceneCompositor.setActiveCreatorOverlays(OverlayMapping.toCreatorLayers(layers))
+                sceneCompositor.setActiveCreatorOverlays(OverlayMapping.toCreatorLayers(layers, logoPath))
             }
         }
     }

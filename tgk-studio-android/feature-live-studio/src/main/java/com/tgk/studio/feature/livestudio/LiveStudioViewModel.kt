@@ -65,7 +65,17 @@ data class LiveStudioControlsState(
     val bitrateKbps: Int = 4500,
     val isLocalRecordingActive: Boolean = false,
     val statusNotice: String? = null,
+    /** Game (installed app) the user wants to stream when capturing the screen. */
+    val selectedGame: GameInfo? = null,
+    val showGameDialog: Boolean = false,
+    /** User chose "poori screen, bina game" so we stop asking this session. */
+    val skipGamePick: Boolean = false,
+    val gameDialogPending: GamePendingAction? = null,
 )
+
+data class GameInfo(val packageName: String, val label: String, val isGame: Boolean)
+
+enum class GamePendingAction { START_STREAM, START_RECORDING }
 
 data class LiveStudioUiState(
     val controls: LiveStudioControlsState = LiveStudioControlsState(),
@@ -153,9 +163,123 @@ class LiveStudioViewModel @Inject constructor(
     private val masterCapture: MasterCaptureController,
     val previewController: ScenePreviewController,
     private val secretProtector: StreamSecretProtector,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
 
+    private val gamePrefs = appContext.getSharedPreferences("tgk_live_prefs", android.content.Context.MODE_PRIVATE)
+    private val _installedApps = kotlinx.coroutines.flow.MutableStateFlow<List<GameInfo>>(emptyList())
+    val installedApps: kotlinx.coroutines.flow.StateFlow<List<GameInfo>> = _installedApps
+
+    private fun needsGamePick(): Boolean {
+        val c = controls.value
+        return c.selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE && c.selectedGame == null && !c.skipGamePick
+    }
+
+    fun openGamePicker(pending: GamePendingAction? = null) {
+        controls.update { it.copy(showGameDialog = true, gameDialogPending = pending) }
+        if (_installedApps.value.isEmpty()) {
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                _installedApps.value = loadLaunchableApps()
+            }
+        }
+    }
+
+    fun dismissGameDialog() {
+        controls.update { it.copy(showGameDialog = false, gameDialogPending = null) }
+    }
+
+    fun pickGame(game: GameInfo) {
+        gamePrefs.edit().putString("last_game_pkg", game.packageName).apply()
+        val pending = controls.value.gameDialogPending
+        controls.update { it.copy(selectedGame = game, showGameDialog = false, gameDialogPending = null) }
+        upsertGameOverlay(game.label)
+        resumePending(pending)
+    }
+
+    fun skipGamePick() {
+        val pending = controls.value.gameDialogPending
+        controls.update { it.copy(skipGamePick = true, showGameDialog = false, gameDialogPending = null) }
+        resumePending(pending)
+    }
+
+    fun clearGame() {
+        gamePrefs.edit().remove("last_game_pkg").apply()
+        controls.update { it.copy(selectedGame = null, skipGamePick = false) }
+        overlayService.removeLayer(GAME_OVERLAY_ID)
+    }
+
+    private fun resumePending(p: GamePendingAction?) {
+        when (p) {
+            GamePendingAction.START_STREAM -> toggleStreaming()
+            GamePendingAction.START_RECORDING -> toggleLocalRecording()
+            null -> Unit
+        }
+    }
+
+    /** "Playing: <game>" text shown on the stream; the user can edit or hide it in the overlay panel. */
+    private fun upsertGameOverlay(label: String) {
+        val text = "Playing: $label".take(42)
+        val exists = overlayService.layers.value.any { it.id == GAME_OVERLAY_ID }
+        if (exists) {
+            overlayService.updateLayer(GAME_OVERLAY_ID) { it.copy(title = text, textContent = text) }
+        } else {
+            overlayService.addLayer(
+                OverlayLayerModel(
+                    id = GAME_OVERLAY_ID,
+                    title = text,
+                    mediaType = com.tgk.studio.domain.studio.OverlayMediaType.TEXT,
+                    textContent = text,
+                    positionXPercent = 2f,
+                    positionYPercent = 88f,
+                ),
+            )
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun loadLaunchableApps(): List<GameInfo> {
+        val pm = appContext.packageManager
+        val intent = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+        return pm.queryIntentActivities(intent, 0)
+            .asSequence()
+            .map { it.activityInfo.applicationInfo }
+            .filter { it.packageName != appContext.packageName }
+            .distinctBy { it.packageName }
+            .map { ai ->
+                val isGame = ai.category == android.content.pm.ApplicationInfo.CATEGORY_GAME ||
+                    (ai.flags and android.content.pm.ApplicationInfo.FLAG_IS_GAME) != 0
+                GameInfo(ai.packageName, pm.getApplicationLabel(ai).toString(), isGame)
+            }
+            .sortedWith(compareByDescending<GameInfo> { it.isGame }.thenBy { it.label.lowercase() })
+            .toList()
+    }
+
+    private fun launchSelectedGame() {
+        val game = controls.value.selectedGame ?: return
+        if (controls.value.selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE) return
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(700)
+            runCatching {
+                appContext.packageManager.getLaunchIntentForPackage(game.packageName)
+                    ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ?.let { appContext.startActivity(it) }
+            }
+        }
+    }
+
     private val controls = MutableStateFlow(LiveStudioControlsState())
+
+    init {
+        // Restore last chosen game (if it is still installed).
+        gamePrefs.getString("last_game_pkg", null)?.let { pkg ->
+            runCatching {
+                val pm = appContext.packageManager
+                val label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                controls.update { it.copy(selectedGame = GameInfo(pkg, label, true)) }
+            }
+        }
+    }
+
 
     private val mediaCombined = combine(
         controls,
@@ -210,7 +334,14 @@ class LiveStudioViewModel @Inject constructor(
     }
 
     fun selectVideoSource(source: VideoSourceKind) {
-        controls.update { it.copy(selectedVideoSource = source, cameraEnabled = true, statusNotice = null) }
+        controls.update {
+            it.copy(
+                selectedVideoSource = source,
+                cameraEnabled = true,
+                statusNotice = null,
+                skipGamePick = if (source == VideoSourceKind.SCREEN_CAPTURE) false else it.skipGamePick,
+            )
+        }
         viewModelScope.launch {
             // Go Live runs on the multi-output engine, so that is the one that owns the capture source.
             val res = multiOutputEngine.selectVideoSource(source)
@@ -319,6 +450,10 @@ class LiveStudioViewModel @Inject constructor(
                 mediaEngine.stopSession("user_stopped_from_live_studio")
                 controls.update { it.copy(statusNotice = "Broadcast stopped cleanly.") }
             } else {
+                if (needsGamePick()) {
+                    openGamePicker(GamePendingAction.START_STREAM)
+                    return@launch
+                }
                 val selectedDestinations = uiState.value.multiOutput.destinations.filter { it.selectedForBatchStart }
                 if (selectedDestinations.isEmpty()) {
                     controls.update {
@@ -336,6 +471,7 @@ class LiveStudioViewModel @Inject constructor(
                     }
                 } else {
                     controls.update { it.copy(statusNotice = null) }
+                    launchSelectedGame()
                 }
             }
         }
@@ -349,6 +485,10 @@ class LiveStudioViewModel @Inject constructor(
             if (uiState.value.isRecording) {
                 local?.let { multiOutputEngine.stopOutput(it.id, "user_stopped_recording") }
                 controls.update { it.copy(statusNotice = "Recording save ho gayi. MEDIA tab me dekho.") }
+                return@launch
+            }
+            if (needsGamePick()) {
+                openGamePicker(GamePendingAction.START_RECORDING)
                 return@launch
             }
             val id = local?.id ?: run {
@@ -388,7 +528,10 @@ class LiveStudioViewModel @Inject constructor(
             }
             when (val res = multiOutputEngine.startOutput(id)) {
                 is TgkResult.Failure -> controls.update { it.copy(statusNotice = res.error.userMessage) }
-                is TgkResult.Success -> controls.update { it.copy(statusNotice = "Recording shuru. Files MEDIA tab me milengi.") }
+                is TgkResult.Success -> {
+                    controls.update { it.copy(statusNotice = "Recording shuru. Files MEDIA tab me milengi.") }
+                    launchSelectedGame()
+                }
             }
         }
     }
@@ -430,3 +573,5 @@ class LiveStudioViewModel @Inject constructor(
         controls.update { it.copy(statusNotice = null) }
     }
 }
+
+private const val GAME_OVERLAY_ID = "ov-game"

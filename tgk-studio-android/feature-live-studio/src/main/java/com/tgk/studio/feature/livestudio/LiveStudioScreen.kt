@@ -59,6 +59,16 @@ fun LiveStudioScreen(
     val micActivityFraction = ((state.micLevelDbfs + 60f) / 60f).coerceIn(0f, 1f)
     val visibleOverlays = state.overlayLayers.filter { it.visible }
 
+    if (state.controls.showGameDialog) {
+        val apps by viewModel.installedApps.collectAsStateWithLifecycle()
+        GamePickerDialog(
+            apps = apps,
+            onPick = viewModel::pickGame,
+            onSkip = viewModel::skipGamePick,
+            onDismiss = viewModel::dismissGameDialog,
+        )
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -533,6 +543,36 @@ fun LiveStudioScreen(
         }
 
         // Resolution, Orientation, FPS & Bitrate Controls
+        if (state.controls.selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE) {
+            item {
+                Surface(
+                    color = TgkPalette.SurfacePanel,
+                    border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Kaunsa game live karna hai?", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = state.controls.selectedGame?.let { "Game: ${it.label}. Go Live dabane par ye game khud khul jayega." }
+                                ?: if (state.controls.skipGamePick) "Poori screen live hogi (koi game select nahi)." else "Abhi koi game select nahi hai.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TgkPalette.TextSecondary,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { viewModel.openGamePicker() },
+                                border = BorderStroke(1.dp, TgkPalette.NeonCyan),
+                            ) { Text(if (state.controls.selectedGame == null) "Game chuno" else "Game badlo", color = TgkPalette.NeonCyan) }
+                            if (state.controls.selectedGame != null) {
+                                TextButton(onClick = viewModel::clearGame) { Text("Hatao", color = TgkPalette.SignalCritical) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Surface(
                 color = TgkPalette.SurfacePanel,
