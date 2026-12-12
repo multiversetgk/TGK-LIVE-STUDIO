@@ -598,6 +598,24 @@ class LiveStudioViewModel @Inject constructor(
         controls.value.selectedOverlayId?.let { overlayService.moveLayerOrder(it, delta) }
     }
 
+    /** Adds an HTML/URL "browser source" overlay. [source] is an http(s) URL or raw HTML; size is % of the frame. */
+    fun addWebOverlay(title: String, source: String, widthPercent: Float, heightPercent: Float) {
+        val id = "ov-${UUID.randomUUID().toString().substring(0, 6)}"
+        overlayService.addLayer(
+            OverlayLayerModel(
+                id = id,
+                title = title.take(42).ifBlank { "Web overlay" },
+                mediaType = com.tgk.studio.domain.studio.OverlayMediaType.WEB,
+                webSource = source.take(20_000),
+                positionXPercent = 4f,
+                positionYPercent = 4f,
+                widthPercent = widthPercent,
+                heightPercent = heightPercent,
+            ),
+        )
+        selectOverlay(id)
+    }
+
     fun addTextOverlay(text: String) {
         val clean = text.trim().ifBlank { "Mera text" }.take(42)
         val id = "ov-${UUID.randomUUID().toString().substring(0, 6)}"
