@@ -71,6 +71,7 @@ data class LiveStudioControlsState(
     /** User chose "poori screen, bina game" so we stop asking this session. */
     val skipGamePick: Boolean = false,
     val gameDialogPending: GamePendingAction? = null,
+    val selectedOverlayId: String? = null,
 )
 
 data class GameInfo(val packageName: String, val label: String, val isGame: Boolean)
@@ -548,18 +549,61 @@ class LiveStudioViewModel @Inject constructor(
         viewModelScope.launch { previewController.stopPreviewCapture() }
     }
 
-    // ---- Overlay editing (these layers are drawn into the live stream) ----
+    // ---- Overlay editing (Prism-style: select, drag, pinch/rotate on the preview; layers are drawn into the stream) ----
+    fun selectOverlay(id: String?) {
+        controls.update { it.copy(selectedOverlayId = id) }
+    }
+
     fun updateOverlay(id: String, transform: (OverlayLayerModel) -> OverlayLayerModel) {
         overlayService.updateLayer(id, transform)
     }
 
-    fun removeOverlay(id: String) = overlayService.removeLayer(id)
+    fun removeOverlay(id: String) {
+        overlayService.removeLayer(id)
+        if (controls.value.selectedOverlayId == id) selectOverlay(null)
+    }
+
+    /** Applies a drag/pinch/rotate gesture (deltas in % of frame) to the selected layer, scaling around its centre. */
+    fun transformSelectedOverlay(dxPercent: Float, dyPercent: Float, zoom: Float, rotationDeg: Float) {
+        val id = controls.value.selectedOverlayId ?: return
+        overlayService.updateLayer(id) { l ->
+            val oldW = l.widthPercent * l.scale
+            val oldH = l.heightPercent * l.scale
+            val newScale = (l.scale * zoom).coerceIn(0.25f, 2.5f)
+            val newW = l.widthPercent * newScale
+            val newH = l.heightPercent * newScale
+            l.copy(
+                positionXPercent = l.positionXPercent + dxPercent - (newW - oldW) / 2f,
+                positionYPercent = l.positionYPercent + dyPercent - (newH - oldH) / 2f,
+                scale = newScale,
+                rotationDegrees = l.rotationDegrees + rotationDeg,
+            )
+        }
+    }
+
+    fun duplicateSelectedOverlay() {
+        val src = overlayService.layers.value.firstOrNull { it.id == controls.value.selectedOverlayId } ?: return
+        val copy = src.copy(
+            id = "ov-${UUID.randomUUID().toString().substring(0, 6)}",
+            title = "${src.title} copy".take(42),
+            positionXPercent = (src.positionXPercent + 4f).coerceAtMost(95f),
+            positionYPercent = (src.positionYPercent + 4f).coerceAtMost(95f),
+        )
+        overlayService.addLayer(copy)
+        selectOverlay(copy.id)
+    }
+
+    /** delta > 0 brings the layer to the front (drawn later), delta < 0 sends it back. */
+    fun moveSelectedOverlayOrder(delta: Int) {
+        controls.value.selectedOverlayId?.let { overlayService.moveLayerOrder(it, delta) }
+    }
 
     fun addTextOverlay(text: String) {
         val clean = text.trim().ifBlank { "Mera text" }.take(42)
+        val id = "ov-${UUID.randomUUID().toString().substring(0, 6)}"
         overlayService.addLayer(
             OverlayLayerModel(
-                id = "ov-${UUID.randomUUID().toString().substring(0, 6)}",
+                id = id,
                 title = clean,
                 mediaType = com.tgk.studio.domain.studio.OverlayMediaType.TEXT,
                 textContent = clean,
@@ -567,6 +611,47 @@ class LiveStudioViewModel @Inject constructor(
                 positionYPercent = 40f,
             ),
         )
+        selectOverlay(id)
+    }
+
+    /** Imports a PNG/JPEG/GIF (first frame) picked by the user as an image overlay, keeping its aspect ratio. */
+    fun addImageOverlay(uri: android.net.Uri) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val result = runCatching {
+                val dir = java.io.File(appContext.filesDir, "overlays").apply { mkdirs() }
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                appContext.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+                require(bounds.outWidth > 0 && bounds.outHeight > 0) { "invalid image" }
+                var sample = 1
+                while (bounds.outWidth / sample > 1024 || bounds.outHeight / sample > 1024) sample *= 2
+                val bmp = appContext.contentResolver.openInputStream(uri)?.use {
+                    android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+                } ?: error("decode failed")
+                val id = "ov-${UUID.randomUUID().toString().substring(0, 6)}"
+                val file = java.io.File(dir, "$id.png")
+                file.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                val aspect = bmp.width.toFloat() / bmp.height.toFloat()
+                val h = 24f
+                val w = (h * aspect * (1080f / 1920f)).coerceIn(4f, 70f)
+                bmp.recycle()
+                OverlayLayerModel(
+                    id = id,
+                    title = "Image",
+                    mediaType = com.tgk.studio.domain.studio.OverlayMediaType.IMAGE_PNG,
+                    assetUri = file.absolutePath,
+                    positionXPercent = 35f,
+                    positionYPercent = 30f,
+                    widthPercent = w,
+                    heightPercent = h,
+                )
+            }
+            result.onSuccess { layer ->
+                overlayService.addLayer(layer)
+                selectOverlay(layer.id)
+            }.onFailure {
+                controls.update { c -> c.copy(statusNotice = "Image add nahi ho paayi. Dusri PNG/JPG try karo.") }
+            }
+        }
     }
 
     fun dismissNotice() {

@@ -58,6 +58,9 @@ fun LiveStudioScreen(
     val liveCount = state.liveStreamOutputCount
     val micActivityFraction = ((state.micLevelDbfs + 60f) / 60f).coerceIn(0f, 1f)
     val visibleOverlays = state.overlayLayers.filter { it.visible }
+    val pickImage = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+    ) { uri -> if (uri != null) viewModel.addImageOverlay(uri) }
 
     if (state.controls.showGameDialog) {
         val apps by viewModel.installedApps.collectAsStateWithLifecycle()
@@ -210,6 +213,13 @@ fun LiveStudioScreen(
                                     sceneRunning = state.isMasterRunning,
                                     modifier = Modifier.fillMaxSize(),
                                 )
+                                OverlayEditCanvas(
+                                    layers = visibleOverlays,
+                                    selectedId = state.controls.selectedOverlayId,
+                                    onSelect = viewModel::selectOverlay,
+                                    onTransform = viewModel::transformSelectedOverlay,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
                                 Text(
                                     text = "16:9 LANDSCAPE · ${visibleOverlays.size} overlay(s)",
                                     style = MaterialTheme.typography.labelSmall,
@@ -253,6 +263,28 @@ fun LiveStudioScreen(
                             }
                         }
                     }
+
+                    OverlayToolbar(
+                        layers = state.overlayLayers,
+                        selectedId = state.controls.selectedOverlayId,
+                        onAddText = { viewModel.addTextOverlay("Mera text") },
+                        onAddImage = { pickImage.launch("image/*") },
+                        onDuplicate = viewModel::duplicateSelectedOverlay,
+                        onFront = { viewModel.moveSelectedOverlayOrder(1) },
+                        onBack = { viewModel.moveSelectedOverlayOrder(-1) },
+                        onCenter = {
+                            val id = state.controls.selectedOverlayId
+                            if (id != null) viewModel.updateOverlay(id) { l ->
+                                l.copy(
+                                    positionXPercent = (100f - l.widthPercent * l.scale) / 2f,
+                                    positionYPercent = (100f - l.heightPercent * l.scale) / 2f,
+                                )
+                            }
+                        },
+                        onDelete = { state.controls.selectedOverlayId?.let(viewModel::removeOverlay) },
+                        onUpdate = viewModel::updateOverlay,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    )
 
                     // Live Microphone Activity Meter
                     Column(

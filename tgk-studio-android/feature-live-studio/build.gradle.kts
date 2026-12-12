@@ -5,3 +5,7 @@ plugins {
 android {
     namespace = "com.tgk.studio.feature.livestudio"
 }
+
+dependencies {
+    implementation(libs.androidx.activity.compose)
+}
