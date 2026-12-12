@@ -58,6 +58,13 @@ fun LiveStudioScreen(
     val liveCount = state.liveStreamOutputCount
     val micActivityFraction = ((state.micLevelDbfs + 60f) / 60f).coerceIn(0f, 1f)
     val visibleOverlays = state.overlayLayers.filter { it.visible }
+    var showWebDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (showWebDialog) {
+        WebOverlayDialog(
+            onAdd = { t, src, w, h -> viewModel.addWebOverlay(t, src, w, h); showWebDialog = false },
+            onDismiss = { showWebDialog = false },
+        )
+    }
     val pickImage = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent(),
     ) { uri -> if (uri != null) viewModel.addImageOverlay(uri) }
@@ -270,6 +277,7 @@ fun LiveStudioScreen(
                         selectedId = state.controls.selectedOverlayId,
                         onAddText = { viewModel.addTextOverlay("Mera text") },
                         onAddImage = { pickImage.launch("image/*") },
+                        onAddWeb = { showWebDialog = true },
                         onDuplicate = viewModel::duplicateSelectedOverlay,
                         onFront = { viewModel.moveSelectedOverlayOrder(1) },
                         onBack = { viewModel.moveSelectedOverlayOrder(-1) },

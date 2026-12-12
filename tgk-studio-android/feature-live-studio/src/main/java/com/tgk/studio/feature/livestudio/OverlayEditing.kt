@@ -160,7 +160,7 @@ fun OverlayEditCanvas(
                             dstSize = androidx.compose.ui.unit.IntSize(bw.toInt().coerceAtLeast(1), bh.toInt().coerceAtLeast(1)),
                             alpha = l.opacity,
                         )
-                    } else if (l.mediaType == OverlayMediaType.TEXT) {
+                    } else if (l.mediaType == OverlayMediaType.TEXT || l.mediaType == OverlayMediaType.WEB) {
                         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                             color = android.graphics.Color.WHITE
                             alpha = (l.opacity * 255).toInt()
@@ -168,7 +168,7 @@ fun OverlayEditCanvas(
                             isFakeBoldText = true
                             setShadowLayer(4f, 0f, 0f, android.graphics.Color.BLACK)
                         }
-                        drawContext.canvas.nativeCanvas.drawText(l.textContent, left + 6f, top + bh * 0.55f, paint)
+                        drawContext.canvas.nativeCanvas.drawText(if (l.mediaType == OverlayMediaType.WEB) "[HTML] ${l.title}" else l.textContent, left + 6f, top + bh * 0.55f, paint)
                         if (l.subtext.isNotBlank()) {
                             paint.textSize = (bh * 0.26f).coerceAtLeast(8f)
                             paint.isFakeBoldText = false
@@ -201,6 +201,7 @@ fun OverlayToolbar(
     selectedId: String?,
     onAddText: () -> Unit,
     onAddImage: () -> Unit,
+    onAddWeb: () -> Unit,
     onDuplicate: () -> Unit,
     onFront: () -> Unit,
     onBack: () -> Unit,
@@ -224,6 +225,7 @@ fun OverlayToolbar(
         ) {
             OutlinedButton(onClick = onAddText, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) { Text("+ Text", color = TgkPalette.NeonCyan) }
             OutlinedButton(onClick = onAddImage, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) { Text("+ Image", color = TgkPalette.NeonCyan) }
+            OutlinedButton(onClick = onAddWeb, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) { Text("+ HTML", color = TgkPalette.NeonCyan) }
             if (selected != null) {
                 OutlinedButton(onClick = onDuplicate, contentPadding = pad) { Text("Copy") }
                 OutlinedButton(onClick = onFront, contentPadding = pad) { Text("Aage") }
@@ -244,9 +246,80 @@ fun OverlayToolbar(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            if (selected.mediaType == OverlayMediaType.WEB) {
+                OutlinedTextField(
+                    value = selected.webSource,
+                    onValueChange = { v -> onUpdate(selected.id) { it.copy(webSource = v.take(20_000)) } },
+                    label = { Text("URL ya HTML") },
+                    minLines = 2,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "HTML overlay stream me ~1 baar/second refresh hota hai (clock/alert/widget ke liye; video ke liye nahi).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TgkPalette.TextSecondary,
+                )
+            }
             LabeledSlider("Opacity", selected.opacity, 0f..1f) { v -> onUpdate(selected.id) { it.copy(opacity = v) } }
             LabeledSlider("Rotation", selected.rotationDegrees, -180f..180f) { v -> onUpdate(selected.id) { it.copy(rotationDegrees = v) } }
             LabeledSlider("Size", selected.scale, 0.25f..2.5f) { v -> onUpdate(selected.id) { it.copy(scale = v) } }
         }
     }
+}
+
+private data class WebTemplate(val label: String, val html: String, val w: Float, val h: Float)
+
+private const val CARD_CSS = "margin:0;display:flex;align-items:center;justify-content:center;height:100vh;background:transparent;font-family:sans-serif;"
+private const val BADGE = "padding:6px 22px;border-radius:14px;background:rgba(11,14,20,.78);border:2px solid #00E5FF;color:#00E5FF;font-weight:700;"
+
+private val webTemplates = listOf(
+    WebTemplate(
+        "Clock (time)",
+        "<html><body style=\"$CARD_CSS\"><div id=c style=\"$BADGE;font-size:15vh\"></div>" +
+            "<script>function t(){c.textContent=new Date().toLocaleTimeString()}t();setInterval(t,1000)</script></body></html>",
+        20f, 12f,
+    ),
+    WebTemplate(
+        "Stream timer",
+        "<html><body style=\"$CARD_CSS\"><div id=c style=\"$BADGE;font-size:15vh\"></div>" +
+            "<script>var s=Date.now();function t(){var d=Math.floor((Date.now()-s)/1000),h=Math.floor(d/3600),m=Math.floor(d%3600/60),x=d%60;" +
+            "c.textContent=('0'+h).slice(-2)+':'+('0'+m).slice(-2)+':'+('0'+x).slice(-2)}t();setInterval(t,1000)</script></body></html>",
+        20f, 12f,
+    ),
+    WebTemplate(
+        "Subscribe banner",
+        "<html><body style=\"$CARD_CSS\"><div style=\"$BADGE;font-size:30vh;background:rgba(220,30,30,.85);color:#fff;border-color:#fff\">LIVE NOW - Like + Subscribe!</div></body></html>",
+        50f, 10f,
+    ),
+    WebTemplate(
+        "Custom (apna URL/HTML)",
+        "<html><body style=\"$CARD_CSS\"><div style=\"$BADGE;font-size:16vh\">Apna HTML yahan</div></body></html>",
+        30f, 14f,
+    ),
+)
+
+/** Pick an HTML widget template, or paste your own URL/HTML after adding (edit field under the preview). */
+@Composable
+fun WebOverlayDialog(
+    onAdd: (title: String, source: String, widthPercent: Float, heightPercent: Float) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("HTML overlay add karo") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "Template chuno. Add hone ke baad 'URL ya HTML' box me apna URL/HTML daal sakte ho.",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                webTemplates.forEach { t ->
+                    OutlinedButton(onClick = { onAdd(t.label, t.html, t.w, t.h) }, modifier = Modifier.fillMaxWidth()) { Text(t.label) }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

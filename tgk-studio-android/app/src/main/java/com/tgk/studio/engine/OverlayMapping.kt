@@ -24,7 +24,11 @@ object OverlayMapping {
         f.absolutePath
     }.getOrNull()
 
-    fun toCreatorLayers(layers: List<OverlayLayerModel>, brandLogoPath: String?): List<CreatorOverlayLayer> =
+    fun toCreatorLayers(
+        layers: List<OverlayLayerModel>,
+        brandLogoPath: String?,
+        webSnapshots: Map<String, String> = emptyMap(),
+    ): List<CreatorOverlayLayer> =
         layers.mapIndexed { index, l ->
             val isBrandLogo = l.id == BRAND_LOGO_LAYER_ID && brandLogoPath != null && l.assetUri == null
             CreatorOverlayLayer(
@@ -37,11 +41,16 @@ object OverlayMapping {
                         OverlayMediaType.LOGO -> CreatorMediaSourceType.LOGO
                         OverlayMediaType.IMAGE_PNG -> CreatorMediaSourceType.PNG
                         OverlayMediaType.ANIMATED_GIF -> CreatorMediaSourceType.GIF
+                        OverlayMediaType.WEB -> CreatorMediaSourceType.PNG
                     }
                 },
                 content = l.textContent,
                 subtext = l.subtext,
-                assetUri = if (isBrandLogo) brandLogoPath else l.assetUri,
+                assetUri = when {
+                    isBrandLogo -> brandLogoPath
+                    l.mediaType == OverlayMediaType.WEB -> webSnapshots[l.id]
+                    else -> l.assetUri
+                },
                 xPercent = l.positionXPercent,
                 yPercent = l.positionYPercent,
                 widthPercent = l.widthPercent,
@@ -49,7 +58,8 @@ object OverlayMapping {
                 scale = l.scale,
                 rotationDegrees = l.rotationDegrees,
                 opacity = l.opacity,
-                visible = l.visible,
+                // A web layer has nothing to draw until its first snapshot exists.
+                visible = l.visible && (l.mediaType != OverlayMediaType.WEB || webSnapshots.containsKey(l.id)),
                 zIndex = index,
             )
         }

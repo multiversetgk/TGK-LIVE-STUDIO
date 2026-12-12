@@ -231,6 +231,9 @@ enum class OverlayMediaType {
     LOGO,
     IMAGE_PNG,
     ANIMATED_GIF,
+
+    /** HTML page or URL rendered by an offscreen WebView and drawn as an image layer (see [OverlayLayerModel.webSource]). */
+    WEB,
 }
 
 enum class OverlayTransitionType {
@@ -258,6 +261,8 @@ data class OverlayLayerModel(
     /** Size of the layer box as % of the frame (images use their own aspect ratio). */
     val widthPercent: Float = 28f,
     val heightPercent: Float = 16f,
+    /** For [OverlayMediaType.WEB]: an http(s) URL, or raw HTML. */
+    val webSource: String = "",
 )
 
 /**

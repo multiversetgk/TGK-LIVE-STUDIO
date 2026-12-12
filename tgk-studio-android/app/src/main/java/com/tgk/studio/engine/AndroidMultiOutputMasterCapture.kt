@@ -51,6 +51,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     private val sceneCompositor: MultiTargetGlEsSceneCompositor,
     private val encoderPipelineFactory: AndroidEncoderPipelineFactory,
     private val overlayService: com.tgk.studio.domain.studio.StudioOverlayService,
+    private val webOverlayRenderer: WebOverlayRenderer,
 ) : MasterCaptureController {
 
     private val _micLevelDbfs = kotlinx.coroutines.flow.MutableStateFlow(-96f)
@@ -68,8 +69,12 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         overlayJob?.cancel()
         overlayJob = scope.launch {
             val logoPath = OverlayMapping.ensureBrandLogo(context)
-            overlayService.layers.collect { layers ->
-                sceneCompositor.setActiveCreatorOverlays(OverlayMapping.toCreatorLayers(layers, logoPath))
+            webOverlayRenderer.start()
+            kotlinx.coroutines.flow.combine(overlayService.layers, webOverlayRenderer.snapshots) { layers, web ->
+                layers to web
+            }.collect { (layers, web) ->
+                webOverlayRenderer.sync(layers)
+                sceneCompositor.setActiveCreatorOverlays(OverlayMapping.toCreatorLayers(layers, logoPath, web))
             }
         }
     }
@@ -344,6 +349,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         runningFlag.set(false)
         overlayJob?.cancel()
         overlayJob = null
+        webOverlayRenderer.stop()
         _micLevelDbfs.value = -96f
         runCatching { videoCaptureSource?.stopCapture() }
         videoCaptureSource = null
