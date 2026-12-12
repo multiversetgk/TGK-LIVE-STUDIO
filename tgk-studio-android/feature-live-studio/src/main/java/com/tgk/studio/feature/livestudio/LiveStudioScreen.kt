@@ -60,6 +60,7 @@ fun LiveStudioScreen(
     val micActivityFraction = ((state.micLevelDbfs + 60f) / 60f).coerceIn(0f, 1f)
     val visibleOverlays = state.overlayLayers.filter { it.visible }
     var showWebDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showSceneEditor by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     if (showWebDialog) {
         WebOverlayDialog(
             onAdd = { t, src, w, h -> viewModel.addWebOverlay(t, src, w, h); showWebDialog = false },
@@ -69,6 +70,14 @@ fun LiveStudioScreen(
     val pickImage = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent(),
     ) { uri -> if (uri != null) viewModel.addImageOverlay(uri) }
+    if (showSceneEditor) {
+        SceneEditorDialog(
+            viewModel = viewModel,
+            state = state,
+            onPickImage = { pickImage.launch("image/*") },
+            onClose = { showSceneEditor = false },
+        )
+    }
 
     if (state.controls.showGameDialog) {
         val apps by viewModel.installedApps.collectAsStateWithLifecycle()
@@ -227,6 +236,9 @@ fun LiveStudioScreen(
                                     onSelect = viewModel::selectOverlay,
                                     onTransform = viewModel::transformSelectedOverlay,
                                     drawContent = !state.isMasterRunning,
+                                    onGestureEnd = viewModel::endOverlayGesture,
+                                    guideVertical = state.controls.snapGuideVertical,
+                                    guideHorizontal = state.controls.snapGuideHorizontal,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                                 Text(
@@ -272,6 +284,12 @@ fun LiveStudioScreen(
                             }
                         }
                     }
+
+                    OutlinedButton(
+                        onClick = { showSceneEditor = true },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                        border = BorderStroke(1.dp, TgkPalette.NeonCyan),
+                    ) { Text("Scene edit (full screen)", color = TgkPalette.NeonCyan) }
 
                     OverlayToolbar(
                         layers = state.overlayLayers,

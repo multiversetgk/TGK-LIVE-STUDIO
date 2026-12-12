@@ -263,6 +263,8 @@ data class OverlayLayerModel(
     val heightPercent: Float = 16f,
     /** For [OverlayMediaType.WEB]: an http(s) URL, or raw HTML. */
     val webSource: String = "",
+    /** Locked layers cannot be selected or moved in the scene editor. */
+    val locked: Boolean = false,
 )
 
 /**
