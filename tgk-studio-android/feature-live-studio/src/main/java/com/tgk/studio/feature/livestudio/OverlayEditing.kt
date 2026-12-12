@@ -54,6 +54,7 @@ private fun boxHeightPx(l: OverlayLayerModel, frameH: Float) = frameH * l.height
 private fun hitTest(layers: List<OverlayLayerModel>, p: Offset, frameW: Float, frameH: Float): OverlayLayerModel? {
     val pad = 14f
     return layers.asReversed().firstOrNull { l ->
+        if (l.locked) return@firstOrNull false
         val bw = boxWidthPx(l, frameW)
         val bh = boxHeightPx(l, frameH)
         val cx = frameW * l.positionXPercent / 100f + bw / 2f
@@ -79,7 +80,12 @@ fun OverlayEditCanvas(
     onTransform: (dxPercent: Float, dyPercent: Float, zoom: Float, rotationDeg: Float) -> Unit,
     drawContent: Boolean,
     modifier: Modifier = Modifier,
+    onGestureEnd: () -> Unit = {},
+    showSafeZone: Boolean = false,
+    guideVertical: Boolean = false,
+    guideHorizontal: Boolean = false,
 ) {
+    val onGestureEndNow by rememberUpdatedState(onGestureEnd)
     val context = androidx.compose.ui.platform.LocalContext.current
     val bitmaps = remember { androidx.compose.runtime.mutableStateMapOf<String, ImageBitmap>() }
     LaunchedEffect(layers.map { it.id to it.assetUri }) {
@@ -139,9 +145,20 @@ fun OverlayEditCanvas(
                     }
                 } while (event.changes.any { it.pressed })
                 if (!pastSlop && hit == null) onSelectNow(null)
+                onGestureEndNow()
             }
         },
     ) {
+        if (showSafeZone) {
+            // A 9:16 portrait output is the centre crop of this 16:9 scene: keep important things inside it.
+            val zw = size.height * 9f / 16f
+            drawRect(
+                color = Color(0xFFB388FF),
+                topLeft = Offset((size.width - zw) / 2f, 0f),
+                size = Size(zw, size.height),
+                style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))),
+            )
+        }
         val strokeW = 2.dp.toPx()
         val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
         layersNow.forEach { l ->
@@ -191,6 +208,9 @@ fun OverlayEditCanvas(
                 }
             }
         }
+        val guide = Color(0xFFFFEB3B)
+        if (guideVertical) drawLine(guide, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), strokeWidth = 1.5.dp.toPx())
+        if (guideHorizontal) drawLine(guide, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), strokeWidth = 1.5.dp.toPx())
     }
 }
 
@@ -209,6 +229,7 @@ fun OverlayToolbar(
     onDelete: () -> Unit,
     onUpdate: (String, (OverlayLayerModel) -> OverlayLayerModel) -> Unit,
     modifier: Modifier = Modifier,
+    showAddButtons: Boolean = true,
 ) {
     val selected = layers.firstOrNull { it.id == selectedId }
     val pad = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
@@ -223,9 +244,11 @@ fun OverlayToolbar(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            if (showAddButtons) {
             OutlinedButton(onClick = onAddText, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) { Text("+ Text", color = TgkPalette.NeonCyan) }
             OutlinedButton(onClick = onAddImage, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) { Text("+ Image", color = TgkPalette.NeonCyan) }
             OutlinedButton(onClick = onAddWeb, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) { Text("+ HTML", color = TgkPalette.NeonCyan) }
+            }
             if (selected != null) {
                 OutlinedButton(onClick = onDuplicate, contentPadding = pad) { Text("Copy") }
                 OutlinedButton(onClick = onFront, contentPadding = pad) { Text("Aage") }

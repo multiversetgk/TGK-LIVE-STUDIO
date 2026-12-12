@@ -72,6 +72,9 @@ data class LiveStudioControlsState(
     val skipGamePick: Boolean = false,
     val gameDialogPending: GamePendingAction? = null,
     val selectedOverlayId: String? = null,
+    /** Centre snap guides shown while dragging an overlay in the scene editor. */
+    val snapGuideVertical: Boolean = false,
+    val snapGuideHorizontal: Boolean = false,
 )
 
 data class GameInfo(val packageName: String, val label: String, val isGame: Boolean)
@@ -551,6 +554,8 @@ class LiveStudioViewModel @Inject constructor(
 
     // ---- Overlay editing (Prism-style: select, drag, pinch/rotate on the preview; layers are drawn into the stream) ----
     fun selectOverlay(id: String?) {
+        rawDragX = null
+        rawDragY = null
         controls.update { it.copy(selectedOverlayId = id) }
     }
 
@@ -563,22 +568,69 @@ class LiveStudioViewModel @Inject constructor(
         if (controls.value.selectedOverlayId == id) selectOverlay(null)
     }
 
+    // Unsnapped position of the layer being dragged, so the centre snap is not "sticky" for slow drags.
+    private var rawDragX: Float? = null
+    private var rawDragY: Float? = null
+
+    fun endOverlayGesture() {
+        rawDragX = null
+        rawDragY = null
+        controls.update { it.copy(snapGuideVertical = false, snapGuideHorizontal = false) }
+    }
+
     /** Applies a drag/pinch/rotate gesture (deltas in % of frame) to the selected layer, scaling around its centre. */
     fun transformSelectedOverlay(dxPercent: Float, dyPercent: Float, zoom: Float, rotationDeg: Float) {
         val id = controls.value.selectedOverlayId ?: return
+        var guideV = false
+        var guideH = false
         overlayService.updateLayer(id) { l ->
+            if (l.locked) return@updateLayer l
             val oldW = l.widthPercent * l.scale
             val oldH = l.heightPercent * l.scale
             val newScale = (l.scale * zoom).coerceIn(0.25f, 2.5f)
             val newW = l.widthPercent * newScale
             val newH = l.heightPercent * newScale
+            val rawX = (rawDragX ?: l.positionXPercent) + dxPercent - (newW - oldW) / 2f
+            val rawY = (rawDragY ?: l.positionYPercent) + dyPercent - (newH - oldH) / 2f
+            rawDragX = rawX
+            rawDragY = rawY
+            var x = rawX
+            var y = rawY
+            if (kotlin.math.abs(rawX + newW / 2f - 50f) < SNAP_PERCENT) { x = 50f - newW / 2f; guideV = true }
+            if (kotlin.math.abs(rawY + newH / 2f - 50f) < SNAP_PERCENT) { y = 50f - newH / 2f; guideH = true }
             l.copy(
-                positionXPercent = l.positionXPercent + dxPercent - (newW - oldW) / 2f,
-                positionYPercent = l.positionYPercent + dyPercent - (newH - oldH) / 2f,
+                positionXPercent = x,
+                positionYPercent = y,
                 scale = newScale,
                 rotationDegrees = l.rotationDegrees + rotationDeg,
             )
         }
+        controls.update { it.copy(snapGuideVertical = guideV, snapGuideHorizontal = guideH) }
+    }
+
+    /** Puts the TGK logo back (or shows it again) so it can be placed like any other layer. */
+    fun addBrandLogo() {
+        val existing = overlayService.layers.value.firstOrNull { it.id == "ov-logo" }
+        if (existing != null) {
+            overlayService.updateLayer("ov-logo") { it.copy(visible = true, locked = false) }
+        } else {
+            overlayService.addLayer(
+                OverlayLayerModel(
+                    id = "ov-logo",
+                    title = "TGK Brand Logo",
+                    mediaType = com.tgk.studio.domain.studio.OverlayMediaType.LOGO,
+                    positionXPercent = 4f,
+                    positionYPercent = 5f,
+                    widthPercent = 8f,
+                    heightPercent = 14.2f,
+                ),
+            )
+        }
+        selectOverlay("ov-logo")
+    }
+
+    fun moveOverlayOrder(id: String, delta: Int) {
+        overlayService.moveLayerOrder(id, delta)
     }
 
     fun duplicateSelectedOverlay() {
@@ -678,3 +730,5 @@ class LiveStudioViewModel @Inject constructor(
 }
 
 private const val GAME_OVERLAY_ID = "ov-game"
+
+private const val SNAP_PERCENT = 1.5f
