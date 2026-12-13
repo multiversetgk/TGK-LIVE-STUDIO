@@ -237,7 +237,13 @@ enum class OverlayMediaType {
 
     /** The live camera (facecam). Position and size are edited like any other layer. */
     FACECAM,
+
+    /** The captured game screen itself. Its box says where the game sits in the 16:9 and in the 9:16 output. */
+    SCREEN,
 }
+
+/** Id of the always-present game screen layer. */
+const val SCREEN_LAYER_ID = "ov-screen"
 
 enum class OverlayTransitionType {
     NONE,
@@ -338,6 +344,7 @@ class StudioOverlayService {
     }
 
     fun removeLayer(id: String) {
+        if (id == SCREEN_LAYER_ID) return
         mutate { list -> list.filterNot { it.id == id } }
     }
 
@@ -346,9 +353,13 @@ class StudioOverlayService {
             list.map { existing ->
                 if (existing.id == id) {
                     val updated = transform(existing)
+                    // The game screen may be dragged past the frame edge (crop / fill); other layers stay inside.
+                    val isScreen = updated.mediaType == OverlayMediaType.SCREEN
+                    val minPos = if (isScreen) -400f else 0f
+                    val maxPos = if (isScreen) 400f else 100f
                     updated.copy(
-                        positionXPercent = updated.positionXPercent.coerceIn(0f, 100f),
-                        positionYPercent = updated.positionYPercent.coerceIn(0f, 100f),
+                        positionXPercent = updated.positionXPercent.coerceIn(minPos, maxPos),
+                        positionYPercent = updated.positionYPercent.coerceIn(minPos, maxPos),
                         opacity = updated.opacity.coerceIn(0f, 1f),
                         scale = updated.scale.coerceIn(0.25f, 2.5f),
                         rotationDegrees = updated.rotationDegrees.coerceIn(-180f, 180f),
@@ -363,8 +374,10 @@ class StudioOverlayService {
     fun moveLayerOrder(id: String, delta: Int) {
         mutate { list ->
             val index = list.indexOfFirst { it.id == id }
-            if (index == -1) return@mutate list
-            val targetIndex = (index + delta).coerceIn(0, list.lastIndex)
+            if (index == -1 || id == SCREEN_LAYER_ID) return@mutate list
+            // The game screen always stays at the bottom of the stack.
+            val floor = if (list.firstOrNull()?.id == SCREEN_LAYER_ID) 1 else 0
+            val targetIndex = (index + delta).coerceIn(floor, list.lastIndex)
             if (targetIndex == index) return@mutate list
             val mutable = list.toMutableList()
             val item = mutable.removeAt(index)
@@ -384,7 +397,8 @@ class StudioOverlayService {
         // Pixel ratio between the frames, taking the master as 1920x1080 / 1080x1920.
         val wFactor = if (toPortrait) 1920f / 1080f else 1080f / 1920f
         val hFactor = 1f / wFactor
-        val converted = source.map { l ->
+        val destScreen = (if (toPortrait) portrait else landscape).firstOrNull { it.id == SCREEN_LAYER_ID }
+        val converted = listOfNotNull(destScreen) + source.filter { it.id != SCREEN_LAYER_ID }.map { l ->
             var w = l.widthPercent * wFactor
             var h = l.heightPercent * hFactor
             val fit = minOf(1f, 100f / (w * l.scale).coerceAtLeast(0.01f))
@@ -405,7 +419,20 @@ class StudioOverlayService {
     }
 
     private companion object {
+        fun screenLayer(portrait: Boolean) = OverlayLayerModel(
+            id = SCREEN_LAYER_ID,
+            title = "Screen capture",
+            mediaType = OverlayMediaType.SCREEN,
+            // 16:9 game: fills the 16:9 frame; in 9:16 the whole game sits as a band across the middle.
+            widthPercent = 100f,
+            heightPercent = if (portrait) 31.64f else 100f,
+            positionXPercent = 0f,
+            positionYPercent = if (portrait) 34.18f else 0f,
+            locked = true,
+        )
+
         fun defaultLandscape() = listOf(
+            screenLayer(portrait = false),
             OverlayLayerModel(
                 id = "ov-logo",
                 title = "TGK Brand Logo",
@@ -432,6 +459,7 @@ class StudioOverlayService {
 
         /** Same pixel sizes as the landscape defaults, placed for a tall frame. */
         fun defaultPortrait() = listOf(
+            screenLayer(portrait = true),
             OverlayLayerModel(
                 id = "ov-logo",
                 title = "TGK Brand Logo",

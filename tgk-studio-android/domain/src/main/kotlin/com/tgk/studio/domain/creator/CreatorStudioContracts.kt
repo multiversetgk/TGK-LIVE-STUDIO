@@ -29,6 +29,9 @@ enum class CreatorMediaSourceType {
 
     /** Live camera (facecam) drawn from the compositor's second video source. */
     CAMERA,
+
+    /** The master capture (game screen / camera) itself; its box decides where the game sits in each output. */
+    SCREEN,
 }
 
 @Serializable
@@ -398,6 +401,13 @@ object SourceCompatibilityManager {
                     )
                 }
             }
+
+            CreatorMediaSourceType.SCREEN -> SourceCompatibilityReport(
+                layerId = layer.id,
+                sourceType = layer.sourceType,
+                status = CompatibilityStatus.COMPATIBLE,
+                detail = "Master capture placement (position/size per output).",
+            )
 
             CreatorMediaSourceType.CAMERA -> SourceCompatibilityReport(
                 layerId = layer.id,

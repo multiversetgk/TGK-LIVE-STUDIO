@@ -293,6 +293,7 @@ fun LiveStudioScreen(
                     ) { Text("Scene edit (full screen)", color = TgkPalette.NeonCyan) }
 
                     OverlayToolbar(
+                        onScreenFit = viewModel::fitScreenLayer,
                         layers = state.overlayLayers,
                         selectedId = state.controls.selectedOverlayId,
                         onAddText = { viewModel.addTextOverlay("Mera text") },
