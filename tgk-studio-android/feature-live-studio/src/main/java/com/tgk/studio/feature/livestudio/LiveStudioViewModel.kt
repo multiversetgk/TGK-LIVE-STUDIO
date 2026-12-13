@@ -82,6 +82,8 @@ data class LiveStudioControlsState(
     /** Lowers the bitrate by itself when the phone gets hot. */
     val autoQuality: Boolean = true,
     val autoQualityPercent: Int = 100,
+    /** The game on the screen is a portrait game (phone held upright). */
+    val gamePortrait: Boolean = false,
 )
 
 data class GameInfo(val packageName: String, val label: String, val isGame: Boolean)
@@ -303,6 +305,10 @@ class LiveStudioViewModel @Inject constructor(
 
     init {
         startThermalGuard()
+        if (gamePrefs.getBoolean("game_portrait", false)) {
+            controls.update { it.copy(gamePortrait = true) }
+            masterCapture.setMasterPortrait(true)
+        }
         // Restore last chosen game (if it is still installed).
         gamePrefs.getString("last_game_pkg", null)?.let { pkg ->
             runCatching {
@@ -885,20 +891,49 @@ class LiveStudioViewModel @Inject constructor(
      */
     fun fitScreenLayer(fill: Boolean) {
         val portrait = overlayService.editingCanvas.value == com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT
-        val frameAspect = if (portrait) 9f / 16f else 16f / 9f
-        val contentAspect = 16f / 9f
+        val (w, h) = screenBox(frameAspect = if (portrait) 9f / 16f else 16f / 9f, fill = fill)
+        overlayService.updateLayer(com.tgk.studio.domain.studio.SCREEN_LAYER_ID) { it.withScreenBox(w, h) }
+    }
+
+    private fun contentAspect(): Float = if (controls.value.gamePortrait) 9f / 16f else 16f / 9f
+
+    private fun screenBox(frameAspect: Float, fill: Boolean): Pair<Float, Float> {
+        val contentAspect = contentAspect()
         val widthFull = (contentAspect >= frameAspect) != fill
         val w = if (widthFull) 100f else 100f * contentAspect / frameAspect
         val h = if (widthFull) 100f * frameAspect / contentAspect else 100f
-        overlayService.updateLayer(com.tgk.studio.domain.studio.SCREEN_LAYER_ID) {
-            it.copy(
-                widthPercent = w,
-                heightPercent = h,
-                scale = 1f,
-                rotationDegrees = 0f,
-                positionXPercent = (100f - w) / 2f,
-                positionYPercent = (100f - h) / 2f,
-            )
+        return w to h
+    }
+
+    private fun OverlayLayerModel.withScreenBox(w: Float, h: Float) = copy(
+        widthPercent = w,
+        heightPercent = h,
+        scale = 1f,
+        rotationDegrees = 0f,
+        positionXPercent = (100f - w) / 2f,
+        positionYPercent = (100f - h) / 2f,
+    )
+
+    /** Tells the app whether the game is portrait (phone upright) or landscape; resizes the capture and both game boxes. */
+    fun setGameOrientation(portrait: Boolean) {
+        if (controls.value.gamePortrait == portrait) return
+        controls.update { it.copy(gamePortrait = portrait) }
+        gamePrefs.edit().putBoolean("game_portrait", portrait).apply()
+        masterCapture.setMasterPortrait(portrait)
+        // Whole game visible in both outputs (the user can switch to Fill in Scene edit).
+        val (lw, lh) = screenBox(16f / 9f, fill = false)
+        val (pw, ph) = screenBox(9f / 16f, fill = false)
+        overlayService.updateScreenLayers({ it.withScreenBox(lw, lh) }, { it.withScreenBox(pw, ph) })
+        val s = uiState.value
+        if (s.isMasterRunning && !s.isStreamingLive && !s.isRecording) {
+            // Preview only: restart it so the capture gets the new size.
+            viewModelScope.launch {
+                previewController.stopPreviewCapture()
+                kotlinx.coroutines.delay(400)
+                previewController.startPreviewCapture()
+            }
+        } else if (s.isMasterRunning) {
+            controls.update { it.copy(statusNotice = "Live/recording chal rahi hai: naya orientation agli baar start par lagega.") }
         }
     }
 

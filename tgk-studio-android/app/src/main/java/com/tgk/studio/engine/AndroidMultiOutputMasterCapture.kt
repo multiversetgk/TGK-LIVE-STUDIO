@@ -181,10 +181,19 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     @Volatile private var masterWidth: Int = DEFAULT_MASTER_WIDTH
     @Volatile private var masterHeight: Int = DEFAULT_MASTER_HEIGHT
 
+    @Volatile private var masterPortrait = false
+
+    override fun setMasterPortrait(portrait: Boolean) {
+        masterPortrait = portrait
+    }
+
     override fun setMasterSizeHint(width: Int, height: Int) {
         if (isRunning) return
-        masterWidth = width.coerceIn(640, DEFAULT_MASTER_WIDTH)
-        masterHeight = height.coerceIn(360, DEFAULT_MASTER_HEIGHT)
+        // [width] x [height] is the landscape size; a portrait game swaps them (e.g. 1280x720 -> 720x1280).
+        val w = width.coerceIn(640, DEFAULT_MASTER_WIDTH)
+        val h = height.coerceIn(360, DEFAULT_MASTER_HEIGHT)
+        masterWidth = if (masterPortrait) h else w
+        masterHeight = if (masterPortrait) w else h
     }
 
     private var videoCaptureSource: VideoCaptureSource? = null
