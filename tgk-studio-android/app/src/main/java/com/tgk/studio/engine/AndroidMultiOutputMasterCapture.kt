@@ -59,6 +59,27 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     @Volatile private var micMuted = false
     private var overlayJob: kotlinx.coroutines.Job? = null
 
+    @Volatile private var micGainDb = 0f
+    @Volatile private var gameGainDb = 0f
+    @Volatile private var gameMuted = false
+
+    private fun percentToDb(percent: Int): Float {
+        val p = percent.coerceIn(0, 150)
+        return if (p == 0) -96f else (20.0 * kotlin.math.log10(p / 100.0)).toFloat()
+    }
+
+    override fun setMicVolumePercent(percent: Int) {
+        micGainDb = percentToDb(percent)
+    }
+
+    override fun setGameVolumePercent(percent: Int) {
+        gameGainDb = percentToDb(percent)
+    }
+
+    override fun setGameMuted(muted: Boolean) {
+        gameMuted = muted
+    }
+
     override fun setMicMuted(muted: Boolean) {
         micMuted = muted
         if (muted) _micLevelDbfs.value = -96f
@@ -298,7 +319,8 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
                 onChunk = { chunk ->
                     latestInternalPcm.set(chunk.samples)
                     if (!audioCfg.enableMicrophone) {
-                        val bytes = AudioPcmMixer.shortsToLittleEndianBytes(chunk.samples)
+                        val gameOnly = AudioPcmMixer.mix(listOf(MixerInputChannel(chunk.samples, gameGainDb, gameMuted)))
+                        val bytes = AudioPcmMixer.shortsToLittleEndianBytes(gameOnly)
                         encoderPipelineFactory.submitMasterAudioPcm(bytes, chunk.presentationTimeUs)
                     }
                 },
@@ -321,18 +343,19 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
                 onChunk = { chunk ->
                     val internalSamples = latestInternalPcm.getAndSet(null)
                     val micSamples = if (micMuted) ShortArray(chunk.samples.size) else chunk.samples
+                    val micGain = micGainDb
                     if (!micMuted && kotlin.math.abs(chunk.rmsDbfs - _micLevelDbfs.value) >= 1.5f) {
                         _micLevelDbfs.value = chunk.rmsDbfs
                     }
                     val mixed = if (internalSamples != null) {
                         AudioPcmMixer.mix(
                             listOf(
-                                MixerInputChannel(micSamples),
-                                MixerInputChannel(internalSamples),
+                                MixerInputChannel(micSamples, micGain),
+                                MixerInputChannel(internalSamples, gameGainDb, gameMuted),
                             ),
                         )
                     } else {
-                        micSamples
+                        AudioPcmMixer.mix(listOf(MixerInputChannel(micSamples, micGain)))
                     }
                     val bytes = AudioPcmMixer.shortsToLittleEndianBytes(mixed)
                     encoderPipelineFactory.submitMasterAudioPcm(bytes, chunk.presentationTimeUs)

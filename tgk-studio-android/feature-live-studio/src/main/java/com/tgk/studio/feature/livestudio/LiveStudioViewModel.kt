@@ -165,6 +165,7 @@ class LiveStudioViewModel @Inject constructor(
     private val overlayService: StudioOverlayService,
     private val broadcastPrepService: BroadcastPreparationService,
     private val masterCapture: MasterCaptureController,
+    private val localRecording: LocalRecordingController,
     val previewController: ScenePreviewController,
     private val secretProtector: StreamSecretProtector,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
@@ -430,10 +431,12 @@ class LiveStudioViewModel @Inject constructor(
 
     fun setMicVolume(volumePercent: Int) {
         audioMixerEngine.setBusVolume(AudioStudioState.BUS_MICROPHONE, volumePercent)
+        masterCapture.setMicVolumePercent(volumePercent)
     }
 
     fun setGameAudioVolume(volumePercent: Int) {
         audioMixerEngine.setBusVolume(AudioStudioState.BUS_INTERNAL_AUDIO, volumePercent)
+        masterCapture.setGameVolumePercent(volumePercent)
     }
 
     fun toggleMicMute() {
@@ -484,10 +487,8 @@ class LiveStudioViewModel @Inject constructor(
     /** Real local MP4 recording: starts/stops the "Local MP4" output of the shared encoder (works without streaming). */
     fun toggleLocalRecording() {
         viewModelScope.launch {
-            val snap = uiState.value.multiOutput
-            val local = snap.destinations.firstOrNull { it.adapterKey == RecordingPaths.ADAPTER_KEY }
             if (uiState.value.isRecording) {
-                local?.let { multiOutputEngine.stopOutput(it.id, "user_stopped_recording") }
+                localRecording.stop()
                 controls.update { it.copy(statusNotice = "Recording save ho gayi. MEDIA tab me dekho.") }
                 return@launch
             }
@@ -495,42 +496,7 @@ class LiveStudioViewModel @Inject constructor(
                 openGamePicker(GamePendingAction.START_RECORDING)
                 return@launch
             }
-            val id = local?.id ?: run {
-                val newId = "out-${UUID.randomUUID().toString().substring(0, 8)}"
-                val alias = "tgk_stream_key_$newId"
-                val encrypted = when (val enc = secretProtector.encryptStreamKey(alias, "local")) {
-                    is TgkResult.Failure -> {
-                        controls.update { it.copy(statusNotice = enc.error.userMessage) }
-                        return@launch
-                    }
-                    is TgkResult.Success -> enc.data
-                }
-                val cfg = OutputDestinationConfig(
-                    id = newId,
-                    displayName = "Local MP4 Recording",
-                    platform = DestinationPlatform.CUSTOM_ADAPTER,
-                    adapterKey = RecordingPaths.ADAPTER_KEY,
-                    accountOrPageId = "local",
-                    ingestUrl = RecordingPaths.LOCAL_URL,
-                    keystoreSecretAlias = alias,
-                    encryptedStreamKey = encrypted,
-                    profile = OutputEncodingProfile(
-                        orientation = OutputOrientation.LANDSCAPE_16_9,
-                        resolution = OutputResolution(1280, 720),
-                        fps = 30,
-                        videoBitrateBps = 5_000_000,
-                    ),
-                    selectedForBatchStart = false,
-                )
-                when (val added = multiOutputEngine.addDestination(cfg)) {
-                    is TgkResult.Failure -> {
-                        controls.update { it.copy(statusNotice = added.error.userMessage) }
-                        return@launch
-                    }
-                    is TgkResult.Success -> newId
-                }
-            }
-            when (val res = multiOutputEngine.startOutput(id)) {
+            when (val res = localRecording.start()) {
                 is TgkResult.Failure -> controls.update { it.copy(statusNotice = res.error.userMessage) }
                 is TgkResult.Success -> {
                     controls.update { it.copy(statusNotice = "Recording shuru. Files MEDIA tab me milengi.") }

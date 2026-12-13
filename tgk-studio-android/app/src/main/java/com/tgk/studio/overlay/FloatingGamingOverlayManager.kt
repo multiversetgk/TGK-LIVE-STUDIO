@@ -87,6 +87,10 @@ class FloatingGamingOverlayManager @Inject constructor(
     private val sceneService: StudioSceneService,
     private val overlaySettings: OverlaySettingsStore,
     private val overlayService: com.tgk.studio.domain.studio.StudioOverlayService,
+    private val multiOutputEngine: com.tgk.studio.domain.multioutput.MultiOutputEngine,
+    private val masterCapture: com.tgk.studio.domain.multioutput.MasterCaptureController,
+    private val audioMixerEngine: com.tgk.studio.domain.audio.AudioMixerEngine,
+    private val localRecording: com.tgk.studio.feature.livestudio.LocalRecordingController,
 ) {
     private val scope = kotlinx.coroutines.CoroutineScope(
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate,
@@ -138,7 +142,21 @@ class FloatingGamingOverlayManager @Inject constructor(
             setViewTreeViewModelStoreOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
             setContent {
-                val state by screencastController.state.collectAsState()
+                val legacyState by screencastController.state.collectAsState()
+                // Record and the audio controls drive the real engine; mirror its real state in the panel.
+                val multi by multiOutputEngine.snapshot.collectAsState()
+                val audio by audioMixerEngine.state.collectAsState()
+                val micBus = audio.inputBuses.firstOrNull { it.busId == com.tgk.studio.domain.audio.AudioStudioState.BUS_MICROPHONE }
+                val gameBus = audio.inputBuses.firstOrNull { it.busId == com.tgk.studio.domain.audio.AudioStudioState.BUS_INTERNAL_AUDIO }
+                val state = legacyState.copy(
+                    isRecording = localRecording.isRecording(multi),
+                    audioMix = legacyState.audioMix.copy(
+                        micMuted = micBus?.isMuted ?: false,
+                        micVolume = (micBus?.volumePercent ?: 100) / 100f,
+                        internalAudioMuted = gameBus?.isMuted ?: false,
+                        internalAudioVolume = (gameBus?.volumePercent ?: 100) / 100f,
+                    ),
+                )
                 val sceneState by sceneService.state.collectAsState()
                 val prefs by overlaySettings.prefs.collectAsState()
                 val overlayLayers by overlayService.layers.collectAsState()
@@ -167,16 +185,30 @@ class FloatingGamingOverlayManager @Inject constructor(
                     },
                     onSelectTab = { tab -> screencastController.selectFloatingPanelTab(tab) },
                     onToggleRecording = {
-                        screencastController.setRecordingActive(!state.isRecording)
+                        scope.launch {
+                            if (state.isRecording) localRecording.stop() else localRecording.start()
+                        }
                     },
                     onToggleMicMute = {
-                        screencastController.setMicMuted(!state.audioMix.micMuted)
+                        val muted = !state.audioMix.micMuted
+                        audioMixerEngine.setBusMuted(com.tgk.studio.domain.audio.AudioStudioState.BUS_MICROPHONE, muted)
+                        masterCapture.setMicMuted(muted)
                     },
-                    onMicVolumeChange = { screencastController.setMicVolume(it) },
+                    onMicVolumeChange = {
+                        val percent = (it * 100f).roundToInt().coerceIn(0, 150)
+                        audioMixerEngine.setBusVolume(com.tgk.studio.domain.audio.AudioStudioState.BUS_MICROPHONE, percent)
+                        masterCapture.setMicVolumePercent(percent)
+                    },
                     onInternalAudioMuteToggle = {
-                        screencastController.setInternalAudioMuted(!state.audioMix.internalAudioMuted)
+                        val muted = !state.audioMix.internalAudioMuted
+                        audioMixerEngine.setBusMuted(com.tgk.studio.domain.audio.AudioStudioState.BUS_INTERNAL_AUDIO, muted)
+                        masterCapture.setGameMuted(muted)
                     },
-                    onInternalAudioVolumeChange = { screencastController.setInternalAudioVolume(it) },
+                    onInternalAudioVolumeChange = {
+                        val percent = (it * 100f).roundToInt().coerceIn(0, 150)
+                        audioMixerEngine.setBusVolume(com.tgk.studio.domain.audio.AudioStudioState.BUS_INTERNAL_AUDIO, percent)
+                        masterCapture.setGameVolumePercent(percent)
+                    },
                     onTogglePrivacyScreen = {
                         screencastController.setPrivacyScreenEnabled(!state.privacyScreen.enabled)
                     },
