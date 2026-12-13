@@ -10,6 +10,7 @@ import com.tgk.studio.core.audio.InternalAudioPlaybackCaptureEngine
 import com.tgk.studio.core.audio.MixerInputChannel
 import com.tgk.studio.core.coroutines.DispatcherProvider
 import com.tgk.studio.core.media.capture.CameraXCaptureSource
+import com.tgk.studio.core.media.capture.FacecamCameraFeeder
 import com.tgk.studio.core.media.capture.MediaProjectionCaptureSource
 import com.tgk.studio.core.media.capture.VideoCaptureSource
 import com.tgk.studio.core.media.codec.AndroidEncoderPipelineFactory
@@ -83,6 +84,71 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     override fun setMicMuted(muted: Boolean) {
         micMuted = muted
         if (muted) _micLevelDbfs.value = -96f
+    }
+
+    // ---- Facecam (second camera drawn as an overlay layer) ----
+    private val facecamFeeder by lazy { FacecamCameraFeeder(context) }
+    @Volatile private var facecamWanted = false
+    @Volatile private var facecamFrontLens = true
+    @Volatile private var facecamRotation = 0
+    @Volatile private var facecamMirror = true
+
+    override suspend fun setFacecamEnabled(enabled: Boolean): TgkResult<Unit> = captureMutex.withLock {
+        if (enabled && androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.CAMERA,
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            permissionManager.requestRuntimePermissions(listOf(android.Manifest.permission.CAMERA))
+            return@withLock TgkResult.Failure(
+                TgkError.Authentication(
+                    code = "CAMERA_PERMISSION_DENIED",
+                    userMessage = "Camera permission allow karo, phir Facecam dobara ON karo.",
+                ),
+            )
+        }
+        facecamWanted = enabled
+        if (!enabled) {
+            stopFacecamLocked()
+            return@withLock TgkResult.Success(Unit)
+        }
+        // Scene not running yet: it will start together with the master scene.
+        if (!runningFlag.get()) return@withLock TgkResult.Success(Unit)
+        startFacecamLocked()
+    }
+
+    override fun setFacecamLook(rotationDegrees: Int, mirror: Boolean) {
+        facecamRotation = rotationDegrees
+        facecamMirror = mirror
+        sceneCompositor.setFacecamLook(rotationDegrees, mirror)
+    }
+
+    override suspend fun setFacecamFront(front: Boolean): TgkResult<Unit> = captureMutex.withLock {
+        facecamFrontLens = front
+        // Selfie cam is mirrored by default; the rear camera is not.
+        facecamMirror = front
+        if (!facecamWanted || !runningFlag.get()) return@withLock TgkResult.Success(Unit)
+        startFacecamLocked()
+    }
+
+    private suspend fun startFacecamLocked(): TgkResult<Unit> {
+        facecamFeeder.stop()
+        val surface = sceneCompositor.enableFacecam(
+            rotationDegrees = facecamRotation,
+            mirror = facecamMirror,
+        ) ?: return TgkResult.Failure(
+            TgkError.Hardware(code = "FACECAM_NO_SCENE", userMessage = "Facecam ke liye pehle preview/live shuru karo."),
+        )
+        val res = facecamFeeder.start(surface, facecamFrontLens) { w, h -> sceneCompositor.setFacecamBufferSize(w, h) }
+        if (res is TgkResult.Failure) {
+            sceneCompositor.disableFacecam()
+        }
+        return res
+    }
+
+    private fun stopFacecamLocked() {
+        facecamFeeder.stop()
+        sceneCompositor.disableFacecam()
     }
 
     /** Pushes the user's overlay layers (text, logo, ...) into the GL scene so they appear in the stream. */
@@ -291,6 +357,10 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         videoCaptureSource = source
         masterSurface = masterInputSurface
         startOverlaySync()
+        if (facecamWanted) {
+            // Facecam failure must not block the stream itself.
+            runCatching { startFacecamLocked() }
+        }
 
         val audioRes = startMasterAudioLocked()
         if (audioRes is TgkResult.Failure) {
@@ -373,6 +443,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
 
     private suspend fun stopInternalLocked() {
         runningFlag.set(false)
+        runCatching { stopFacecamLocked() }
         overlayJob?.cancel()
         overlayJob = null
         webOverlayRenderer.stop()

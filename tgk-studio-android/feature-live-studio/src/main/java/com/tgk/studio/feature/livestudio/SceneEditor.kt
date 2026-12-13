@@ -176,6 +176,7 @@ fun SceneEditorDialog(
                     onWeb = { showWebDialog = true },
                     onImage = { onPickImage(); tab = EditorTab.LAYERS },
                     onLogo = { viewModel.addBrandLogo(); tab = EditorTab.LAYERS },
+                    onFacecam = { viewModel.setFacecam(true); tab = EditorTab.LAYERS },
                 )
                 EditorTab.LAYERS -> LayersPanel(
                     layers = layers,
@@ -197,12 +198,13 @@ private fun TabButton(label: String, active: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AddSourcePanel(onText: () -> Unit, onWeb: () -> Unit, onImage: () -> Unit, onLogo: () -> Unit) {
+private fun AddSourcePanel(onText: () -> Unit, onWeb: () -> Unit, onImage: () -> Unit, onLogo: () -> Unit, onFacecam: () -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SourceRow("Text", "Naam, score, kuch bhi likho", onText)
         SourceRow("Web (HTML)", "Clock, timer, banner ya apna URL/HTML", onWeb)
         SourceRow("Image", "Gallery se PNG/JPG (frame, logo, sticker)", onImage)
         SourceRow("TGK Logo", "TGK logo wapas lagao", onLogo)
+        SourceRow("Facecam", "Apna camera game ke upar (front/back)", onFacecam)
         Text(
             "Chat widget: YouTube/Facebook login (OAuth Client ID) ke baad aayega, abhi available nahi.",
             style = MaterialTheme.typography.labelSmall,

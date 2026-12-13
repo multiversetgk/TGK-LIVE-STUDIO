@@ -42,6 +42,15 @@ interface MasterCaptureController {
     /** Silences the microphone in the master mix (game audio keeps playing). */
     fun setMicMuted(muted: Boolean) {}
 
+    /** Turns the facecam (second video source) on or off. Fails with a user message if the camera cannot start. */
+    suspend fun setFacecamEnabled(enabled: Boolean): TgkResult<Unit> = TgkResult.Success(Unit)
+
+    /** Facecam look: [rotationDegrees] clockwise (0/90/180/270) and selfie [mirror]. */
+    fun setFacecamLook(rotationDegrees: Int, mirror: Boolean) {}
+
+    /** Switches the facecam between front and back camera (restarts it if running). */
+    suspend fun setFacecamFront(front: Boolean): TgkResult<Unit> = TgkResult.Success(Unit)
+
     /** Mic level in the master mix, 0..150 percent (100 = unchanged). */
     fun setMicVolumePercent(percent: Int) {}
 

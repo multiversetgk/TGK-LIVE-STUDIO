@@ -234,6 +234,9 @@ enum class OverlayMediaType {
 
     /** HTML page or URL rendered by an offscreen WebView and drawn as an image layer (see [OverlayLayerModel.webSource]). */
     WEB,
+
+    /** The live camera (facecam). Position and size are edited like any other layer. */
+    FACECAM,
 }
 
 enum class OverlayTransitionType {
@@ -298,6 +301,24 @@ class StudioOverlayService {
 
     /** Both layouts (what the outputs draw). */
     val layouts: StateFlow<OverlayLayouts> = _layouts.asStateFlow()
+
+    /** Adds or replaces a layer on each canvas (used for the facecam, which should exist in both layouts). */
+    fun upsertOnBothCanvases(landscapeLayer: OverlayLayerModel, portraitLayer: OverlayLayerModel) = synchronized(lock) {
+        fun upsert(list: List<OverlayLayerModel>, layer: OverlayLayerModel) =
+            if (list.any { it.id == layer.id }) list.map { if (it.id == layer.id) layer else it } else list + layer
+        landscape = upsert(landscape, landscapeLayer)
+        portrait = upsert(portrait, portraitLayer)
+        _layers.value = if (_editing.value == OverlayCanvas.LANDSCAPE) landscape else portrait
+        _layouts.value = OverlayLayouts(landscape, portrait)
+    }
+
+    /** Applies [transform] to the layer with [id] on both canvases (keeps each canvas's own placement). */
+    fun updateOnBothCanvases(id: String, transform: (OverlayLayerModel) -> OverlayLayerModel) = synchronized(lock) {
+        landscape = landscape.map { if (it.id == id) transform(it) else it }
+        portrait = portrait.map { if (it.id == id) transform(it) else it }
+        _layers.value = if (_editing.value == OverlayCanvas.LANDSCAPE) landscape else portrait
+        _layouts.value = OverlayLayouts(landscape, portrait)
+    }
 
     fun setEditingCanvas(canvas: OverlayCanvas) = synchronized(lock) {
         if (_editing.value == canvas) return@synchronized

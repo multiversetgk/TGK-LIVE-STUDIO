@@ -643,6 +643,49 @@ fun LiveStudioScreen(
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Facecam (game ke upar apna camera)",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TgkPalette.TextPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        androidx.compose.material3.Switch(
+                            checked = state.controls.facecamOn,
+                            onCheckedChange = { viewModel.setFacecam(it) },
+                        )
+                    }
+                    if (state.controls.facecamOn) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = viewModel::rotateFacecam) { Text("Rotate ${state.controls.facecamRotation}°") }
+                            OutlinedButton(onClick = viewModel::toggleFacecamMirror) {
+                                Text(if (state.controls.facecamMirror) "Mirror ON" else "Mirror OFF")
+                            }
+                            OutlinedButton(onClick = viewModel::flipFacecamCamera) {
+                                Text(if (state.controls.facecamFront) "Front" else "Back")
+                            }
+                        }
+                    }
+                    Text(
+                        text = "Scene edit me Facecam ko drag/resize karo (16:9 aur 9:16 me alag jagah). Camera ulta/tedha dikhe to Rotate dabao.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TgkPalette.TextSecondary,
+                    )
+                }
+            }
+        }
+
+        item {
+            Surface(
+                color = TgkPalette.SurfacePanel,
+                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(

@@ -44,6 +44,7 @@ object OverlayMapping {
                         OverlayMediaType.IMAGE_PNG -> CreatorMediaSourceType.PNG
                         OverlayMediaType.ANIMATED_GIF -> CreatorMediaSourceType.GIF
                         OverlayMediaType.WEB -> CreatorMediaSourceType.PNG
+                        OverlayMediaType.FACECAM -> CreatorMediaSourceType.CAMERA
                     }
                 },
                 content = l.textContent,
