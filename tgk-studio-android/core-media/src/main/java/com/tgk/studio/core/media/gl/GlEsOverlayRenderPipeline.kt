@@ -40,6 +40,9 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         val lastUsedTimestampNs: Long,
     )
 
+    /** Set by the compositor while a facecam is enabled; drawn for layers whose source type is CAMERA. */
+    @Volatile var facecamSource: GlEsFacecamSource? = null
+
     @Volatile
     private var activeLayers: List<CreatorOverlayLayer> = emptyList()
     private var activePortraitLayers: List<CreatorOverlayLayer> = emptyList()
@@ -123,6 +126,21 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         for (layer in layers) {
             if (layer.sourceType == CreatorMediaSourceType.AUDIO_ASSET) continue
             val targetAspect = if (targetHeight > 0) targetWidth.toFloat() / targetHeight.toFloat() else 16f / 9f
+            if (layer.sourceType == CreatorMediaSourceType.CAMERA) {
+                val cam = facecamSource
+                if (cam != null && cam.hasFrame) {
+                    buildLayerTransformMatrix(layer, targetWidth, targetHeight)
+                    val boxAspect = (layer.widthPercent * targetWidth) / (layer.heightPercent * targetHeight)
+                    cam.draw(modelMatrix, layer.opacity, boxAspect)
+                    // The camera used its own program; restore the overlay program state for the next layer.
+                    GLES20.glUseProgram(overlayProgramId)
+                    GLES20.glEnableVertexAttribArray(aPosition)
+                    GLES20.glVertexAttribPointer(aPosition, 2, GLES20.GL_FLOAT, false, 0, quadVertices)
+                    GLES20.glEnableVertexAttribArray(aTexCoord)
+                    GLES20.glVertexAttribPointer(aTexCoord, 2, GLES20.GL_FLOAT, false, 0, quadTexCoords)
+                }
+                continue
+            }
             val textureId = ensureLayerTextureOnGlThread(layer, timestampNs, targetAspect)
             if (textureId == 0) continue
 

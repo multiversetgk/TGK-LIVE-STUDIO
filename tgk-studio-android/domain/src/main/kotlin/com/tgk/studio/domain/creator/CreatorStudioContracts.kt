@@ -26,6 +26,9 @@ enum class CreatorMediaSourceType {
     IMAGE_PLAYLIST,
     WEB_WIDGET,
     EXTERNAL_RTMP,
+
+    /** Live camera (facecam) drawn from the compositor's second video source. */
+    CAMERA,
 }
 
 @Serializable
@@ -395,6 +398,13 @@ object SourceCompatibilityManager {
                     )
                 }
             }
+
+            CreatorMediaSourceType.CAMERA -> SourceCompatibilityReport(
+                layerId = layer.id,
+                sourceType = layer.sourceType,
+                status = CompatibilityStatus.COMPATIBLE,
+                detail = "Live camera facecam rendered from a dedicated OES texture.",
+            )
 
             CreatorMediaSourceType.TEXT,
             CreatorMediaSourceType.LOGO -> SourceCompatibilityReport(

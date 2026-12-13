@@ -98,6 +98,7 @@ class MultiTargetGlEsSceneCompositor(
     private var privacyTextureId: Int = 0
     private var inputSurfaceTexture: SurfaceTexture? = null
     private var inputSurface: Surface? = null
+    private var facecamSource: GlEsFacecamSource? = null
 
     @Volatile private var masterSourceWidth: Int = 1920
     @Volatile private var masterSourceHeight: Int = 1080
@@ -245,6 +246,57 @@ class MultiTargetGlEsSceneCompositor(
             release()
         }
         return initResult
+    }
+
+    /**
+     * Creates the facecam camera surface (call after [startMasterScene]); feed it from a camera, and add a CAMERA
+     * overlay layer to place it. Returns null if the scene is not running.
+     */
+    fun enableFacecam(width: Int = 640, height: Int = 480, rotationDegrees: Int = 0, mirror: Boolean = true): Surface? {
+        val handler = glHandler ?: return null
+        var result: Surface? = null
+        val latch = CountDownLatch(1)
+        handler.post {
+            runCatching {
+                EGL14.eglMakeCurrent(eglDisplay, pbufferSurface, pbufferSurface, eglContext)
+                facecamSource?.releaseOnGlThread()
+                val src = GlEsFacecamSource()
+                src.rotationDegrees = rotationDegrees
+                src.mirror = mirror
+                result = src.initOnGlThread(width, height)
+                facecamSource = src
+                overlayRenderPipeline.facecamSource = src
+            }.onFailure { android.util.Log.e("TgkSceneGl", "facecam init failed: ${it.message}") }
+            latch.countDown()
+        }
+        latch.await(2, TimeUnit.SECONDS)
+        return result
+    }
+
+    fun disableFacecam() {
+        val handler = glHandler ?: return
+        handler.post {
+            overlayRenderPipeline.facecamSource = null
+            runCatching {
+                EGL14.eglMakeCurrent(eglDisplay, pbufferSurface, pbufferSurface, eglContext)
+                facecamSource?.releaseOnGlThread()
+            }
+            facecamSource = null
+        }
+    }
+
+    fun setFacecamBufferSize(width: Int, height: Int) {
+        facecamSource?.let {
+            it.bufferWidth = width
+            it.bufferHeight = height
+        }
+    }
+
+    fun setFacecamLook(rotationDegrees: Int, mirror: Boolean) {
+        facecamSource?.let {
+            it.rotationDegrees = rotationDegrees
+            it.mirror = mirror
+        }
     }
 
     fun attachOutputSurface(
@@ -524,6 +576,7 @@ class MultiTargetGlEsSceneCompositor(
             val ptsNs = if (candidate <= lastPtsNs) lastPtsNs + MIN_PTS_STEP_NS else candidate
             lastPtsNs = ptsNs
             lastRenderWallNs = nowNs
+            facecamSource?.updateOnGlThread()
             if (outputTargets.isEmpty()) return
 
             val usePrivacySlate = isPrivacyScreenActive
@@ -623,6 +676,9 @@ class MultiTargetGlEsSceneCompositor(
             GLES20.glDeleteProgram(privacyProgramId)
             privacyProgramId = 0
         }
+        overlayRenderPipeline.facecamSource = null
+        facecamSource?.releaseOnGlThread()
+        facecamSource = null
         overlayRenderPipeline.releaseOnGlThread()
         vtuberAndEffectsPipeline.releaseOnGlThread()
         if (eglDisplay != EGL14.EGL_NO_DISPLAY) {

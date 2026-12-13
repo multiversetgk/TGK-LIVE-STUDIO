@@ -181,7 +181,7 @@ fun OverlayEditCanvas(
                             dstSize = androidx.compose.ui.unit.IntSize(dw, dh),
                             alpha = l.opacity,
                         )
-                    } else if (l.mediaType == OverlayMediaType.TEXT || l.mediaType == OverlayMediaType.WEB) {
+                    } else if (l.mediaType == OverlayMediaType.TEXT || l.mediaType == OverlayMediaType.WEB || l.mediaType == OverlayMediaType.FACECAM) {
                         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                             color = android.graphics.Color.WHITE
                             alpha = (l.opacity * 255).toInt()
@@ -189,7 +189,7 @@ fun OverlayEditCanvas(
                             isFakeBoldText = true
                             setShadowLayer(4f, 0f, 0f, android.graphics.Color.BLACK)
                         }
-                        drawContext.canvas.nativeCanvas.drawText(if (l.mediaType == OverlayMediaType.WEB) "[HTML] ${l.title}" else l.textContent, left + 6f, top + bh * 0.55f, paint)
+                        drawContext.canvas.nativeCanvas.drawText(when (l.mediaType) { OverlayMediaType.WEB -> "[HTML] ${l.title}"; OverlayMediaType.FACECAM -> "[Facecam]"; else -> l.textContent }, left + 6f, top + bh * 0.55f, paint)
                         if (l.subtext.isNotBlank()) {
                             paint.textSize = (bh * 0.26f).coerceAtLeast(8f)
                             paint.isFakeBoldText = false

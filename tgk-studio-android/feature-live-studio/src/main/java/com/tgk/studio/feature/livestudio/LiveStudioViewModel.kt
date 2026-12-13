@@ -75,6 +75,10 @@ data class LiveStudioControlsState(
     /** Centre snap guides shown while dragging an overlay in the scene editor. */
     val snapGuideVertical: Boolean = false,
     val snapGuideHorizontal: Boolean = false,
+    val facecamOn: Boolean = false,
+    val facecamFront: Boolean = true,
+    val facecamRotation: Int = 0,
+    val facecamMirror: Boolean = true,
 )
 
 data class GameInfo(val packageName: String, val label: String, val isGame: Boolean)
@@ -621,6 +625,79 @@ class LiveStudioViewModel @Inject constructor(
         controls.update { it.copy(snapGuideVertical = guideV, snapGuideHorizontal = guideH) }
     }
 
+    // ---- Facecam ----
+    /** Turns the facecam on/off. It is a normal overlay layer (id ov-facecam), so Scene edit places it per canvas. */
+    fun setFacecam(enabled: Boolean) {
+        viewModelScope.launch {
+            if (enabled) {
+                when (val res = masterCapture.setFacecamEnabled(true)) {
+                    is TgkResult.Failure -> {
+                        controls.update { it.copy(facecamOn = false, statusNotice = res.error.userMessage) }
+                        return@launch
+                    }
+                    is TgkResult.Success -> Unit
+                }
+                masterCapture.setFacecamLook(controls.value.facecamRotation, controls.value.facecamMirror)
+                val has = overlayService.layouts.value.landscape.any { it.id == FACECAM_ID }
+                if (has) {
+                    overlayService.updateOnBothCanvases(FACECAM_ID) { it.copy(visible = true, locked = false) }
+                } else {
+                    overlayService.upsertOnBothCanvases(
+                        OverlayLayerModel(
+                            id = FACECAM_ID,
+                            title = "Facecam",
+                            mediaType = com.tgk.studio.domain.studio.OverlayMediaType.FACECAM,
+                            positionXPercent = 72f,
+                            positionYPercent = 60f,
+                            widthPercent = 24f,
+                            heightPercent = 36f,
+                        ),
+                        OverlayLayerModel(
+                            id = FACECAM_ID,
+                            title = "Facecam",
+                            mediaType = com.tgk.studio.domain.studio.OverlayMediaType.FACECAM,
+                            positionXPercent = 56f,
+                            positionYPercent = 68f,
+                            widthPercent = 40f,
+                            heightPercent = 17f,
+                        ),
+                    )
+                }
+                controls.update {
+                    it.copy(
+                        facecamOn = true,
+                        statusNotice = "Facecam ON. Scene edit me drag/resize karke jagah set karo. Ulta/tedha dikhe to Rotate dabao.",
+                    )
+                }
+            } else {
+                masterCapture.setFacecamEnabled(false)
+                overlayService.updateOnBothCanvases(FACECAM_ID) { it.copy(visible = false) }
+                controls.update { it.copy(facecamOn = false) }
+            }
+        }
+    }
+
+    fun rotateFacecam() {
+        val next = (controls.value.facecamRotation + 90) % 360
+        controls.update { it.copy(facecamRotation = next) }
+        masterCapture.setFacecamLook(next, controls.value.facecamMirror)
+    }
+
+    fun toggleFacecamMirror() {
+        val next = !controls.value.facecamMirror
+        controls.update { it.copy(facecamMirror = next) }
+        masterCapture.setFacecamLook(controls.value.facecamRotation, next)
+    }
+
+    fun flipFacecamCamera() {
+        val front = !controls.value.facecamFront
+        controls.update { it.copy(facecamFront = front, facecamMirror = front) }
+        viewModelScope.launch {
+            masterCapture.setFacecamFront(front)
+            masterCapture.setFacecamLook(controls.value.facecamRotation, front)
+        }
+    }
+
     /** Puts the TGK logo back (or shows it again) so it can be placed like any other layer. */
     fun addBrandLogo() {
         val existing = overlayService.layers.value.firstOrNull { it.id == "ov-logo" }
@@ -780,6 +857,7 @@ class LiveStudioViewModel @Inject constructor(
 }
 
 private const val GAME_OVERLAY_ID = "ov-game"
+private const val FACECAM_ID = "ov-facecam"
 
 private const val SNAP_PERCENT = 1.5f
 private const val MAX_GIF_BYTES = 25L * 1024 * 1024
