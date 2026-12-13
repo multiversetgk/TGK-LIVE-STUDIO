@@ -22,14 +22,18 @@ import com.tgk.studio.core.ui.theme.TgkPalette
 import com.tgk.studio.feature.settings.accounts.AccountsSection
 import com.tgk.studio.feature.settings.overlay.OverlaySettingsSection
 
-fun NavGraphBuilder.settingsScreen(layoutMode: StudioLayoutMode) {
+/** The PROFILE tab and the Settings route both open the same login + settings screen. */
+fun NavGraphBuilder.settingsScreen(layoutMode: StudioLayoutMode, onNavigate: (TgkRoute) -> Unit = {}) {
+    composable<TgkRoute.Profile> {
+        SettingsScreen(layoutMode = layoutMode, onNavigate = onNavigate)
+    }
     composable<TgkRoute.Settings> {
-        SettingsScreen(layoutMode = layoutMode)
+        SettingsScreen(layoutMode = layoutMode, onNavigate = onNavigate)
     }
 }
 
 @Composable
-fun SettingsScreen(layoutMode: StudioLayoutMode) {
+fun SettingsScreen(layoutMode: StudioLayoutMode, onNavigate: (TgkRoute) -> Unit = {}) {
     val pad = if (layoutMode == StudioLayoutMode.PHONE_PORTRAIT) 16.dp else 24.dp
 
     LazyColumn(
@@ -50,6 +54,41 @@ fun SettingsScreen(layoutMode: StudioLayoutMode) {
             )
         }
         item { OverlaySettingsSection() }
+
+        item {
+            Text(
+                "MORE",
+                style = MaterialTheme.typography.labelMedium,
+                color = TgkPalette.TextMuted,
+                modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+            )
+        }
+        listOf(
+            Triple("Creator Hub", "Templates, overlays aur creator tools", TgkRoute.CreatorHub),
+            Triple("Analytics", "Bitrate, dropped frames, battery", TgkRoute.Analytics),
+            Triple("Multi-Stream (stream key se)", "Custom RTMP ya manual stream key destinations", TgkRoute.Multistream),
+        ).forEach { (title, subtitle, route) ->
+            item {
+                Surface(
+                    onClick = { onNavigate(route) },
+                    color = TgkPalette.SurfacePanel,
+                    border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(title, style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
+                            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TgkPalette.TextSecondary)
+                        }
+                        Text(">", color = TgkPalette.TextMuted)
+                    }
+                }
+            }
+        }
 
         item {
             Text(

@@ -36,7 +36,6 @@ import com.tgk.studio.feature.audio.navigation.audioScreen
 import com.tgk.studio.feature.chat.navigation.chatScreen
 import com.tgk.studio.feature.home.navigation.creatorHubScreen
 import com.tgk.studio.feature.home.navigation.homeScreen
-import com.tgk.studio.feature.home.navigation.profileScreen
 import com.tgk.studio.feature.home.navigation.studioHubScreen
 import com.tgk.studio.feature.livestudio.navigation.gamingScreencastScreen
 import com.tgk.studio.feature.livestudio.navigation.livePreparationScreen
@@ -161,7 +160,6 @@ fun TgkNavHost(
         recordingsScreen(layoutMode = layoutMode)
         analyticsScreen(layoutMode = layoutMode)
         creatorHubScreen(layoutMode = layoutMode, onNavigate = onNavigate)
-        profileScreen(layoutMode = layoutMode, onNavigate = onNavigate)
-        settingsScreen(layoutMode = layoutMode)
+        settingsScreen(layoutMode = layoutMode, onNavigate = onNavigate)
     }
 }
