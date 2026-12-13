@@ -40,9 +40,10 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         val lastUsedTimestampNs: Long,
     )
 
-    @Volatile
     /** Set by the compositor while a facecam is enabled; drawn for layers whose source type is CAMERA. */
     @Volatile var facecamSource: GlEsFacecamSource? = null
+
+    @Volatile
     private var activeLayers: List<CreatorOverlayLayer> = emptyList()
     private var activePortraitLayers: List<CreatorOverlayLayer> = emptyList()
 
