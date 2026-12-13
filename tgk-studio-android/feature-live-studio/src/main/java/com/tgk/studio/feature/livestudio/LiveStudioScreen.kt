@@ -2,6 +2,7 @@ package com.tgk.studio.feature.livestudio
 
 import android.view.SurfaceView
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -668,6 +669,37 @@ fun LiveStudioScreen(
                             }
                         }
                     }
+
+                    Text(
+                        text = "Quick quality (ek tap)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TgkPalette.TextSecondary,
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val c = state.controls
+                        QualityPreset.entries.forEach { preset ->
+                            val selected = minOf(c.resolution.width, c.resolution.height) == preset.shortHeight &&
+                                c.fps == preset.fps && c.bitrateKbps == preset.bitrateKbps
+                            OutlinedButton(
+                                onClick = { viewModel.applyQualityPreset(preset) },
+                                border = BorderStroke(1.dp, if (selected) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
+                            ) {
+                                Text(
+                                    preset.label + if (preset == viewModel.recommendedPreset) " *" else "",
+                                    color = if (selected) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = "* = is phone ke liye recommended (${viewModel.recommendedPreset.label}: ${viewModel.recommendedPreset.hint}). " +
+                            "1080p60 mid-range phone par garam ya frame-drop kar sakta hai.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TgkPalette.TextMuted,
+                    )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val presets = if (state.controls.orientation == OutputOrientation.PORTRAIT_9_16) {
