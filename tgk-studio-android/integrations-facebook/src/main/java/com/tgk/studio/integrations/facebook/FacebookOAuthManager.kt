@@ -49,8 +49,21 @@ data class FacebookUserToken(
 @Singleton
 class FacebookOAuthManager @Inject constructor(
     private val httpClient: OkHttpClient,
-    private val config: FacebookOAuthConfig,
+    config: FacebookOAuthConfig,
 ) {
+    // An App ID typed in Settings applies immediately, without restarting the app.
+    private val baseConfig: FacebookOAuthConfig = config
+
+    @Volatile
+    private var config: FacebookOAuthConfig = config
+
+    /** Uses [appId] from now on; blank falls back to the build-time value. */
+    fun overrideAppId(appId: String?) {
+        config = if (appId.isNullOrBlank()) baseConfig else baseConfig.copy(appId = appId.trim().removePrefix("id"))
+    }
+
+    val currentAppId: String get() = config.appId
+
     fun buildPkceAuthorizationRequest(): TgkResult<AuthorizationRequest> {
         if (config.appId.isBlank()) {
             return TgkResult.Failure(

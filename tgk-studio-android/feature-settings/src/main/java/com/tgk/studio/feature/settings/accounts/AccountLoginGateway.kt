@@ -35,7 +35,7 @@ interface AccountLoginGateway {
     /** Client IDs currently typed in by the user (empty when the build-time value is used). */
     fun savedClientIds(): Pair<String, String>
 
-    /** Saves the public YouTube client id and Facebook app id; they apply after an app restart. */
+    /** Saves the public YouTube client id and Facebook app id; they apply immediately. */
     fun saveClientIds(youTubeClientId: String, facebookAppId: String)
 
     /** Finishes sign-in; success carries a short message for the user. */
