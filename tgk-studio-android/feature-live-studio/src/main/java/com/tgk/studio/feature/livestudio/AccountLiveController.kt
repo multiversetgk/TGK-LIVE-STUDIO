@@ -1,0 +1,263 @@
+package com.tgk.studio.feature.livestudio
+
+import com.tgk.studio.core.result.TgkError
+import com.tgk.studio.core.result.TgkResult
+import com.tgk.studio.domain.multioutput.DestinationPlatform
+import com.tgk.studio.domain.multioutput.MultiOutputEngine
+import com.tgk.studio.domain.multioutput.OutputConnectionStatus
+import com.tgk.studio.domain.multioutput.OutputDestinationConfig
+import com.tgk.studio.domain.multioutput.OutputEncodingProfile
+import com.tgk.studio.domain.multioutput.OutputOrientation
+import com.tgk.studio.domain.multioutput.OutputResolution
+import com.tgk.studio.domain.platform.BroadcastCreateRequest
+import com.tgk.studio.domain.platform.BroadcastLifecycleStatus
+import com.tgk.studio.domain.platform.BroadcastPrivacy
+import com.tgk.studio.domain.platform.PlatformAdapter
+import com.tgk.studio.domain.platform.PlatformAdapterRegistry
+import com.tgk.studio.domain.platform.PlatformBroadcast
+import com.tgk.studio.domain.platform.StreamIngestHealth
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** A logged-in YouTube channel or Facebook Page that can go live without a stream key. */
+data class LiveAccountOption(
+    val platform: DestinationPlatform,
+    val accountId: String,
+    val name: String,
+)
+
+enum class SessionPhase { CREATING, CONNECTING, WAITING_PLATFORM, LIVE, FAILED }
+
+data class AccountLiveSession(
+    val key: String,
+    val label: String,
+    val platform: DestinationPlatform,
+    val accountId: String,
+    val broadcastId: String,
+    val destinationId: String,
+    val phase: SessionPhase,
+    val message: String,
+    val watchUrl: String? = null,
+)
+
+data class AccountLiveUiState(
+    val accounts: List<LiveAccountOption> = emptyList(),
+    val sessions: List<AccountLiveSession> = emptyList(),
+    val working: Boolean = false,
+    val notice: String? = null,
+)
+
+/**
+ * "Login se Go Live": for each chosen YouTube channel / Facebook Page it creates the broadcast through the official
+ * API, receives the ingest address + stream key (encrypted straight into the Android Keystore, never shown or logged),
+ * starts the shared encoder output and then moves the broadcast to LIVE once the platform sees the video.
+ */
+@Singleton
+class AccountLiveController @Inject constructor(
+    private val registry: PlatformAdapterRegistry,
+    private val engine: MultiOutputEngine,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val _state = MutableStateFlow(AccountLiveUiState())
+    val state: StateFlow<AccountLiveUiState> = _state
+
+    private fun adapter(platform: DestinationPlatform): PlatformAdapter? =
+        (registry.requireAdapter(platform) as? TgkResult.Success)?.data
+
+    suspend fun refreshAccounts() {
+        val out = mutableListOf<LiveAccountOption>()
+        for (p in listOf(DestinationPlatform.YOUTUBE, DestinationPlatform.FACEBOOK_LIVE)) {
+            val list = (adapter(p)?.listAuthorizedAccounts() as? TgkResult.Success)?.data.orEmpty()
+            list.forEach { out += LiveAccountOption(p, it.accountId, it.displayName) }
+        }
+        _state.update { it.copy(accounts = out) }
+    }
+
+    fun isBusy(): Boolean = _state.value.working || _state.value.sessions.any { it.phase != SessionPhase.FAILED }
+
+    suspend fun start(
+        selected: List<LiveAccountOption>,
+        title: String,
+        privacy: BroadcastPrivacy,
+        alsoVertical: Boolean,
+        width: Int,
+        height: Int,
+        fps: Int,
+        bitrateKbps: Int,
+    ): TgkResult<Unit> {
+        if (selected.isEmpty()) return fail("Kam se kam ek account chuno (Settings > Accounts me login karo).")
+        val cleanTitle = title.trim().ifBlank { "TGK Live" }.take(95)
+        _state.update { it.copy(working = true, sessions = emptyList(), notice = "Broadcast ban raha hai…") }
+
+        val orientations = buildList {
+            add(OutputOrientation.LANDSCAPE_16_9)
+            if (alsoVertical) add(OutputOrientation.PORTRAIT_9_16)
+        }
+        var firstError: String? = null
+        for (acc in selected) {
+            val ad = adapter(acc.platform) ?: continue
+            for (orient in orientations) {
+                // Facebook Pages take a single landscape live; vertical doubles are a YouTube feature here.
+                if (orient == OutputOrientation.PORTRAIT_9_16 && acc.platform != DestinationPlatform.YOUTUBE) continue
+                val portrait = orient == OutputOrientation.PORTRAIT_9_16
+                val label = acc.name + if (portrait) " · 9:16" else ""
+                val w = if (portrait) minOf(width, height) else maxOf(width, height)
+                val h = if (portrait) maxOf(width, height) else minOf(width, height)
+                val req = BroadcastCreateRequest(
+                    title = if (portrait) "$cleanTitle (Vertical)" else cleanTitle,
+                    privacy = privacy,
+                    resolutionLabel = if (minOf(w, h) >= 1080) "1080p" else "720p",
+                    frameRateLabel = if (fps >= 60) "60fps" else "30fps",
+                )
+                val created = when (val r = ad.createBroadcast(acc.accountId, req)) {
+                    is TgkResult.Failure -> {
+                        if (firstError == null) firstError = "$label: ${r.error.userMessage}"
+                        continue
+                    }
+                    is TgkResult.Success -> r.data
+                }
+                val stream = created.boundStream
+                if (stream == null) {
+                    if (firstError == null) firstError = "$label: platform ne ingest address nahi diya."
+                    continue
+                }
+                val destId = "out-${UUID.randomUUID().toString().substring(0, 8)}"
+                // Aliases match the ones the platform adapters used when they encrypted the key.
+                val alias = when (acc.platform) {
+                    DestinationPlatform.YOUTUBE -> "tgk_yt_stream_${acc.accountId}_${stream.streamId}"
+                    else -> "tgk_fb_stream_${acc.accountId}_${created.broadcastId}"
+                }
+                val cfg = OutputDestinationConfig(
+                    id = destId,
+                    displayName = label,
+                    platform = acc.platform,
+                    adapterKey = if (acc.platform == DestinationPlatform.YOUTUBE) "youtube_live" else "facebook_live",
+                    accountOrPageId = acc.accountId,
+                    ingestUrl = stream.ingestionAddress,
+                    keystoreSecretAlias = alias,
+                    encryptedStreamKey = stream.encryptedStreamKeyRef,
+                    profile = OutputEncodingProfile(
+                        orientation = orient,
+                        resolution = OutputResolution(w, h),
+                        fps = fps,
+                        videoBitrateBps = bitrateKbps * 1_000,
+                    ),
+                    selectedForBatchStart = false,
+                )
+                val session = AccountLiveSession(
+                    key = destId,
+                    label = label,
+                    platform = acc.platform,
+                    accountId = acc.accountId,
+                    broadcastId = created.broadcastId,
+                    destinationId = destId,
+                    phase = SessionPhase.CONNECTING,
+                    message = "Encoder connect ho raha hai…",
+                    watchUrl = created.watchUrl,
+                )
+                when (val added = engine.addDestination(cfg)) {
+                    is TgkResult.Failure -> {
+                        if (firstError == null) firstError = "$label: ${added.error.userMessage}"
+                        runCatching { ad.endBroadcast(acc.accountId, created.broadcastId) }
+                        continue
+                    }
+                    is TgkResult.Success -> Unit
+                }
+                _state.update { it.copy(sessions = it.sessions + session) }
+                when (val started = engine.startOutput(destId)) {
+                    is TgkResult.Failure -> {
+                        if (firstError == null) firstError = "$label: ${started.error.userMessage}"
+                        setSession(destId) { it.copy(phase = SessionPhase.FAILED, message = started.error.userMessage) }
+                        runCatching { ad.endBroadcast(acc.accountId, created.broadcastId) }
+                        engine.removeDestination(destId)
+                    }
+                    is TgkResult.Success -> scope.launch { promoteToLive(ad, session, created) }
+                }
+            }
+        }
+        val anyStarted = _state.value.sessions.any { it.phase != SessionPhase.FAILED }
+        _state.update { it.copy(working = false, notice = if (anyStarted) null else firstError) }
+        return if (anyStarted) {
+            TgkResult.Success(Unit)
+        } else {
+            fail(firstError ?: "Live shuru nahi ho paaya.")
+        }
+    }
+
+    private fun fail(msg: String): TgkResult.Failure {
+        _state.update { it.copy(working = false, notice = msg) }
+        return TgkResult.Failure(TgkError.Validation(code = "ACCOUNT_LIVE_FAILED", userMessage = msg, field = "live"))
+    }
+
+    private fun setSession(key: String, change: (AccountLiveSession) -> AccountLiveSession) {
+        _state.update { st -> st.copy(sessions = st.sessions.map { if (it.key == key) change(it) else it }) }
+    }
+
+    /** Waits for the encoder to be connected, then lets the platform see video and switches the broadcast to LIVE. */
+    private suspend fun promoteToLive(ad: PlatformAdapter, s: AccountLiveSession, b: PlatformBroadcast) {
+        val connected = withTimeoutOrNull(45_000L) {
+            engine.snapshot.first { it.statuses[s.destinationId] is OutputConnectionStatus.Live }
+        }
+        if (connected == null) {
+            setSession(s.key) { it.copy(phase = SessionPhase.FAILED, message = "Encoder platform se connect nahi ho paaya (net/permission check karo).") }
+            return
+        }
+        setSession(s.key) { it.copy(phase = SessionPhase.WAITING_PLATFORM, message = "Video bhej raha hu, platform ke LIVE hone ka wait…") }
+
+        var testingTried = false
+        var activePolls = 0
+        repeat(60) { // about 3 minutes
+            if (_state.value.sessions.none { it.key == s.key }) return // stopped by the user
+            val snap = (ad.getBroadcastStatus(s.accountId, b.broadcastId) as? TgkResult.Success)?.data
+            if (snap != null) {
+                if (snap.lifecycleStatus == BroadcastLifecycleStatus.LIVE) {
+                    setSession(s.key) { it.copy(phase = SessionPhase.LIVE, message = "LIVE ho gaye!") }
+                    return
+                }
+                val active = snap.streamHealth == StreamIngestHealth.ACTIVE || snap.streamHealth == StreamIngestHealth.READY && activePolls > 3
+                if (snap.streamHealth == StreamIngestHealth.ACTIVE) activePolls++
+                if (active || s.platform == DestinationPlatform.FACEBOOK_LIVE) {
+                    if (s.platform == DestinationPlatform.YOUTUBE && snap.lifecycleStatus != BroadcastLifecycleStatus.TESTING && !testingTried) {
+                        testingTried = true
+                        ad.transitionBroadcast(s.accountId, b.broadcastId, BroadcastLifecycleStatus.TESTING)
+                    } else {
+                        ad.transitionBroadcast(s.accountId, b.broadcastId, BroadcastLifecycleStatus.LIVE)
+                    }
+                }
+            }
+            delay(3_000L)
+        }
+        setSession(s.key) {
+            it.copy(
+                phase = SessionPhase.FAILED,
+                message = "Platform ne LIVE confirm nahi kiya. YouTube Studio / Facebook me check karo (channel live ke liye enabled hona chahiye).",
+            )
+        }
+    }
+
+    /** Stops the encoder outputs we created, ends the broadcasts and forgets their (one-time) destinations. */
+    suspend fun finish() {
+        val sessions = _state.value.sessions
+        _state.update { it.copy(sessions = emptyList(), working = false) }
+        for (s in sessions) {
+            runCatching { engine.stopOutput(s.destinationId, "user_stopped_from_live_studio") }
+            if (s.phase != SessionPhase.FAILED || s.broadcastId.isNotBlank()) {
+                runCatching { adapter(s.platform)?.endBroadcast(s.accountId, s.broadcastId) }
+            }
+            runCatching { engine.removeDestination(s.destinationId) }
+        }
+    }
+
+    fun clearNotice() = _state.update { it.copy(notice = null) }
+}
