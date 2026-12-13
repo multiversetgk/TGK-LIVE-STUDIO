@@ -35,6 +35,9 @@ interface MasterCaptureController {
      */
     fun setMasterSizeHint(width: Int, height: Int) {}
 
+    /** Portrait games: the master capture is taller than wide (applies when the master starts next). */
+    fun setMasterPortrait(portrait: Boolean) {}
+
     /** Latest microphone level (dBFS) of the master capture, -96 when silent or not running. */
     val micLevelDbfs: kotlinx.coroutines.flow.StateFlow<Float>
         get() = kotlinx.coroutines.flow.MutableStateFlow(-96f)

@@ -504,6 +504,21 @@ fun LiveStudioScreen(
                             }
                         }
                     }
+                    if (state.controls.selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Game:", color = TgkPalette.TextSecondary, style = MaterialTheme.typography.labelMedium)
+                            listOf(false to "Landscape (aadi)", true to "Portrait (seedhi)").forEach { (portrait, label) ->
+                                val sel = state.controls.gamePortrait == portrait
+                                OutlinedButton(
+                                    onClick = { viewModel.setGameOrientation(portrait) },
+                                    enabled = acct.sessions.isEmpty(),
+                                    border = BorderStroke(1.dp, if (sel) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
+                                ) {
+                                    Text(label, color = if (sel) TgkPalette.NeonCyan else TgkPalette.TextSecondary, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
                     Row(
                         modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

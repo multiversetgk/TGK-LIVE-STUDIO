@@ -326,6 +326,17 @@ class StudioOverlayService {
         _layouts.value = OverlayLayouts(landscape, portrait)
     }
 
+    /** Changes the game screen layer of each canvas separately (their frames have different aspect ratios). */
+    fun updateScreenLayers(
+        landscapeChange: (OverlayLayerModel) -> OverlayLayerModel,
+        portraitChange: (OverlayLayerModel) -> OverlayLayerModel,
+    ) = synchronized(lock) {
+        landscape = landscape.map { if (it.id == SCREEN_LAYER_ID) landscapeChange(it) else it }
+        portrait = portrait.map { if (it.id == SCREEN_LAYER_ID) portraitChange(it) else it }
+        _layers.value = if (_editing.value == OverlayCanvas.LANDSCAPE) landscape else portrait
+        _layouts.value = OverlayLayouts(landscape, portrait)
+    }
+
     fun setEditingCanvas(canvas: OverlayCanvas) = synchronized(lock) {
         if (_editing.value == canvas) return@synchronized
         _editing.value = canvas
