@@ -179,6 +179,15 @@ class MediaCodecVideoEncoder(
         }
     }
 
+    /** Live bitrate change (no restart). Ignored when the encoder is not running. */
+    fun setBitrate(bitrateBps: Int) {
+        if (!running.get()) return
+        val params = android.os.Bundle().apply {
+            putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bitrateBps)
+        }
+        runCatching { codec?.setParameters(params) }
+    }
+
     fun requestKeyFrame() {
         if (!running.get()) return
         val params = android.os.Bundle().apply {

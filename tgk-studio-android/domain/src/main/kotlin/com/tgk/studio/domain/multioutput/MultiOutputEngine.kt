@@ -37,5 +37,8 @@ interface MultiOutputEngine {
     ) {}
 
     suspend fun applyAdaptiveSuggestion(suggestion: AdaptiveQualitySuggestion): TgkResult<Unit>
+
+    /** Scales the video bitrate of every running encoder to [percent] (20..100) of its profile, without restarting. */
+    suspend fun setLiveBitrateScalePercent(percent: Int) {}
     suspend fun release()
 }
