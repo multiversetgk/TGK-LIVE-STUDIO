@@ -154,6 +154,10 @@ class AndroidEncoderPipelineFactory @Inject constructor(
             videoEncoder.requestKeyFrame()
         }
 
+        override fun setVideoBitrateBps(bitrateBps: Int) {
+            videoEncoder.setBitrate(bitrateBps)
+        }
+
         override suspend fun stopAndRelease() {
             onRelease()
         }

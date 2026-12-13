@@ -79,6 +79,9 @@ data class LiveStudioControlsState(
     val facecamFront: Boolean = true,
     val facecamRotation: Int = 0,
     val facecamMirror: Boolean = true,
+    /** Lowers the bitrate by itself when the phone gets hot. */
+    val autoQuality: Boolean = true,
+    val autoQualityPercent: Int = 100,
 )
 
 data class GameInfo(val packageName: String, val label: String, val isGame: Boolean)
@@ -299,6 +302,7 @@ class LiveStudioViewModel @Inject constructor(
     private val controls = MutableStateFlow(LiveStudioControlsState())
 
     init {
+        startThermalGuard()
         // Restore last chosen game (if it is still installed).
         gamePrefs.getString("last_game_pkg", null)?.let { pkg ->
             runCatching {
@@ -723,6 +727,61 @@ class LiveStudioViewModel @Inject constructor(
                 .forEach { multiOutputEngine.stopOutput(it.id, "user_stopped_from_live_studio") }
             accountLive.finish()
             controls.update { it.copy(statusNotice = "Live band kar diya (broadcast end).") }
+        }
+    }
+
+    // ---- Thermal auto-quality ----
+    fun setAutoQuality(on: Boolean) {
+        controls.update { it.copy(autoQuality = on) }
+        gamePrefs.edit().putBoolean("auto_quality", on).apply()
+        if (!on) viewModelScope.launch { applyBitrateScale(100) }
+    }
+
+    private suspend fun applyBitrateScale(percent: Int) {
+        controls.update { it.copy(autoQualityPercent = percent) }
+        runCatching { multiOutputEngine.setLiveBitrateScalePercent(percent) }
+    }
+
+    /** Checks the phone temperature while live: steps the bitrate down fast when hot, back up slowly when cool. */
+    private fun startThermalGuard() {
+        controls.update { it.copy(autoQuality = gamePrefs.getBoolean("auto_quality", true)) }
+        viewModelScope.launch {
+            var coolReadings = 0
+            while (true) {
+                kotlinx.coroutines.delay(10_000L)
+                val live = uiState.value.multiOutput.statuses.values.any { it is OutputConnectionStatus.Live }
+                val current = controls.value.autoQualityPercent
+                if (!live || !controls.value.autoQuality) {
+                    if (current != 100) applyBitrateScale(100)
+                    coolReadings = 0
+                    continue
+                }
+                if (android.os.Build.VERSION.SDK_INT < 29) continue
+                val pm = appContext.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager ?: continue
+                val wanted = when (pm.currentThermalStatus) {
+                    android.os.PowerManager.THERMAL_STATUS_MODERATE -> 75
+                    android.os.PowerManager.THERMAL_STATUS_SEVERE -> 55
+                    android.os.PowerManager.THERMAL_STATUS_CRITICAL,
+                    android.os.PowerManager.THERMAL_STATUS_EMERGENCY,
+                    android.os.PowerManager.THERMAL_STATUS_SHUTDOWN,
+                    -> 40
+                    else -> 100
+                }
+                if (wanted < current) {
+                    coolReadings = 0
+                    applyBitrateScale(wanted)
+                    controls.update { it.copy(statusNotice = "Phone garam hai: bitrate auto $wanted% kar diya taaki stream na tute.") }
+                } else if (wanted > current) {
+                    coolReadings++
+                    if (coolReadings >= 3) {
+                        coolReadings = 0
+                        applyBitrateScale(wanted)
+                        controls.update { it.copy(statusNotice = "Phone thanda hua: bitrate wapas $wanted%.") }
+                    }
+                } else {
+                    coolReadings = 0
+                }
+            }
         }
     }
 

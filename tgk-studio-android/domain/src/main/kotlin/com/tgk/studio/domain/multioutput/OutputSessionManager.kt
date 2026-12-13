@@ -76,6 +76,10 @@ interface SharedEncoderPipelineHandle {
     val isHardwareAccelerated: Boolean
 
     fun requestKeyFrame()
+
+    /** Changes the encoder's target video bitrate while running (used for thermal / network auto-quality). */
+    fun setVideoBitrateBps(bitrateBps: Int) {}
+
     suspend fun stopAndRelease()
 }
 
@@ -412,6 +416,16 @@ class OutputSessionManager(
     override suspend fun release() {
         stopAllOutputs(reason = "engine_release")
         scope.cancel()
+    }
+
+    override suspend fun setLiveBitrateScalePercent(percent: Int) {
+        val scale = percent.coerceIn(20, 100)
+        stateMutex.withLock {
+            for (slot in activePipelines.values) {
+                val target = (slot.profile.videoBitrateBps.toLong() * scale / 100L).toInt().coerceAtLeast(300_000)
+                runCatching { slot.handle.setVideoBitrateBps(target) }
+            }
+        }
     }
 
     /**

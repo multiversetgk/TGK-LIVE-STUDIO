@@ -547,6 +547,21 @@ fun LiveStudioScreen(
                             }
                         }
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Auto quality", color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                if (state.controls.autoQualityPercent < 100) "Phone garam: bitrate ${state.controls.autoQualityPercent}% par"
+                                else "Phone garam ho to bitrate khud kam, thanda ho to wapas",
+                                color = TgkPalette.TextSecondary,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = state.controls.autoQuality,
+                            onCheckedChange = viewModel::setAutoQuality,
+                        )
+                    }
                     if (acct.sessions.isEmpty()) {
                         androidx.compose.material3.OutlinedTextField(
                             value = form.title,
