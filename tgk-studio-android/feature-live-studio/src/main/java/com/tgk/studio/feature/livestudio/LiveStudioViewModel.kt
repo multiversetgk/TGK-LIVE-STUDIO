@@ -79,6 +79,15 @@ data class LiveStudioControlsState(
 
 data class GameInfo(val packageName: String, val label: String, val isGame: Boolean)
 
+/** One-tap quality choices. Bitrates follow common platform recommendations (YouTube/Facebook live). */
+enum class QualityPreset(val label: String, val shortHeight: Int, val fps: Int, val bitrateKbps: Int, val hint: String) {
+    LIGHT_540P30("Light 540p30", 540, 30, 2000, "Kam net/purana phone"),
+    MID_720P30("Mid-range 720p30", 720, 30, 3500, "Mid-range phone ke liye safe"),
+    GAMING_720P60("Gaming 720p60", 720, 60, 6000, "Smooth gameplay"),
+    HD_1080P30("HD 1080p30", 1080, 30, 6000, "Sharp, kam motion"),
+    PRO_1080P60("Pro 1080p60", 1080, 60, 9000, "Flagship phone + fast net"),
+}
+
 enum class GamePendingAction { START_STREAM, START_RECORDING }
 
 data class LiveStudioUiState(
@@ -381,6 +390,30 @@ class LiveStudioViewModel @Inject constructor(
                 resolution = OutputResolution.defaultFor(orientation),
             )
         }
+    }
+
+    /** A preset that suits this phone: low-RAM / mid-range devices get 720p30, bigger ones 720p60. */
+    val recommendedPreset: QualityPreset by lazy {
+        val am = appContext.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val info = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        val gb = info.totalMem / (1024.0 * 1024.0 * 1024.0)
+        when {
+            gb <= 4.5 -> QualityPreset.LIGHT_540P30
+            gb <= 7.5 -> QualityPreset.MID_720P30
+            gb <= 11.5 -> QualityPreset.GAMING_720P60
+            else -> QualityPreset.HD_1080P30
+        }
+    }
+
+    fun applyQualityPreset(preset: QualityPreset) {
+        val portrait = controls.value.orientation == OutputOrientation.PORTRAIT_9_16
+        val resolution = when (preset.shortHeight) {
+            540 -> if (portrait) OutputResolution.SD_540P_PORTRAIT else OutputResolution.SD_540P_LANDSCAPE
+            720 -> if (portrait) OutputResolution.HD_720P_PORTRAIT else OutputResolution.HD_720P_LANDSCAPE
+            else -> if (portrait) OutputResolution.FHD_1080P_PORTRAIT else OutputResolution.FHD_1080P_LANDSCAPE
+        }
+        controls.update { it.copy(resolution = resolution, fps = preset.fps, bitrateKbps = preset.bitrateKbps) }
+        applyProfileToOutputs()
     }
 
     fun selectResolution(resolution: OutputResolution) {
