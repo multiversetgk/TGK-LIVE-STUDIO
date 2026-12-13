@@ -90,6 +90,8 @@ fun LiveStudioScreen(
         )
     }
 
+    var showAdvanced by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -367,7 +369,7 @@ fun LiveStudioScreen(
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Text(
-                                    text = if (state.isStreamingLive) "End Stream" else "Start Stream",
+                                    text = if (state.isStreamingLive) "End Stream" else "Start (stream key)",
                                     fontWeight = FontWeight.Bold,
                                 )
                             }
@@ -467,175 +469,6 @@ fun LiveStudioScreen(
         }
 
         item {
-            OverlayEditorPanel(
-                layers = state.overlayLayers,
-                onUpdate = viewModel::updateOverlay,
-                onRemove = viewModel::removeOverlay,
-                onAddText = viewModel::addTextOverlay,
-            )
-        }
-
-        // Connected Destinations Live Status Strip
-        item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = "Connected Destinations (${state.multiOutput.destinations.size})",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TgkPalette.TextPrimary,
-                    )
-                    if (state.multiOutput.destinations.isEmpty()) {
-                        Text(
-                            text = "No destinations configured yet. Add YouTube, Facebook Live, or Custom RTMP in Multi-Stream.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TgkPalette.TextSecondary,
-                        )
-                    } else {
-                        state.multiOutput.destinations.forEach { dest ->
-                            val status = state.multiOutput.statuses[dest.id]
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = "${dest.displayName} (${dest.profile.orientation.name})",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TgkPalette.TextPrimary,
-                                )
-                                Text(
-                                    text = status?.javaClass?.simpleName ?: "Idle",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (status is OutputConnectionStatus.Live) TgkPalette.SignalLive else TgkPalette.TextSecondary,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Live Scene Switcher
-        item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = "Live Scene Switcher",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TgkPalette.TextPrimary,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        state.sceneState.scenes.take(4).forEach { scene ->
-                            val active = scene.id == state.sceneState.activeSceneId
-                            OutlinedButton(
-                                onClick = { viewModel.switchSceneLive(scene.id) },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (active) TgkPalette.NeonCyan else TgkPalette.BorderHairline,
-                                ),
-                            ) {
-                                Text(
-                                    text = scene.name.take(14),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Video Source Selector (Camera Front / Back / Screen Capture)
-        item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = "Video Capture Source",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TgkPalette.TextPrimary,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            VideoSourceKind.CAMERA_BACK to "Back Cam",
-                            VideoSourceKind.CAMERA_FRONT to "Front Cam",
-                            VideoSourceKind.SCREEN_CAPTURE to "Screen Capture",
-                        ).forEach { (kind, label) ->
-                            val selected = state.controls.selectedVideoSource == kind
-                            OutlinedButton(
-                                onClick = { viewModel.selectVideoSource(kind) },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (selected) TgkPalette.NeonCyan else TgkPalette.BorderHairline,
-                                ),
-                            ) {
-                                Text(
-                                    text = label,
-                                    color = if (selected) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Resolution, Orientation, FPS & Bitrate Controls
-        if (state.controls.selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE) {
-            item {
-                Surface(
-                    color = TgkPalette.SurfacePanel,
-                    border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Kaunsa game live karna hai?", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            text = state.controls.selectedGame?.let { "Game: ${it.label}. Go Live dabane par ye game khud khul jayega." }
-                                ?: if (state.controls.skipGamePick) "Poori screen live hogi (koi game select nahi)." else "Abhi koi game select nahi hai.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TgkPalette.TextSecondary,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { viewModel.openGamePicker() },
-                                border = BorderStroke(1.dp, TgkPalette.NeonCyan),
-                            ) { Text(if (state.controls.selectedGame == null) "Game chuno" else "Game badlo", color = TgkPalette.NeonCyan) }
-                            if (state.controls.selectedGame != null) {
-                                TextButton(onClick = viewModel::clearGame) { Text("Hatao", color = TgkPalette.SignalCritical) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
             val acct by viewModel.accountLiveState.collectAsStateWithLifecycle()
             val form by viewModel.liveForm.collectAsStateWithLifecycle()
             androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.refreshLiveAccounts() }
@@ -650,10 +483,48 @@ fun LiveStudioScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "Login se Go Live (stream key nahi chahiye)",
-                        style = MaterialTheme.typography.titleSmall,
+                        text = "Go Live",
+                        style = MaterialTheme.typography.titleMedium,
                         color = TgkPalette.TextPrimary,
+                        fontWeight = FontWeight.Bold,
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            VideoSourceKind.SCREEN_CAPTURE to "Game (Screen)",
+                            VideoSourceKind.CAMERA_FRONT to "Front Cam",
+                            VideoSourceKind.CAMERA_BACK to "Back Cam",
+                        ).forEach { (kind, label) ->
+                            val sel = state.controls.selectedVideoSource == kind
+                            OutlinedButton(
+                                onClick = { viewModel.selectVideoSource(kind) },
+                                enabled = acct.sessions.isEmpty(),
+                                border = BorderStroke(1.dp, if (sel) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
+                            ) {
+                                Text(label, color = if (sel) TgkPalette.NeonCyan else TgkPalette.TextSecondary, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val qc = state.controls
+                        QualityPreset.entries.forEach { preset ->
+                            val sel = minOf(qc.resolution.width, qc.resolution.height) == preset.shortHeight &&
+                                qc.fps == preset.fps && qc.bitrateKbps == preset.bitrateKbps
+                            OutlinedButton(
+                                onClick = { viewModel.applyQualityPreset(preset) },
+                                enabled = acct.sessions.isEmpty(),
+                                border = BorderStroke(1.dp, if (sel) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
+                            ) {
+                                Text(
+                                    preset.label + if (preset == viewModel.recommendedPreset) " *" else "",
+                                    color = if (sel) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                    }
                     if (acct.accounts.isEmpty()) {
                         Text(
                             text = "Koi account connected nahi. Settings > Accounts me Google (YouTube) ya Facebook se login karo, phir yaha wapas aao.",
@@ -745,10 +616,84 @@ fun LiveStudioScreen(
                         Text(it, color = TgkPalette.SignalCritical, style = MaterialTheme.typography.bodySmall)
                     }
                     Text(
-                        text = "Game live karne ke liye: Video source = Screen capture, game chuno, phir Go Live. Stream key app khud banata hai aur kabhi dikhata nahi.",
+                        text = "Game live: \"Game (Screen)\" chuno, neeche game select karo, phir Go Live. * = is phone ke liye recommended. Stream key app khud banata hai, kabhi dikhata nahi.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TgkPalette.TextSecondary,
                     )
+                }
+            }
+        }
+
+        // Video Source Selector (Camera Front / Back / Screen Capture)
+        item {
+            Surface(
+                color = TgkPalette.SurfacePanel,
+                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Video Capture Source",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TgkPalette.TextPrimary,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            VideoSourceKind.CAMERA_BACK to "Back Cam",
+                            VideoSourceKind.CAMERA_FRONT to "Front Cam",
+                            VideoSourceKind.SCREEN_CAPTURE to "Screen Capture",
+                        ).forEach { (kind, label) ->
+                            val selected = state.controls.selectedVideoSource == kind
+                            OutlinedButton(
+                                onClick = { viewModel.selectVideoSource(kind) },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) TgkPalette.NeonCyan else TgkPalette.BorderHairline,
+                                ),
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Resolution, Orientation, FPS & Bitrate Controls
+        if (state.controls.selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE) {
+            item {
+                Surface(
+                    color = TgkPalette.SurfacePanel,
+                    border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Kaunsa game live karna hai?", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = state.controls.selectedGame?.let { "Game: ${it.label}. Go Live dabane par ye game khud khul jayega." }
+                                ?: if (state.controls.skipGamePick) "Poori screen live hogi (koi game select nahi)." else "Abhi koi game select nahi hai.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TgkPalette.TextSecondary,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { viewModel.openGamePicker() },
+                                border = BorderStroke(1.dp, TgkPalette.NeonCyan),
+                            ) { Text(if (state.controls.selectedGame == null) "Game chuno" else "Game badlo", color = TgkPalette.NeonCyan) }
+                            if (state.controls.selectedGame != null) {
+                                TextButton(onClick = viewModel::clearGame) { Text("Hatao", color = TgkPalette.SignalCritical) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -797,200 +742,221 @@ fun LiveStudioScreen(
         }
 
         item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
+            OutlinedButton(
+                onClick = { showAdvanced = !showAdvanced },
                 modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = "Encoding & Broadcast Profile",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TgkPalette.TextPrimary,
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            OutputOrientation.LANDSCAPE_16_9 to "16:9 Landscape",
-                            OutputOrientation.PORTRAIT_9_16 to "9:16 Portrait",
-                        ).forEach { (orient, label) ->
-                            val selected = state.controls.orientation == orient
-                            OutlinedButton(
-                                onClick = { viewModel.selectOrientation(orient) },
-                                border = BorderStroke(1.dp, if (selected) TgkPalette.ElectricBlue else TgkPalette.BorderHairline),
-                            ) {
-                                Text(
-                                    text = label,
-                                    color = if (selected) TgkPalette.ElectricBlue else TgkPalette.TextSecondary,
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = "Quick quality (ek tap)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TgkPalette.TextSecondary,
-                    )
-                    Row(
-                        modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        val c = state.controls
-                        QualityPreset.entries.forEach { preset ->
-                            val selected = minOf(c.resolution.width, c.resolution.height) == preset.shortHeight &&
-                                c.fps == preset.fps && c.bitrateKbps == preset.bitrateKbps
-                            OutlinedButton(
-                                onClick = { viewModel.applyQualityPreset(preset) },
-                                border = BorderStroke(1.dp, if (selected) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
-                            ) {
-                                Text(
-                                    preset.label + if (preset == viewModel.recommendedPreset) " *" else "",
-                                    color = if (selected) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = "* = is phone ke liye recommended (${viewModel.recommendedPreset.label}: ${viewModel.recommendedPreset.hint}). " +
-                            "1080p60 mid-range phone par garam ya frame-drop kar sakta hai.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TgkPalette.TextMuted,
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val presets = if (state.controls.orientation == OutputOrientation.PORTRAIT_9_16) {
-                            listOf(
-                                OutputResolution.SD_540P_PORTRAIT to "540p",
-                                OutputResolution.HD_720P_PORTRAIT to "720p",
-                                OutputResolution.FHD_1080P_PORTRAIT to "1080p",
-                            )
-                        } else {
-                            listOf(
-                                OutputResolution.SD_540P_LANDSCAPE to "540p",
-                                OutputResolution.HD_720P_LANDSCAPE to "720p",
-                                OutputResolution.FHD_1080P_LANDSCAPE to "1080p",
-                            )
-                        }
-                        presets.forEach { (res, label) ->
-                            val selected = state.controls.resolution == res
-                            OutlinedButton(
-                                onClick = { viewModel.selectResolution(res) },
-                                border = BorderStroke(1.dp, if (selected) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
-                            ) {
-                                Text(label, color = if (selected) TgkPalette.NeonCyan else TgkPalette.TextSecondary)
-                            }
-                        }
-
-                        listOf(30, 60).forEach { fps ->
-                            val selected = state.controls.fps == fps
-                            OutlinedButton(
-                                onClick = { viewModel.selectFps(fps) },
-                                border = BorderStroke(1.dp, if (selected) TgkPalette.AccentPurple else TgkPalette.BorderHairline),
-                            ) {
-                                Text("${fps}fps", color = if (selected) TgkPalette.AccentPurple else TgkPalette.TextSecondary)
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = "Target Video Bitrate: ${state.controls.bitrateKbps} kbps",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TgkPalette.TextSecondary,
-                    )
-                    Slider(
-                        value = state.controls.bitrateKbps.toFloat(),
-                        onValueChange = { viewModel.selectBitrateKbps(it.toInt()) },
-                        valueRange = 1500f..12000f,
-                    )
-                }
+                Text(
+                    if (showAdvanced) "Advanced settings band karo" else "Advanced settings (quality, audio, overlays, scenes, stream key)",
+                    color = TgkPalette.TextSecondary,
+                )
             }
         }
-
-        // Docked Audio Mixer & Microphone Selection
-        item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+        if (showAdvanced) {
+            item {
+                Surface(
+                    color = TgkPalette.SurfacePanel,
+                    border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = "Live Audio Mixer",
+                            text = "Encoding & Broadcast Profile",
                             style = MaterialTheme.typography.titleSmall,
                             color = TgkPalette.TextPrimary,
                         )
-                        OutlinedButton(onClick = viewModel::toggleMicMute) {
-                            Text(
-                                text = if (micBus?.isMuted == true) "Unmute Mic" else "Mute Mic",
-                                color = if (micBus?.isMuted == true) TgkPalette.SignalCritical else TgkPalette.NeonCyan,
-                            )
-                        }
-                    }
 
-                    val mics = state.audio.inputDevices.filter {
-                        it.category != AudioDeviceCategory.INTERNAL_DEVICE_AUDIO && it.isConnected
-                    }
-                    if (mics.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            mics.take(3).forEach { mic ->
-                                val selected = state.audio.selectedMicDeviceId == mic.deviceId
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                OutputOrientation.LANDSCAPE_16_9 to "16:9 Landscape",
+                                OutputOrientation.PORTRAIT_9_16 to "9:16 Portrait",
+                            ).forEach { (orient, label) ->
+                                val selected = state.controls.orientation == orient
                                 OutlinedButton(
-                                    onClick = { viewModel.selectMicrophone(mic.deviceId) },
+                                    onClick = { viewModel.selectOrientation(orient) },
+                                    border = BorderStroke(1.dp, if (selected) TgkPalette.ElectricBlue else TgkPalette.BorderHairline),
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) TgkPalette.ElectricBlue else TgkPalette.TextSecondary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Quick quality (ek tap)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TgkPalette.TextSecondary,
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val c = state.controls
+                            QualityPreset.entries.forEach { preset ->
+                                val selected = minOf(c.resolution.width, c.resolution.height) == preset.shortHeight &&
+                                    c.fps == preset.fps && c.bitrateKbps == preset.bitrateKbps
+                                OutlinedButton(
+                                    onClick = { viewModel.applyQualityPreset(preset) },
                                     border = BorderStroke(1.dp, if (selected) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
                                 ) {
                                     Text(
-                                        text = mic.displayName.take(18),
-                                        style = MaterialTheme.typography.labelSmall,
+                                        preset.label + if (preset == viewModel.recommendedPreset) " *" else "",
                                         color = if (selected) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
                                     )
                                 }
                             }
                         }
+                        Text(
+                            text = "* = is phone ke liye recommended (${viewModel.recommendedPreset.label}: ${viewModel.recommendedPreset.hint}). " +
+                                "1080p60 mid-range phone par garam ya frame-drop kar sakta hai.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TgkPalette.TextMuted,
+                        )
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val presets = if (state.controls.orientation == OutputOrientation.PORTRAIT_9_16) {
+                                listOf(
+                                    OutputResolution.SD_540P_PORTRAIT to "540p",
+                                    OutputResolution.HD_720P_PORTRAIT to "720p",
+                                    OutputResolution.FHD_1080P_PORTRAIT to "1080p",
+                                )
+                            } else {
+                                listOf(
+                                    OutputResolution.SD_540P_LANDSCAPE to "540p",
+                                    OutputResolution.HD_720P_LANDSCAPE to "720p",
+                                    OutputResolution.FHD_1080P_LANDSCAPE to "1080p",
+                                )
+                            }
+                            presets.forEach { (res, label) ->
+                                val selected = state.controls.resolution == res
+                                OutlinedButton(
+                                    onClick = { viewModel.selectResolution(res) },
+                                    border = BorderStroke(1.dp, if (selected) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
+                                ) {
+                                    Text(label, color = if (selected) TgkPalette.NeonCyan else TgkPalette.TextSecondary)
+                                }
+                            }
+
+                            listOf(30, 60).forEach { fps ->
+                                val selected = state.controls.fps == fps
+                                OutlinedButton(
+                                    onClick = { viewModel.selectFps(fps) },
+                                    border = BorderStroke(1.dp, if (selected) TgkPalette.AccentPurple else TgkPalette.BorderHairline),
+                                ) {
+                                    Text("${fps}fps", color = if (selected) TgkPalette.AccentPurple else TgkPalette.TextSecondary)
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Target Video Bitrate: ${state.controls.bitrateKbps} kbps",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TgkPalette.TextSecondary,
+                        )
+                        Slider(
+                            value = state.controls.bitrateKbps.toFloat(),
+                            onValueChange = { viewModel.selectBitrateKbps(it.toInt()) },
+                            valueRange = 1500f..12000f,
+                        )
                     }
-
-                    Text(
-                        text = "Microphone Volume: ${micBus?.volumePercent ?: 100}% (${"%.1f".format(micBus?.rmsDbfs ?: -96f)} dBFS)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TgkPalette.TextSecondary,
-                    )
-                    Slider(
-                        value = (micBus?.volumePercent ?: 100).toFloat(),
-                        onValueChange = { viewModel.setMicVolume(it.toInt()) },
-                        valueRange = 0f..150f,
-                    )
-
-                    Text(
-                        text = "Internal / Game Audio: ${gameBus?.volumePercent ?: 85}% ${if (gameBus?.isAvailable == false) "(Requires Android 10+ & Screen Capture)" else ""}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TgkPalette.TextSecondary,
-                    )
-                    Slider(
-                        value = (gameBus?.volumePercent ?: 85).toFloat(),
-                        onValueChange = { viewModel.setGameAudioVolume(it.toInt()) },
-                        enabled = gameBus?.isAvailable == true,
-                        valueRange = 0f..150f,
-                    )
                 }
             }
-        }
 
-        // Docked Unified Chat Panel (Official YouTube Live Chat & Meta Graph Live Comments)
-        if (state.controls.showChatPanel) {
+            // Docked Audio Mixer & Microphone Selection
+            item {
+                Surface(
+                    color = TgkPalette.SurfacePanel,
+                    border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Live Audio Mixer",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TgkPalette.TextPrimary,
+                            )
+                            OutlinedButton(onClick = viewModel::toggleMicMute) {
+                                Text(
+                                    text = if (micBus?.isMuted == true) "Unmute Mic" else "Mute Mic",
+                                    color = if (micBus?.isMuted == true) TgkPalette.SignalCritical else TgkPalette.NeonCyan,
+                                )
+                            }
+                        }
+
+                        val mics = state.audio.inputDevices.filter {
+                            it.category != AudioDeviceCategory.INTERNAL_DEVICE_AUDIO && it.isConnected
+                        }
+                        if (mics.isNotEmpty()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                mics.take(3).forEach { mic ->
+                                    val selected = state.audio.selectedMicDeviceId == mic.deviceId
+                                    OutlinedButton(
+                                        onClick = { viewModel.selectMicrophone(mic.deviceId) },
+                                        border = BorderStroke(1.dp, if (selected) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
+                                    ) {
+                                        Text(
+                                            text = mic.displayName.take(18),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Microphone Volume: ${micBus?.volumePercent ?: 100}% (${"%.1f".format(micBus?.rmsDbfs ?: -96f)} dBFS)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TgkPalette.TextSecondary,
+                        )
+                        Slider(
+                            value = (micBus?.volumePercent ?: 100).toFloat(),
+                            onValueChange = { viewModel.setMicVolume(it.toInt()) },
+                            valueRange = 0f..150f,
+                        )
+
+                        Text(
+                            text = "Internal / Game Audio: ${gameBus?.volumePercent ?: 85}% ${if (gameBus?.isAvailable == false) "(Requires Android 10+ & Screen Capture)" else ""}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TgkPalette.TextSecondary,
+                        )
+                        Slider(
+                            value = (gameBus?.volumePercent ?: 85).toFloat(),
+                            onValueChange = { viewModel.setGameAudioVolume(it.toInt()) },
+                            enabled = gameBus?.isAvailable == true,
+                            valueRange = 0f..150f,
+                        )
+                    }
+                }
+            }
+
+            item {
+                OverlayEditorPanel(
+                    layers = state.overlayLayers,
+                    onUpdate = viewModel::updateOverlay,
+                    onRemove = viewModel::removeOverlay,
+                    onAddText = viewModel::addTextOverlay,
+                )
+            }
+
+            // Connected Destinations Live Status Strip
             item {
                 Surface(
                     color = TgkPalette.SurfacePanel,
@@ -1002,30 +968,118 @@ fun LiveStudioScreen(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                        Text(
+                            text = "Connected Destinations (${state.multiOutput.destinations.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TgkPalette.TextPrimary,
+                        )
+                        if (state.multiOutput.destinations.isEmpty()) {
                             Text(
-                                text = "Live Chat Panel",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = TgkPalette.TextPrimary,
-                                fontWeight = FontWeight.SemiBold,
+                                text = "No destinations configured yet. Add YouTube, Facebook Live, or Custom RTMP in Multi-Stream.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TgkPalette.TextSecondary,
                             )
-                            TextButton(onClick = { onNavigate(TgkRoute.Chat) }) {
-                                Text("Full Chat Studio", color = TgkPalette.NeonCyan)
+                        } else {
+                            state.multiOutput.destinations.forEach { dest ->
+                                val status = state.multiOutput.statuses[dest.id]
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "${dest.displayName} (${dest.profile.orientation.name})",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TgkPalette.TextPrimary,
+                                    )
+                                    Text(
+                                        text = status?.javaClass?.simpleName ?: "Idle",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (status is OutputConnectionStatus.Live) TgkPalette.SignalLive else TgkPalette.TextSecondary,
+                                    )
+                                }
                             }
                         }
+                    }
+                }
+            }
+
+            // Live Scene Switcher
+            item {
+                Surface(
+                    color = TgkPalette.SurfacePanel,
+                    border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Text(
-                            text = if (state.isStreamingLive) {
-                                "Listening for authorized YouTube Live Chat and Facebook Page comments on active broadcast."
-                            } else {
-                                "Standby — Chat messages stream from official YouTube & Facebook APIs once broadcast goes live (zero synthetic messages)."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TgkPalette.TextSecondary,
+                            text = "Live Scene Switcher",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TgkPalette.TextPrimary,
                         )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            state.sceneState.scenes.take(4).forEach { scene ->
+                                val active = scene.id == state.sceneState.activeSceneId
+                                OutlinedButton(
+                                    onClick = { viewModel.switchSceneLive(scene.id) },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (active) TgkPalette.NeonCyan else TgkPalette.BorderHairline,
+                                    ),
+                                ) {
+                                    Text(
+                                        text = scene.name.take(14),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (active) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Docked Unified Chat Panel (Official YouTube Live Chat & Meta Graph Live Comments)
+            if (state.controls.showChatPanel) {
+                item {
+                    Surface(
+                        color = TgkPalette.SurfacePanel,
+                        border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Live Chat Panel",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TgkPalette.TextPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                TextButton(onClick = { onNavigate(TgkRoute.Chat) }) {
+                                    Text("Full Chat Studio", color = TgkPalette.NeonCyan)
+                                }
+                            }
+                            Text(
+                                text = if (state.isStreamingLive) {
+                                    "Listening for authorized YouTube Live Chat and Facebook Page comments on active broadcast."
+                                } else {
+                                    "Standby — Chat messages stream from official YouTube & Facebook APIs once broadcast goes live (zero synthetic messages)."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TgkPalette.TextSecondary,
+                            )
+                        }
                     }
                 }
             }
