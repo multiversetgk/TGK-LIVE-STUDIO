@@ -6,7 +6,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -28,11 +31,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tgk.studio.core.ui.theme.TgkPalette
 
-/** Connect / disconnect YouTube channels and Facebook Pages. */
+/** Login rows (Prism style): one tap on Google or Facebook, connected channels/pages listed under each. */
 @Composable
 fun AccountsSection(viewModel: AccountsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var pendingPlatform by rememberSaveable { mutableStateOf<String?>(null) }
+    var showSetup by rememberSaveable { mutableStateOf(false) }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val platform = pendingPlatform?.let { runCatching { LoginPlatform.valueOf(it) }.getOrNull() }
@@ -41,82 +45,42 @@ fun AccountsSection(viewModel: AccountsViewModel = hiltViewModel()) {
     }
 
     fun connect(platform: LoginPlatform) {
+        val issue = state.issues[platform]
+        if (issue != null) {
+            // First time: open the setup guide instead of a dead (disabled) button.
+            showSetup = true
+            viewModel.reportIssue(issue)
+            return
+        }
         val intent = viewModel.loginIntent(platform) ?: return
         pendingPlatform = platform.name
         launcher.launch(intent)
     }
 
-    Surface(
-        color = TgkPalette.SurfacePanel,
-        border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Connected Accounts", style = MaterialTheme.typography.titleSmall, color = TgkPalette.NeonCyan)
-            Text(
-                "YouTube channel ya Facebook Page se login karo taaki seedha Go Live ho sake.",
-                style = MaterialTheme.typography.bodySmall,
-                color = TgkPalette.TextSecondary,
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ProfileHeader(state.accounts)
+
+        SectionLabel("LOGIN")
+        LoginPlatform.entries.forEach { platform ->
+            val mine = state.accounts.filter { it.platform == platform }
+            PlatformLoginCard(
+                platform = platform,
+                accounts = mine,
+                busy = state.busy,
+                onConnect = { connect(platform) },
+                onDisconnect = viewModel::disconnect,
             )
+        }
 
-            LoginPlatform.entries.forEach { platform ->
-                val issue = state.issues[platform]
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Button(
-                        onClick = { connect(platform) },
-                        enabled = issue == null && !state.busy,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Connect ${platform.label}") }
-                    if (issue != null) {
-                        Text(issue, style = MaterialTheme.typography.labelSmall, color = TgkPalette.SignalWarning)
-                    }
-                }
-            }
-
-            var showSetup by rememberSaveable { mutableStateOf(state.issues.values.any { it != null }) }
-            TextButton(onClick = { showSetup = !showSetup }) {
-                Text(if (showSetup) "Login setup band karo" else "Login setup / guide (Client ID)", color = TgkPalette.NeonCyan)
-            }
-            if (showSetup) {
-                val saved = remember { viewModel.savedClientIds() }
-                var ytId by rememberSaveable { mutableStateOf(saved.first) }
-                var fbId by rememberSaveable { mutableStateOf(saved.second) }
-                Text(
-                    "Pehli baar setup: Google Cloud ka Android OAuth Client ID aur Meta ka App ID yahan paste karo " +
-                        "(ye secret nahi, public IDs hain).",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TgkPalette.TextSecondary,
-                )
-                OutlinedTextField(
-                    value = ytId,
-                    onValueChange = { ytId = it },
-                    label = { Text("YouTube/Google Client ID") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = fbId,
-                    onValueChange = { fbId = it },
-                    label = { Text("Facebook App ID") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedButton(
-                    onClick = { viewModel.saveClientIds(ytId, fbId) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Save IDs") }
-                Text(
-                    "Save ke baad app poori band karke dobara kholo, tab login chalega.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TgkPalette.TextSecondary,
-                )
-                LoginSetupGuide()
-            }
-
-            state.notice?.let { message ->
+        state.notice?.let { message ->
+            Surface(
+                color = TgkPalette.SurfacePanel,
+                border = BorderStroke(1.dp, if (state.noticeIsError) TgkPalette.SignalCritical else TgkPalette.SignalNominal),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -129,35 +93,169 @@ fun AccountsSection(viewModel: AccountsViewModel = hiltViewModel()) {
                     TextButton(onClick = viewModel::dismissNotice) { Text("OK") }
                 }
             }
+        }
+        if (state.busy) {
+            Text("Please wait…", style = MaterialTheme.typography.bodySmall, color = TgkPalette.TextMuted)
+        }
 
-            if (state.busy || state.loading) {
-                Text("Please wait…", style = MaterialTheme.typography.bodySmall, color = TgkPalette.TextMuted)
-            } else if (state.accounts.isEmpty()) {
-                Text("Abhi koi account connected nahi hai.", style = MaterialTheme.typography.bodySmall, color = TgkPalette.TextMuted)
+        TextButton(onClick = { showSetup = !showSetup }) {
+            Text(
+                if (showSetup) "Login setup band karo" else "Login setup (pehli baar: Client ID)",
+                color = TgkPalette.NeonCyan,
+            )
+        }
+        if (showSetup) {
+            Surface(
+                color = TgkPalette.SurfacePanel,
+                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val saved = remember { viewModel.savedClientIds() }
+                    var ytId by rememberSaveable { mutableStateOf(saved.first) }
+                    var fbId by rememberSaveable { mutableStateOf(saved.second) }
+                    Text(
+                        "Google Cloud ka Android OAuth Client ID aur Meta ka App ID yahan paste karo (ye public IDs hain, secret nahi). " +
+                            "Save karte hi login chalu, app restart ki zaroorat nahi.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TgkPalette.TextSecondary,
+                    )
+                    OutlinedTextField(
+                        value = ytId,
+                        onValueChange = { ytId = it },
+                        label = { Text("Google / YouTube Client ID") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = fbId,
+                        onValueChange = { fbId = it },
+                        label = { Text("Facebook App ID (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = { viewModel.saveClientIds(ytId, fbId) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Save") }
+                    LoginSetupGuide()
+                }
             }
+        }
+    }
+}
 
-            state.accounts.forEach { account ->
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = TgkPalette.TextMuted,
+        modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+    )
+}
+
+@Composable
+private fun Badge(letter: String, color: androidx.compose.ui.graphics.Color) {
+    androidx.compose.foundation.layout.Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(color),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(letter, color = androidx.compose.ui.graphics.Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+    }
+}
+
+/** Top card: who is logged in (or a hint to log in), like the profile row in Prism. */
+@Composable
+private fun ProfileHeader(accounts: List<ConnectedAccountUi>) {
+    Surface(
+        color = TgkPalette.SurfacePanel,
+        border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            val first = accounts.firstOrNull()
+            Badge(first?.name?.firstOrNull()?.uppercase() ?: "T", TgkPalette.ElectricBlue)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    first?.name ?: "TGK Studio",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TgkPalette.TextPrimary,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                )
+                Text(
+                    if (accounts.isEmpty()) "Login karo aur seedha live jao, stream key ki zaroorat nahi."
+                    else "${accounts.size} channel/page connected, Live tab se Go Live karo.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TgkPalette.TextSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlatformLoginCard(
+    platform: LoginPlatform,
+    accounts: List<ConnectedAccountUi>,
+    busy: Boolean,
+    onConnect: () -> Unit,
+    onDisconnect: (ConnectedAccountUi) -> Unit,
+) {
+    val isYt = platform == LoginPlatform.YOUTUBE
+    Surface(
+        color = TgkPalette.SurfacePanel,
+        border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Badge(if (isYt) "G" else "f", if (isYt) androidx.compose.ui.graphics.Color(0xFFE53935) else androidx.compose.ui.graphics.Color(0xFF1877F2))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (isYt) "Google (YouTube)" else "Facebook",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TgkPalette.TextPrimary,
+                    )
+                    Text(
+                        if (accounts.isEmpty()) {
+                            if (isYt) "Apne YouTube channel par live jao" else "Apne Facebook Page par live jao"
+                        } else {
+                            "${accounts.size} connected"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TgkPalette.TextSecondary,
+                    )
+                }
+                Button(onClick = onConnect, enabled = !busy) { Text(if (accounts.isEmpty()) "Login" else "+ Add") }
+            }
+            accounts.forEach { account ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "${account.platform.label}: ${account.name}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TgkPalette.TextPrimary,
-                        )
+                        Text(account.name, style = MaterialTheme.typography.bodyMedium, color = TgkPalette.TextPrimary)
                         Text(
                             listOf(account.statusLabel, account.detail).filter { it.isNotBlank() }.joinToString(" · "),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (account.needsAttention) TgkPalette.SignalWarning else TgkPalette.TextSecondary,
                         )
                     }
-                    OutlinedButton(
-                        onClick = { viewModel.disconnect(account) },
-                        enabled = !state.busy,
-                    ) { Text("Disconnect") }
+                    TextButton(onClick = { onDisconnect(account) }, enabled = !busy) {
+                        Text("Logout", color = TgkPalette.SignalCritical)
+                    }
                 }
             }
         }

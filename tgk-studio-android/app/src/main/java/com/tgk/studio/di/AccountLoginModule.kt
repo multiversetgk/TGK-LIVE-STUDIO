@@ -47,9 +47,9 @@ class AppAccountLoginGateway @Inject constructor(
 
     override fun loginIssue(platform: LoginPlatform): String? = when (platform) {
         LoginPlatform.YOUTUBE ->
-            if (youTubeConfig.clientId.isBlank()) "Is build me YouTube Client ID set nahi hai (YOUTUBE_ANDROID_CLIENT_ID)." else null
+            if (youTubeOAuth.currentClientId.isBlank()) "Google Client ID abhi set nahi hai. Neeche 'Login setup' me paste karo." else null
         LoginPlatform.FACEBOOK ->
-            if (facebookConfig.appId.isBlank()) "Is build me Facebook App ID set nahi hai (FACEBOOK_APP_ID)." else null
+            if (facebookOAuth.currentAppId.isBlank()) "Facebook App ID abhi set nahi hai. Neeche 'Login setup' me paste karo." else null
     }
 
     override suspend fun accounts(): List<ConnectedAccountUi> {
@@ -101,6 +101,9 @@ class AppAccountLoginGateway @Inject constructor(
             .putString("youtube_client_id", youTubeClientId.trim())
             .putString("facebook_app_id", facebookAppId.trim())
             .apply()
+        // Applies right away: no app restart needed.
+        youTubeOAuth.overrideClientId(youTubeClientId)
+        facebookOAuth.overrideAppId(facebookAppId)
     }
 
     override suspend fun handleLoginResult(platform: LoginPlatform, data: Intent?): TgkResult<String> {

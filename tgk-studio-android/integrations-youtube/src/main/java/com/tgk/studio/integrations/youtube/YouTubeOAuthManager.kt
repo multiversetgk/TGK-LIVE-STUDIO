@@ -51,9 +51,22 @@ interface YouTubeOAuthClient {
 @Singleton
 class YouTubeOAuthManager(
     private val httpClient: OkHttpClient,
-    private val config: YouTubeOAuthConfig,
+    config: YouTubeOAuthConfig,
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
 ) : YouTubeOAuthClient {
+
+    // A Client ID typed in Settings applies immediately, without restarting the app.
+    private val baseConfig: YouTubeOAuthConfig = config
+
+    @Volatile
+    private var config: YouTubeOAuthConfig = config
+
+    /** Uses [clientId] from now on; blank falls back to the build-time value. */
+    fun overrideClientId(clientId: String?) {
+        config = if (clientId.isNullOrBlank()) baseConfig else baseConfig.copy(clientId = clientId.trim())
+    }
+
+    val currentClientId: String get() = config.clientId
 
     @Inject
     constructor(

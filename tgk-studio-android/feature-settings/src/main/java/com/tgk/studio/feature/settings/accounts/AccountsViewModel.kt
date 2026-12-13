@@ -91,8 +91,11 @@ class AccountsViewModel @Inject constructor(
 
     fun saveClientIds(youTubeClientId: String, facebookAppId: String) {
         gateway.saveClientIds(youTubeClientId, facebookAppId)
-        showNotice("Save ho gaya. App ko poora band karke (recents se hata ke) dobara kholo, phir Connect dabao.", isError = false)
+        _state.update { it.copy(issues = LoginPlatform.entries.associateWith { p -> gateway.loginIssue(p) }) }
+        showNotice("Save ho gaya. Ab seedha Login dabao.", isError = false)
     }
+
+    fun reportIssue(message: String) = showNotice(message, isError = true)
 
     fun dismissNotice() = _state.update { it.copy(notice = null) }
 
