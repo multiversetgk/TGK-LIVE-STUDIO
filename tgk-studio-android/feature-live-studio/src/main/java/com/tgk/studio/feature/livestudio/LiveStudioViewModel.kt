@@ -304,6 +304,25 @@ class LiveStudioViewModel @Inject constructor(
     private val controls = MutableStateFlow(LiveStudioControlsState())
 
     init {
+        // Home's "Game Live" / "Camera Live" buttons pick the video source for the Live screen.
+        viewModelScope.launch {
+            var lastNonce = 0
+            broadcastPrepService.draft.collect { d ->
+                if (d.launchNonce != lastNonce) {
+                    lastNonce = d.launchNonce
+                    when (d.streamingMode) {
+                        com.tgk.studio.domain.studio.BroadcastStreamingMode.SCREEN_GAME ->
+                            selectVideoSource(VideoSourceKind.SCREEN_CAPTURE)
+                        com.tgk.studio.domain.studio.BroadcastStreamingMode.CAMERA ->
+                            selectVideoSource(
+                                if (controls.value.selectedVideoSource == VideoSourceKind.CAMERA_BACK) VideoSourceKind.CAMERA_BACK
+                                else VideoSourceKind.CAMERA_FRONT,
+                            )
+                        else -> Unit
+                    }
+                }
+            }
+        }
         startThermalGuard()
         if (gamePrefs.getBoolean("game_portrait", false)) {
             controls.update { it.copy(gamePortrait = true) }

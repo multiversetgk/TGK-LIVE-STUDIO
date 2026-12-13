@@ -13,7 +13,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.ViewQuilt
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -23,9 +42,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -36,7 +52,6 @@ import com.tgk.studio.core.ui.navigation.StudioLayoutMode
 import com.tgk.studio.core.ui.navigation.TgkRoute
 import com.tgk.studio.core.ui.theme.TgkPalette
 import com.tgk.studio.domain.studio.BroadcastStreamingMode
-import com.tgk.studio.domain.ux.StudioExperienceMode
 
 @Composable
 fun HomeDashboardScreen(
@@ -45,16 +60,12 @@ fun HomeDashboardScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var experienceMode by rememberSaveable { mutableStateOf(StudioExperienceMode.EASY) }
-    var showDeviceDetails by rememberSaveable { mutableStateOf(false) }
-
     val horizontalPadding = when (layoutMode) {
         StudioLayoutMode.PHONE_PORTRAIT -> 16.dp
         StudioLayoutMode.PHONE_LANDSCAPE -> 20.dp
         StudioLayoutMode.TABLET_PORTRAIT, StudioLayoutMode.TABLET_LANDSCAPE -> 28.dp
     }
-
-    val isPro = experienceMode == StudioExperienceMode.PRO
+    val red = Color(0xFFE53935)
 
     LazyColumn(
         modifier = Modifier
@@ -63,7 +74,108 @@ fun HomeDashboardScreen(
             .padding(horizontal = horizontalPadding, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // 1. Clean TGK Live Hero: Start Live, One-Tap Setup, Camera, Screen, My Studio
+        // Top bar: logo, live badge, settings
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .background(TgkPalette.ElectricBlue.copy(alpha = 0.18f), RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("TGK", style = MaterialTheme.typography.labelLarge, color = TgkPalette.NeonCyan, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Text("TGK Studio", style = MaterialTheme.typography.titleLarge, color = TgkPalette.TextPrimary, fontWeight = FontWeight.Bold)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (state.isLive) {
+                        Text(
+                            text = "● LIVE",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .background(red, RoundedCornerShape(50))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(TgkPalette.SurfacePanel)
+                            .clickable { onNavigate(TgkRoute.Profile) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = TgkPalette.TextPrimary)
+                    }
+                }
+            }
+        }
+
+        // Hero: Go Live
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF1B2A55), Color(0xFF3B1E6B), Color(0xFF0E3B4F)))),
+            ) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(
+                        text = if (state.isLive) "Aap abhi Live ho" else "Live jao",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        text = if (state.isLive) state.streamConnectionLabel
+                        else "Google / Facebook login se, stream key ke bina. 16:9 aur 9:16 dono ek saath.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.8f),
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HeroButton(
+                            title = if (state.isLive) "Live screen" else "Game Live",
+                            icon = Icons.Outlined.SportsEsports,
+                            container = red,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            viewModel.prepareBroadcastMode(BroadcastStreamingMode.SCREEN_GAME)
+                            onNavigate(TgkRoute.LiveStudio)
+                        }
+                        HeroButton(
+                            title = "Camera Live",
+                            icon = Icons.Outlined.Videocam,
+                            container = Color.White.copy(alpha = 0.16f),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            viewModel.prepareBroadcastMode(BroadcastStreamingMode.CAMERA)
+                            onNavigate(TgkRoute.LiveStudio)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("16:9", "9:16", "Facecam", "Auto quality").forEach { tag ->
+                            Text(
+                                text = tag,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Login platforms
         item {
             Surface(
                 color = TgkPalette.SurfacePanel,
@@ -71,348 +183,132 @@ fun HomeDashboardScreen(
                 shape = MaterialTheme.shapes.large,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .background(
-                                        TgkPalette.ElectricBlue.copy(alpha = 0.18f),
-                                        RoundedCornerShape(10.dp),
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "TGK",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = TgkPalette.NeonCyan,
-                                    fontWeight = FontWeight.ExtraBold,
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = "TGK STUDIO",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = TgkPalette.TextPrimary,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(
-                                    text = experienceMode.displayName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TgkPalette.TextSecondary,
-                                )
-                            }
-                        }
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Live karne ki jagah", style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary)
+                        TextButton(onClick = { onNavigate(TgkRoute.Profile) }) { Text("Login", color = TgkPalette.NeonCyan) }
+                    }
+                    DestinationSummaryRow(
+                        label = "YouTube",
+                        detail = if (state.youtubeDestinationCount > 0) "${state.youtubeDestinationCount} connected" else "Login karo",
+                    )
+                    DestinationSummaryRow(
+                        label = "Facebook Live",
+                        detail = if (state.facebookDestinationCount > 0) "${state.facebookDestinationCount} page(s)" else "Login karo",
+                    )
+                    DestinationSummaryRow(
+                        label = "Custom RTMP",
+                        detail = if (state.customRtmpDestinationCount > 0) "${state.customRtmpDestinationCount} saved" else "Koi nahi",
+                    )
+                }
+            }
+        }
 
-                        // Easy / Pro mode toggle
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            StudioExperienceMode.entries.forEach { mode ->
-                                val selected = experienceMode == mode
+        // Quick tiles
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickTile("Scene edit", Icons.Outlined.ViewQuilt, Color(0xFF7C4DFF), Modifier.weight(1f)) { onNavigate(TgkRoute.Scenes) }
+                QuickTile("Overlays", Icons.Outlined.Layers, Color(0xFF00ACC1), Modifier.weight(1f)) { onNavigate(TgkRoute.Overlays) }
+                QuickTile("Chat", Icons.Outlined.Forum, Color(0xFF1E88E5), Modifier.weight(1f)) { onNavigate(TgkRoute.Chat) }
+                QuickTile("Multi", Icons.Outlined.Hub, Color(0xFF8E24AA), Modifier.weight(1f)) { onNavigate(TgkRoute.Multistream) }
+                QuickTile("Videos", Icons.Outlined.Movie, Color(0xFF546E7A), Modifier.weight(1f)) { onNavigate(TgkRoute.Recordings) }
+            }
+        }
+
+        // Device health
+        item {
+            Surface(
+                color = TgkPalette.SurfacePanel,
+                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Phone ki haalat", style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary)
+                    TelemetryStatusRow(
+                        label = "Microphone",
+                        value = "${state.activeMicName} · ${if (state.micPermissionGranted) "${"%.0f".format(state.micRmsDbfs)} dBFS" else "Permission chahiye"}",
+                        accent = TgkPalette.NeonCyan,
+                    )
+                    TelemetryStatusRow(label = "Network", value = state.networkQualityLabel, accent = TgkPalette.ElectricBlue)
+                    TelemetryStatusRow(
+                        label = "Temperature",
+                        value = state.deviceTemperatureLabel,
+                        accent = if (state.thermalHeadroomPercent >= 70) TgkPalette.NeonCyan else TgkPalette.SignalWarning,
+                    )
+                    TelemetryStatusRow(
+                        label = "Encoders",
+                        value = "${state.hardwareEncodersActive}/${state.hardwareEncodersMax}",
+                        accent = TgkPalette.AccentPurple,
+                    )
+                }
+            }
+        }
+
+        // Scenes
+        if (state.savedScenes.isNotEmpty()) {
+            item {
+                Surface(
+                    color = TgkPalette.SurfacePanel,
+                    border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("My Scenes (${state.savedScenes.size})", style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary)
+                            TextButton(onClick = { onNavigate(TgkRoute.Scenes) }) { Text("Edit", color = TgkPalette.NeonCyan) }
+                        }
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            state.savedScenes.forEach { scene ->
+                                val active = scene.id == state.activeSceneId
                                 OutlinedButton(
                                     onClick = {
-                                        experienceMode = mode
-                                        if (mode == StudioExperienceMode.PRO) {
-                                            showDeviceDetails = true
-                                        }
+                                        viewModel.selectSavedScene(scene.id)
+                                        onNavigate(TgkRoute.LiveStudio)
                                     },
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (selected) TgkPalette.NeonCyan else TgkPalette.BorderHairline,
-                                    ),
-                                    modifier = Modifier.height(34.dp),
+                                    border = BorderStroke(1.dp, if (active) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
                                 ) {
                                     Text(
-                                        text = if (mode == StudioExperienceMode.EASY) "Easy" else "Pro",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
-                                        fontWeight = FontWeight.SemiBold,
+                                        text = scene.name.take(18),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (active) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
+                                        maxLines = 1,
                                     )
                                 }
                             }
                         }
                     }
-
-                    Text(
-                        text = if (isPro) {
-                            "Manual bitrate, custom FPS, multi-platform streaming, and advanced audio controls."
-                        } else {
-                            "Pick Camera or Screen, choose your platform, and go live. Auto settings keep your video smooth."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TgkPalette.TextSecondary,
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Button(
-                            onClick = {
-                                viewModel.prepareBroadcastMode(BroadcastStreamingMode.CAMERA)
-                                onNavigate(TgkRoute.LivePreparation)
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = TgkPalette.ElectricBlue,
-                                contentColor = TgkPalette.TextPrimary,
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp),
-                        ) {
-                            Text(
-                                text = if (state.isLive) "Return Live" else "Start Live",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-
-                        if (!isPro) {
-                            OutlinedButton(
-                                onClick = {
-                                    viewModel.prepareBroadcastMode(BroadcastStreamingMode.CAMERA)
-                                    onNavigate(TgkRoute.LiveStudio)
-                                },
-                                border = BorderStroke(1.dp, TgkPalette.NeonCyan.copy(alpha = 0.6f)),
-                                modifier = Modifier.height(50.dp),
-                            ) {
-                                Text(
-                                    text = "One-Tap",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = TgkPalette.NeonCyan,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                    }
-
-                    // Familiar 3-card shortcut row: Camera | Screen | My Studio
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        ModeShortcutButton(
-                            title = "Camera",
-                            accent = TgkPalette.NeonCyan,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                viewModel.prepareBroadcastMode(BroadcastStreamingMode.CAMERA)
-                                onNavigate(TgkRoute.LivePreparation)
-                            },
-                        )
-                        ModeShortcutButton(
-                            title = "Screen",
-                            accent = TgkPalette.ElectricBlue,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                viewModel.prepareBroadcastMode(BroadcastStreamingMode.SCREEN_GAME)
-                                onNavigate(TgkRoute.LivePreparation)
-                            },
-                        )
-                        ModeShortcutButton(
-                            title = "My Studio",
-                            accent = TgkPalette.AccentPurple,
-                            modifier = Modifier.weight(1f),
-                            onClick = { onNavigate(TgkRoute.StudioHub) },
-                        )
-                    }
-
-                    // Expandable Device Readiness (keeps Home uncluttered in Easy Mode)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "${state.activeMicName} · ${state.networkQualityLabel}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TgkPalette.TextSecondary,
-                            maxLines = 1,
-                        )
-                        TextButton(onClick = { showDeviceDetails = !showDeviceDetails }) {
-                            Text(
-                                text = if (showDeviceDetails) "Hide details" else "Device details",
-                                color = TgkPalette.NeonCyan,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                    }
-
-                    if (showDeviceDetails) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            TelemetryStatusRow(
-                                label = "Microphone",
-                                value = "${state.activeMicName} · ${if (state.micPermissionGranted) "${"%.0f".format(state.micRmsDbfs)} dBFS" else "Permission needed"}",
-                                accent = TgkPalette.NeonCyan,
-                            )
-                            TelemetryStatusRow(
-                                label = "Network",
-                                value = state.networkQualityLabel,
-                                accent = TgkPalette.ElectricBlue,
-                            )
-                            TelemetryStatusRow(
-                                label = "Temperature",
-                                value = state.deviceTemperatureLabel,
-                                accent = if (state.thermalHeadroomPercent >= 70) TgkPalette.NeonCyan else TgkPalette.SignalWarning,
-                            )
-                        }
-                    }
                 }
             }
         }
 
-        // 2. Connected Platforms
+        // Recent streams
         item {
             Surface(
                 color = TgkPalette.SurfacePanel,
                 border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
+                shape = MaterialTheme.shapes.large,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Connected Platforms",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TgkPalette.TextPrimary,
-                        )
-                        TextButton(onClick = { onNavigate(TgkRoute.Multistream) }) {
-                            Text("Manage", color = TgkPalette.NeonCyan)
-                        }
-                    }
-                    DestinationSummaryRow(
-                        label = "YouTube",
-                        detail = if (state.youtubeDestinationCount > 0) "${state.youtubeDestinationCount} connected" else "Not connected",
-                    )
-                    DestinationSummaryRow(
-                        label = "Facebook Live",
-                        detail = if (state.facebookDestinationCount > 0) "${state.facebookDestinationCount} page(s)" else "Not connected",
-                    )
-                    DestinationSummaryRow(
-                        label = "Custom RTMP",
-                        detail = if (state.customRtmpDestinationCount > 0) "${state.customRtmpDestinationCount} saved" else "None added",
-                    )
-                }
-            }
-        }
-
-        // 3. Ready-Made Scenes / My Scenes
-        item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (isPro) "My Scenes (${state.savedScenes.size})" else "Ready-Made Scenes",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TgkPalette.TextPrimary,
-                        )
-                        TextButton(onClick = { onNavigate(TgkRoute.Scenes) }) {
-                            Text("Customize", color = TgkPalette.NeonCyan)
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        state.savedScenes.take(3).forEach { scene ->
-                            val active = scene.id == state.activeSceneId
-                            OutlinedButton(
-                                onClick = {
-                                    viewModel.selectSavedScene(scene.id)
-                                    onNavigate(TgkRoute.LiveStudio)
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (active) TgkPalette.NeonCyan else TgkPalette.BorderHairline,
-                                ),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(
-                                    text = scene.name.take(14),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Recent Streams & Recording Library
-        item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Recent Streams",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TgkPalette.TextPrimary,
-                        )
-                        TextButton(onClick = { onNavigate(TgkRoute.Recordings) }) {
-                            Text("Recordings", color = TgkPalette.NeonCyan)
-                        }
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Pichhli streams", style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary)
+                        TextButton(onClick = { onNavigate(TgkRoute.Recordings) }) { Text("Recordings", color = TgkPalette.NeonCyan) }
                     }
                     if (state.recentSessions.isEmpty()) {
                         Text(
-                            text = "No recent streams yet. Tap Start Live to begin your first stream.",
+                            text = "Abhi koi stream nahi. Upar Game Live dabao aur pehli stream shuru karo.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TgkPalette.TextSecondary,
                         )
                     } else {
                         state.recentSessions.take(3).forEach { session ->
-                            DestinationSummaryRow(
-                                label = session.title,
-                                detail = "${session.mode.displayName} · ${session.statusLabel}",
-                            )
+                            DestinationSummaryRow(label = session.title, detail = "${session.mode.displayName} · ${session.statusLabel}")
                         }
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    OutlinedButton(
-                        onClick = { onNavigate(TgkRoute.Recordings) },
-                        border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Open Recordings", color = TgkPalette.TextPrimary)
                     }
                 }
             }
@@ -421,24 +317,50 @@ fun HomeDashboardScreen(
 }
 
 @Composable
-private fun ModeShortcutButton(
+private fun HeroButton(
     title: String,
-    accent: androidx.compose.ui.graphics.Color,
+    icon: ImageVector,
+    container: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    OutlinedButton(
+    Button(
         onClick = onClick,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
-        modifier = modifier.height(48.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = Color.White),
+        modifier = modifier.height(54.dp),
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            color = accent,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
+        Icon(icon, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun QuickTile(
+    title: String,
+    icon: ImageVector,
+    color: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(color.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = color)
+        }
+        Text(title, style = MaterialTheme.typography.labelSmall, color = TgkPalette.TextSecondary, maxLines = 1)
     }
 }
 
