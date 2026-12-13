@@ -83,6 +83,15 @@ data class LiveStudioControlsState(
 
 data class GameInfo(val packageName: String, val label: String, val isGame: Boolean)
 
+data class GoLiveForm(
+    val selectedKeys: Set<String> = emptySet(),
+    val title: String = "",
+    val privacy: com.tgk.studio.domain.platform.BroadcastPrivacy = com.tgk.studio.domain.platform.BroadcastPrivacy.PUBLIC,
+    val alsoVertical: Boolean = false,
+)
+
+fun LiveAccountOption.formKey(): String = "${platform.name}:$accountId"
+
 /** One-tap quality choices. Bitrates follow common platform recommendations (YouTube/Facebook live). */
 enum class QualityPreset(val label: String, val shortHeight: Int, val fps: Int, val bitrateKbps: Int, val hint: String) {
     LIGHT_540P30("Light 540p30", 540, 30, 2000, "Kam net/purana phone"),
@@ -92,7 +101,7 @@ enum class QualityPreset(val label: String, val shortHeight: Int, val fps: Int, 
     PRO_1080P60("Pro 1080p60", 1080, 60, 9000, "Flagship phone + fast net"),
 }
 
-enum class GamePendingAction { START_STREAM, START_RECORDING }
+enum class GamePendingAction { START_STREAM, START_RECORDING, START_ACCOUNT_LIVE }
 
 data class LiveStudioUiState(
     val controls: LiveStudioControlsState = LiveStudioControlsState(),
@@ -179,6 +188,7 @@ class LiveStudioViewModel @Inject constructor(
     private val broadcastPrepService: BroadcastPreparationService,
     private val masterCapture: MasterCaptureController,
     private val localRecording: LocalRecordingController,
+    private val accountLive: AccountLiveController,
     val previewController: ScenePreviewController,
     private val secretProtector: StreamSecretProtector,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
@@ -230,6 +240,7 @@ class LiveStudioViewModel @Inject constructor(
         when (p) {
             GamePendingAction.START_STREAM -> toggleStreaming()
             GamePendingAction.START_RECORDING -> toggleLocalRecording()
+            GamePendingAction.START_ACCOUNT_LIVE -> goLiveWithAccounts()
             null -> Unit
         }
     }
@@ -492,6 +503,7 @@ class LiveStudioViewModel @Inject constructor(
                     .filter { it.adapterKey != RecordingPaths.ADAPTER_KEY }
                     .forEach { multiOutputEngine.stopOutput(it.id, "user_stopped_from_live_studio") }
                 mediaEngine.stopSession("user_stopped_from_live_studio")
+                accountLive.finish()
                 controls.update { it.copy(statusNotice = "Broadcast stopped cleanly.") }
             } else {
                 if (needsGamePick()) {
@@ -623,6 +635,85 @@ class LiveStudioViewModel @Inject constructor(
             )
         }
         controls.update { it.copy(snapGuideVertical = guideV, snapGuideHorizontal = guideH) }
+    }
+
+    // ---- Login se Go Live (no stream key) ----
+    val accountLiveState: StateFlow<AccountLiveUiState> = accountLive.state
+
+    private val _liveForm = MutableStateFlow(GoLiveForm())
+    val liveForm: StateFlow<GoLiveForm> = _liveForm
+
+    fun refreshLiveAccounts() {
+        viewModelScope.launch {
+            runCatching { accountLive.refreshAccounts() }
+            // Pre-select the only account so first-time users can just press Go Live.
+            val accounts = accountLive.state.value.accounts
+            if (_liveForm.value.selectedKeys.isEmpty() && accounts.size == 1) {
+                _liveForm.update { it.copy(selectedKeys = setOf(accounts.first().formKey())) }
+            }
+        }
+    }
+
+    fun toggleLiveAccount(option: LiveAccountOption) {
+        _liveForm.update {
+            val key = option.formKey()
+            it.copy(selectedKeys = if (key in it.selectedKeys) it.selectedKeys - key else it.selectedKeys + key)
+        }
+    }
+
+    fun setLiveTitle(title: String) = _liveForm.update { it.copy(title = title.take(95)) }
+
+    fun setLivePrivacy(privacy: com.tgk.studio.domain.platform.BroadcastPrivacy) = _liveForm.update { it.copy(privacy = privacy) }
+
+    fun setLiveAlsoVertical(on: Boolean) = _liveForm.update { it.copy(alsoVertical = on) }
+
+    fun goLiveWithAccounts() {
+        viewModelScope.launch {
+            val form = _liveForm.value
+            val chosen = accountLive.state.value.accounts.filter { it.formKey() in form.selectedKeys }
+            if (chosen.isEmpty()) {
+                controls.update { it.copy(statusNotice = "Pehle upar se channel/page chuno (login Settings > Accounts me hota hai).") }
+                return@launch
+            }
+            if (needsGamePick()) {
+                openGamePicker(GamePendingAction.START_ACCOUNT_LIVE)
+                return@launch
+            }
+            // Capture permissions first, so we never create an empty broadcast on YouTube/Facebook for nothing.
+            val capture = masterCapture.ensureStarted()
+            if (capture is TgkResult.Failure) {
+                controls.update { it.copy(statusNotice = capture.error.userMessage) }
+                return@launch
+            }
+            val c = controls.value
+            val res = accountLive.start(
+                selected = chosen,
+                title = form.title,
+                privacy = form.privacy,
+                alsoVertical = form.alsoVertical,
+                width = maxOf(c.resolution.width, c.resolution.height),
+                height = minOf(c.resolution.width, c.resolution.height),
+                fps = c.fps,
+                bitrateKbps = c.bitrateKbps,
+            )
+            when (res) {
+                is TgkResult.Failure -> controls.update { it.copy(statusNotice = res.error.userMessage) }
+                is TgkResult.Success -> {
+                    controls.update { it.copy(statusNotice = null) }
+                    launchSelectedGame()
+                }
+            }
+        }
+    }
+
+    fun stopAccountLive() {
+        viewModelScope.launch {
+            uiState.value.multiOutput.destinations
+                .filter { it.adapterKey != RecordingPaths.ADAPTER_KEY }
+                .forEach { multiOutputEngine.stopOutput(it.id, "user_stopped_from_live_studio") }
+            accountLive.finish()
+            controls.update { it.copy(statusNotice = "Live band kar diya (broadcast end).") }
+        }
     }
 
     // ---- Facecam ----

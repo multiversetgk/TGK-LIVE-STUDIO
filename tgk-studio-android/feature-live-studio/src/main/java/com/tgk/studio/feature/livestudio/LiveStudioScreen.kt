@@ -635,6 +635,124 @@ fun LiveStudioScreen(
         }
 
         item {
+            val acct by viewModel.accountLiveState.collectAsStateWithLifecycle()
+            val form by viewModel.liveForm.collectAsStateWithLifecycle()
+            androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.refreshLiveAccounts() }
+            Surface(
+                color = TgkPalette.SurfacePanel,
+                border = BorderStroke(1.dp, TgkPalette.NeonCyan),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Login se Go Live (stream key nahi chahiye)",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TgkPalette.TextPrimary,
+                    )
+                    if (acct.accounts.isEmpty()) {
+                        Text(
+                            text = "Koi account connected nahi. Settings > Accounts me Google (YouTube) ya Facebook se login karo, phir yaha wapas aao.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TgkPalette.TextSecondary,
+                        )
+                    } else {
+                        acct.accounts.forEach { a ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.Checkbox(
+                                    checked = a.formKey() in form.selectedKeys,
+                                    onCheckedChange = { viewModel.toggleLiveAccount(a) },
+                                    enabled = acct.sessions.isEmpty(),
+                                )
+                                Text(
+                                    text = (if (a.platform == com.tgk.studio.domain.multioutput.DestinationPlatform.YOUTUBE) "YouTube · " else "Facebook · ") + a.name,
+                                    color = TgkPalette.TextPrimary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                    }
+                    if (acct.sessions.isEmpty()) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = form.title,
+                            onValueChange = viewModel::setLiveTitle,
+                            label = { Text("Live ka title (khali = TGK Live)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                com.tgk.studio.domain.platform.BroadcastPrivacy.PUBLIC to "Public",
+                                com.tgk.studio.domain.platform.BroadcastPrivacy.UNLISTED to "Unlisted",
+                                com.tgk.studio.domain.platform.BroadcastPrivacy.PRIVATE to "Private",
+                            ).forEach { (priv, label) ->
+                                val sel = form.privacy == priv
+                                OutlinedButton(
+                                    onClick = { viewModel.setLivePrivacy(priv) },
+                                    border = BorderStroke(1.dp, if (sel) TgkPalette.ElectricBlue else TgkPalette.BorderHairline),
+                                ) { Text(label, color = if (sel) TgkPalette.ElectricBlue else TgkPalette.TextSecondary) }
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(
+                                checked = form.alsoVertical,
+                                onCheckedChange = viewModel::setLiveAlsoVertical,
+                            )
+                            Text(
+                                text = "9:16 vertical live bhi (sirf YouTube, alag video banta hai)",
+                                color = TgkPalette.TextSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        androidx.compose.material3.Button(
+                            onClick = viewModel::goLiveWithAccounts,
+                            enabled = !acct.working && acct.accounts.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = TgkPalette.NeonCyan,
+                                contentColor = TgkPalette.OnNeonCyan,
+                            ),
+                        ) { Text(if (acct.working) "Broadcast ban raha hai…" else "Go Live (login se)") }
+                    } else {
+                        acct.sessions.forEach { sess ->
+                            val color = when (sess.phase) {
+                                SessionPhase.LIVE -> TgkPalette.SignalLive
+                                SessionPhase.FAILED -> TgkPalette.SignalCritical
+                                else -> TgkPalette.NeonCyan
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(sess.label, color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                                Text(sess.message, color = color, style = MaterialTheme.typography.labelMedium)
+                                sess.watchUrl?.let {
+                                    Text(it, color = TgkPalette.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        androidx.compose.material3.Button(
+                            onClick = viewModel::stopAccountLive,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = TgkPalette.SignalCritical,
+                                contentColor = TgkPalette.TextPrimary,
+                            ),
+                        ) { Text("Live band karo (End)") }
+                    }
+                    acct.notice?.let {
+                        Text(it, color = TgkPalette.SignalCritical, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(
+                        text = "Game live karne ke liye: Video source = Screen capture, game chuno, phir Go Live. Stream key app khud banata hai aur kabhi dikhata nahi.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TgkPalette.TextSecondary,
+                    )
+                }
+            }
+        }
+
+        item {
             Surface(
                 color = TgkPalette.SurfacePanel,
                 border = BorderStroke(1.dp, TgkPalette.BorderHairline),
