@@ -146,8 +146,24 @@ class MultiTargetGlEsSceneCompositor(
         budgetMb: Int = 64,
         portraitLayers: List<CreatorOverlayLayer> = layers,
     ) {
+        screenRectLandscape = screenRectOf(layers)
+        screenRectPortrait = screenRectOf(portraitLayers)
         overlayRenderPipeline.updateLayers(layers, budgetMb, portraitLayers)
     }
+
+    /** Where the master capture (game screen) sits in an output, in percent of the output frame. */
+    private data class ScreenRect(val x: Float, val y: Float, val w: Float, val h: Float, val hidden: Boolean)
+
+    @Volatile private var screenRectLandscape: ScreenRect? = null
+    @Volatile private var screenRectPortrait: ScreenRect? = null
+    private val scratchMvp = FloatArray(16)
+    private val scratchTex = FloatArray(16)
+    private val scratchCrop = FloatArray(16)
+
+    private fun screenRectOf(layers: List<CreatorOverlayLayer>): ScreenRect? =
+        layers.firstOrNull { it.sourceType == com.tgk.studio.domain.creator.CreatorMediaSourceType.SCREEN }?.let {
+            ScreenRect(it.xPercent, it.yPercent, it.widthPercent * it.scale, it.heightPercent * it.scale, !it.visible)
+        }
 
     fun setVtuberAndEffectsState(avatar: VtuberAvatarState, effects: LiveEffectsState) {
         vtuberAndEffectsPipeline.updateState(avatar, effects)
@@ -605,8 +621,15 @@ class MultiTargetGlEsSceneCompositor(
                     GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, identityMatrix, 0)
                 } else {
                     GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
-                    GLES20.glUniformMatrix4fv(uMvpMatrix, 1, false, target.mvpMatrix, 0)
-                    GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, texMatrix, 0)
+                    val rect = if (target.height > target.width) screenRectPortrait else screenRectLandscape
+                    if (rect == null) {
+                        GLES20.glUniformMatrix4fv(uMvpMatrix, 1, false, target.mvpMatrix, 0)
+                        GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, texMatrix, 0)
+                    } else {
+                        fillScreenRectMatrices(rect, target.width, target.height)
+                        GLES20.glUniformMatrix4fv(uMvpMatrix, 1, false, scratchMvp, 0)
+                        GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, scratchTex, 0)
+                    }
                 }
 
                 GLES20.glEnableVertexAttribArray(aPosition)
@@ -614,7 +637,9 @@ class MultiTargetGlEsSceneCompositor(
                 GLES20.glEnableVertexAttribArray(aTexCoord)
                 GLES20.glVertexAttribPointer(aTexCoord, 2, GLES20.GL_FLOAT, false, 0, texCoordBuffer)
 
-                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                val screenHidden = !usePrivacySlate &&
+                    (if (target.height > target.width) screenRectPortrait else screenRectLandscape)?.hidden == true
+                if (!screenHidden) GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 
                 GLES20.glDisableVertexAttribArray(aPosition)
                 GLES20.glDisableVertexAttribArray(aTexCoord)
@@ -700,6 +725,26 @@ class MultiTargetGlEsSceneCompositor(
         eglContext = EGL14.EGL_NO_CONTEXT
         eglDisplay = EGL14.EGL_NO_DISPLAY
         eglConfig = null
+    }
+
+    /** MVP puts the master quad into the screen box; the tex matrix crops the capture to the box (cover fit). */
+    private fun fillScreenRectMatrices(rect: ScreenRect, targetW: Int, targetH: Int) {
+        val cx = (rect.x + rect.w / 2f) / 100f * 2f - 1f
+        val cy = 1f - (rect.y + rect.h / 2f) / 100f * 2f
+        Matrix.setIdentityM(scratchMvp, 0)
+        Matrix.translateM(scratchMvp, 0, cx, cy, 0f)
+        Matrix.scaleM(scratchMvp, 0, (rect.w / 100f).coerceAtLeast(0.001f), (rect.h / 100f).coerceAtLeast(0.001f), 1f)
+
+        val rectAspect = (rect.w * targetW) / (rect.h * targetH).coerceAtLeast(0.0001f)
+        val contentAspect = masterSourceWidth.toFloat() / masterSourceHeight.toFloat().coerceAtLeast(1f)
+        var cu = 1f
+        var cv = 1f
+        if (contentAspect > rectAspect) cu = rectAspect / contentAspect else cv = contentAspect / rectAspect
+        Matrix.setIdentityM(scratchCrop, 0)
+        Matrix.translateM(scratchCrop, 0, 0.5f, 0.5f, 0f)
+        Matrix.scaleM(scratchCrop, 0, cu, cv, 1f)
+        Matrix.translateM(scratchCrop, 0, -0.5f, -0.5f, 0f)
+        Matrix.multiplyMM(scratchTex, 0, texMatrix, 0, scratchCrop, 0)
     }
 
     private fun computeCenterCropMvp(

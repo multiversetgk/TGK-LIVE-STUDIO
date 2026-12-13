@@ -579,6 +579,10 @@ class LiveStudioViewModel @Inject constructor(
     }
 
     fun removeOverlay(id: String) {
+        if (id == com.tgk.studio.domain.studio.SCREEN_LAYER_ID) {
+            controls.update { it.copy(statusNotice = "Screen capture delete nahi hota. Isko chhupa sakte ho (switch) ya Fit/Fill kar sakte ho.") }
+            return
+        }
         overlayService.removeLayer(id)
         if (controls.value.selectedOverlayId == id) selectOverlay(null)
     }
@@ -627,12 +631,18 @@ class LiveStudioViewModel @Inject constructor(
             var y = rawY
             if (kotlin.math.abs(rawX + newW / 2f - 50f) < SNAP_PERCENT) { x = 50f - newW / 2f; guideV = true }
             if (kotlin.math.abs(rawY + newH / 2f - 50f) < SNAP_PERCENT) { y = 50f - newH / 2f; guideH = true }
+            val isScreen = l.mediaType == com.tgk.studio.domain.studio.OverlayMediaType.SCREEN
             l.copy(
                 positionXPercent = x,
                 positionYPercent = y,
                 scale = newScale,
-                rotationDegrees = l.rotationDegrees + rotationDeg,
+                // Like Prism: the captured screen cannot be rotated.
+                rotationDegrees = if (isScreen) 0f else l.rotationDegrees + rotationDeg,
             )
+        }
+        val sel = overlayService.layers.value.firstOrNull { it.id == id }
+        if (sel?.mediaType == com.tgk.studio.domain.studio.OverlayMediaType.SCREEN && kotlin.math.abs(rotationDeg) > 1f) {
+            controls.update { it.copy(statusNotice = "Screen capture rotate nahi hota.") }
         }
         controls.update { it.copy(snapGuideVertical = guideV, snapGuideHorizontal = guideH) }
     }
@@ -810,12 +820,36 @@ class LiveStudioViewModel @Inject constructor(
         selectOverlay("ov-logo")
     }
 
+    /**
+     * Puts the game screen into the edited canvas: [fill] = crop to cover the whole frame, otherwise show the whole
+     * game inside the frame (a band in 9:16). The game is assumed 16:9.
+     */
+    fun fitScreenLayer(fill: Boolean) {
+        val portrait = overlayService.editingCanvas.value == com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT
+        val frameAspect = if (portrait) 9f / 16f else 16f / 9f
+        val contentAspect = 16f / 9f
+        val widthFull = (contentAspect >= frameAspect) != fill
+        val w = if (widthFull) 100f else 100f * contentAspect / frameAspect
+        val h = if (widthFull) 100f * frameAspect / contentAspect else 100f
+        overlayService.updateLayer(com.tgk.studio.domain.studio.SCREEN_LAYER_ID) {
+            it.copy(
+                widthPercent = w,
+                heightPercent = h,
+                scale = 1f,
+                rotationDegrees = 0f,
+                positionXPercent = (100f - w) / 2f,
+                positionYPercent = (100f - h) / 2f,
+            )
+        }
+    }
+
     fun moveOverlayOrder(id: String, delta: Int) {
         overlayService.moveLayerOrder(id, delta)
     }
 
     fun duplicateSelectedOverlay() {
         val src = overlayService.layers.value.firstOrNull { it.id == controls.value.selectedOverlayId } ?: return
+        if (src.mediaType == com.tgk.studio.domain.studio.OverlayMediaType.SCREEN) return
         val copy = src.copy(
             id = "ov-${UUID.randomUUID().toString().substring(0, 6)}",
             title = "${src.title} copy".take(42),

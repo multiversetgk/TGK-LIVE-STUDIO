@@ -59,8 +59,29 @@ class StudioCompositionServicesTest {
         assertThat(clamped.positionXPercent).isEqualTo(0f)
 
         // Move gifLayer down one z-index
+        val before = service.layers.value.indexOfFirst { it.id == "ov-gif-1" }
         service.moveLayerOrder("ov-gif-1", -1)
-        assertThat(service.layers.value[1].id).isEqualTo("ov-gif-1")
+        assertThat(service.layers.value.indexOfFirst { it.id == "ov-gif-1" }).isEqualTo(before - 1)
+    }
+
+    @Test
+    fun `game screen layer stays at the bottom, cannot be deleted and may extend past the frame`() {
+        val service = StudioOverlayService()
+        assertThat(service.layers.value.first().id).isEqualTo(SCREEN_LAYER_ID)
+        service.setEditingCanvas(OverlayCanvas.PORTRAIT)
+        val portraitScreen = service.layers.value.first { it.id == SCREEN_LAYER_ID }
+        // 16:9 game as a band across a 9:16 frame.
+        assertThat(portraitScreen.widthPercent).isEqualTo(100f)
+        assertThat(portraitScreen.heightPercent).isWithin(0.1f).of(31.64f)
+
+        service.removeLayer(SCREEN_LAYER_ID)
+        assertThat(service.layers.value.any { it.id == SCREEN_LAYER_ID }).isTrue()
+
+        service.moveLayerOrder("ov-logo", -5)
+        assertThat(service.layers.value.first().id).isEqualTo(SCREEN_LAYER_ID)
+
+        service.updateLayer(SCREEN_LAYER_ID) { it.copy(positionXPercent = -150f) }
+        assertThat(service.layers.value.first { it.id == SCREEN_LAYER_ID }.positionXPercent).isEqualTo(-150f)
     }
 
     @Test

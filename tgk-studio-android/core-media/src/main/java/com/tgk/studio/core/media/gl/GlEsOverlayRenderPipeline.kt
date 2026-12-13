@@ -79,8 +79,8 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         budgetMb: Int = 64,
         portraitLayers: List<CreatorOverlayLayer> = layers,
     ) {
-        activeLayers = layers.filter { it.visible }.sortedBy { it.zIndex }
-        activePortraitLayers = portraitLayers.filter { it.visible }.sortedBy { it.zIndex }
+        activeLayers = layers.filter { it.visible && it.sourceType != CreatorMediaSourceType.SCREEN }.sortedBy { it.zIndex }
+        activePortraitLayers = portraitLayers.filter { it.visible && it.sourceType != CreatorMediaSourceType.SCREEN }.sortedBy { it.zIndex }
         activeMemoryPlan = GifAndVideoMemoryOptimizer.evaluateMemoryPlan(activeLayers + activePortraitLayers, budgetMb)
     }
 

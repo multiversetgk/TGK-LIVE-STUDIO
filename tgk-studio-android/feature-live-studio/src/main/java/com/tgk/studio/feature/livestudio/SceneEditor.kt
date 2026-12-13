@@ -256,11 +256,13 @@ private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, vi
                     OutlinedButton(onClick = { viewModel.updateOverlay(l.id) { it.copy(locked = !it.locked) } }, contentPadding = small) {
                         Text(if (l.locked) "Unlock" else "Lock")
                     }
-                    OutlinedButton(
-                        onClick = { viewModel.removeOverlay(l.id) },
-                        contentPadding = small,
-                        border = BorderStroke(1.dp, TgkPalette.SignalCritical),
-                    ) { Text("Delete", color = TgkPalette.SignalCritical) }
+                    if (l.mediaType != com.tgk.studio.domain.studio.OverlayMediaType.SCREEN) {
+                        OutlinedButton(
+                            onClick = { viewModel.removeOverlay(l.id) },
+                            contentPadding = small,
+                            border = BorderStroke(1.dp, TgkPalette.SignalCritical),
+                        ) { Text("Delete", color = TgkPalette.SignalCritical) }
+                    }
                 }
                 if (selected) {
                     OverlayToolbar(
@@ -281,6 +283,7 @@ private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, vi
                         onDelete = { viewModel.removeOverlay(l.id) },
                         onUpdate = viewModel::updateOverlay,
                         showAddButtons = false,
+                        onScreenFit = viewModel::fitScreenLayer,
                     )
                 }
             }
@@ -316,15 +319,17 @@ private fun SelectionHandles(
     val handleSize = 28.dp
     val half = with(LocalDensity.current) { handleSize.toPx() / 2f }
 
-    Box(
-        Modifier
-            .offset { IntOffset((del.x - half).toInt(), (del.y - half).toInt()) }
-            .size(handleSize)
-            .clip(CircleShape)
-            .background(Color.White)
-            .pointerInput(layer.id) { detectTapOnly(onDelete) },
-        contentAlignment = Alignment.Center,
-    ) { Text("X", color = Color.Black, fontWeight = FontWeight.Bold) }
+    if (layer.mediaType != com.tgk.studio.domain.studio.OverlayMediaType.SCREEN) {
+        Box(
+            Modifier
+                .offset { IntOffset((del.x - half).toInt(), (del.y - half).toInt()) }
+                .size(handleSize)
+                .clip(CircleShape)
+                .background(Color.White)
+                .pointerInput(layer.id) { detectTapOnly(onDelete) },
+            contentAlignment = Alignment.Center,
+        ) { Text("X", color = Color.Black, fontWeight = FontWeight.Bold) }
+    }
 
     val centerNow by rememberUpdatedState(Offset(cx, cy))
     val gripNow by rememberUpdatedState(grip)

@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -117,7 +118,7 @@ fun OverlayEditCanvas(
     val cyan = TgkPalette.NeonCyan
 
     Canvas(
-        modifier = modifier.pointerInput(Unit) {
+        modifier = modifier.clipToBounds().pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val w = size.width.toFloat()
@@ -168,7 +169,17 @@ fun OverlayEditCanvas(
             val top = size.height * l.positionYPercent / 100f
             val selected = l.id == selectedNow
             rotate(l.rotationDegrees, Offset(left + bw / 2f, top + bh / 2f)) {
-                if (drawContent) {
+                if (l.mediaType == OverlayMediaType.SCREEN) {
+                    if (drawContent) {
+                        drawRect(Color(0xFF14233F), topLeft = Offset(left, top), size = Size(bw, bh), alpha = if (l.visible) 1f else 0.25f)
+                        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = android.graphics.Color.argb(170, 255, 255, 255)
+                            textSize = (minOf(bw, bh) * 0.12f).coerceIn(10f, 40f)
+                            textAlign = android.graphics.Paint.Align.CENTER
+                        }
+                        drawContext.canvas.nativeCanvas.drawText("Screen capture", left + bw / 2f, top + bh / 2f, paint)
+                    }
+                } else if (drawContent) {
                     val bmp = bitmaps[l.id + "|" + l.assetUri]
                     if (bmp != null) {
                         // Same "contain" fit the stream renderer uses, so the editor matches the output.
@@ -234,6 +245,7 @@ fun OverlayToolbar(
     onUpdate: (String, (OverlayLayerModel) -> OverlayLayerModel) -> Unit,
     modifier: Modifier = Modifier,
     showAddButtons: Boolean = true,
+    onScreenFit: (fill: Boolean) -> Unit = {},
 ) {
     val selected = layers.firstOrNull { it.id == selectedId }
     val pad = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
@@ -253,7 +265,15 @@ fun OverlayToolbar(
             OutlinedButton(onClick = onAddImage, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) { Text("+ Image", color = TgkPalette.NeonCyan) }
             OutlinedButton(onClick = onAddWeb, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) { Text("+ HTML", color = TgkPalette.NeonCyan) }
             }
-            if (selected != null) {
+            if (selected != null && selected.mediaType == OverlayMediaType.SCREEN) {
+                OutlinedButton(onClick = { onScreenFit(false) }, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) {
+                    Text("Fit (poori game)", color = TgkPalette.NeonCyan)
+                }
+                OutlinedButton(onClick = { onScreenFit(true) }, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) {
+                    Text("Fill (bhar do)", color = TgkPalette.NeonCyan)
+                }
+                OutlinedButton(onClick = onCenter, contentPadding = pad) { Text("Center") }
+            } else if (selected != null) {
                 OutlinedButton(onClick = onDuplicate, contentPadding = pad) { Text("Copy") }
                 OutlinedButton(onClick = onFront, contentPadding = pad) { Text("Aage") }
                 OutlinedButton(onClick = onBack, contentPadding = pad) { Text("Peeche") }
@@ -289,7 +309,15 @@ fun OverlayToolbar(
                 )
             }
             LabeledSlider("Opacity", selected.opacity, 0f..1f) { v -> onUpdate(selected.id) { it.copy(opacity = v) } }
-            LabeledSlider("Rotation", selected.rotationDegrees, -180f..180f) { v -> onUpdate(selected.id) { it.copy(rotationDegrees = v) } }
+            if (selected.mediaType != OverlayMediaType.SCREEN) {
+                LabeledSlider("Rotation", selected.rotationDegrees, -180f..180f) { v -> onUpdate(selected.id) { it.copy(rotationDegrees = v) } }
+            } else {
+                Text(
+                    "Game screen: unlock karke drag karo, 2 ungli se bada/chhota. Rotate nahi hota. 16:9 aur 9:16 ka alag set hota hai.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TgkPalette.TextSecondary,
+                )
+            }
             LabeledSlider("Size", selected.scale, 0.25f..2.5f) { v -> onUpdate(selected.id) { it.copy(scale = v) } }
         }
     }
