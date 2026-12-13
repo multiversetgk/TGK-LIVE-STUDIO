@@ -86,6 +86,8 @@ data class BroadcastPreparationDraft(
     val currentStep: BroadcastPrepStep = BroadcastPrepStep.STREAMING_MODE,
     val streamingMode: BroadcastStreamingMode = BroadcastStreamingMode.CAMERA,
     val externalVideoAvailable: Boolean = false,
+    /** Bumped each time the Home screen asks for a mode, so the Live screen applies the source once per request. */
+    val launchNonce: Int = 0,
     val vtuberAvatarPreset: String = "TGK Cyber Rig (2D Mesh)",
     val selectedDestinationIds: Set<String> = emptySet(),
     val orientationMode: BroadcastOrientationMode = BroadcastOrientationMode.LANDSCAPE_16_9,
@@ -136,6 +138,7 @@ class BroadcastPreparationService {
             it.copy(
                 currentStep = BroadcastPrepStep.STREAMING_MODE,
                 streamingMode = mode,
+                launchNonce = it.launchNonce + 1,
                 orientationMode = defaultOrientation,
                 resolution = defaultResolution,
                 enableInternalDeviceAudio = mode == BroadcastStreamingMode.SCREEN_GAME,
