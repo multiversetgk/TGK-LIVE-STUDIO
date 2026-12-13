@@ -42,6 +42,15 @@ interface MasterCaptureController {
     /** Silences the microphone in the master mix (game audio keeps playing). */
     fun setMicMuted(muted: Boolean) {}
 
+    /** Mic level in the master mix, 0..150 percent (100 = unchanged). */
+    fun setMicVolumePercent(percent: Int) {}
+
+    /** Game/system audio level in the master mix, 0..150 percent (100 = unchanged). */
+    fun setGameVolumePercent(percent: Int) {}
+
+    /** Silences game/system audio in the master mix (mic keeps going). */
+    fun setGameMuted(muted: Boolean) {}
+
     /** Remembers the source for the next start and, if capture is running, hot-swaps it. */
     suspend fun switchVideoSource(source: com.tgk.studio.domain.streaming.VideoSourceKind): TgkResult<Unit> =
         TgkResult.Success(Unit)
