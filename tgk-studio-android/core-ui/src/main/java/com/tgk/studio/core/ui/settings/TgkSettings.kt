@@ -1,0 +1,25 @@
+package com.tgk.studio.core.ui.settings
+
+import android.content.Context
+
+/** App-wide switches that really change behaviour. Stored in one small preferences file, read where they apply. */
+object TgkSettings {
+    private const val FILE = "tgk_settings"
+    private const val AUTO_RECONNECT = "auto_reconnect"
+    private const val CONFIRM_STOP = "confirm_stop"
+    private const val KEEP_SCREEN_ON = "keep_screen_on"
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    /** Re-connect a dropped live output by itself (login se live). Default on. */
+    fun autoReconnect(context: Context): Boolean = prefs(context).getBoolean(AUTO_RECONNECT, true)
+    fun setAutoReconnect(context: Context, on: Boolean) = prefs(context).edit().putBoolean(AUTO_RECONNECT, on).apply()
+
+    /** Ask "Live band karein?" before ending a live. Default on. */
+    fun confirmStop(context: Context): Boolean = prefs(context).getBoolean(CONFIRM_STOP, true)
+    fun setConfirmStop(context: Context, on: Boolean) = prefs(context).edit().putBoolean(CONFIRM_STOP, on).apply()
+
+    /** Keep the phone screen awake while the Live screen is open. Default on. */
+    fun keepScreenOn(context: Context): Boolean = prefs(context).getBoolean(KEEP_SCREEN_ON, true)
+    fun setKeepScreenOn(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEEP_SCREEN_ON, on).apply()
+}

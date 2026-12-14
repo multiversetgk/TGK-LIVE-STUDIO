@@ -72,6 +72,7 @@ data class AccountLiveUiState(
  */
 @Singleton
 class AccountLiveController @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
     private val registry: PlatformAdapterRegistry,
     private val engine: MultiOutputEngine,
     private val tokenStore: PlatformTokenStore,
@@ -158,6 +159,11 @@ class AccountLiveController @Inject constructor(
                     ingestUrl = stream.ingestionAddress,
                     keystoreSecretAlias = alias,
                     encryptedStreamKey = stream.encryptedStreamKeyRef,
+                    reconnectPolicy = if (com.tgk.studio.core.ui.settings.TgkSettings.autoReconnect(appContext)) {
+                        com.tgk.studio.domain.streaming.ReconnectPolicy()
+                    } else {
+                        com.tgk.studio.domain.streaming.ReconnectPolicy(maxAttempts = 0)
+                    },
                     profile = OutputEncodingProfile(
                         orientation = orient,
                         resolution = OutputResolution(w, h),
