@@ -42,6 +42,10 @@ interface MasterCaptureController {
     val micLevelDbfs: kotlinx.coroutines.flow.StateFlow<Float>
         get() = kotlinx.coroutines.flow.MutableStateFlow(-96f)
 
+    /** Plain-language warning about audio capture (game sound blocked, Bluetooth mic quality), or null when all is fine. */
+    val audioNotice: kotlinx.coroutines.flow.StateFlow<String?>
+        get() = kotlinx.coroutines.flow.MutableStateFlow(null)
+
     /** Silences the microphone in the master mix (game audio keeps playing). */
     fun setMicMuted(muted: Boolean) {}
 

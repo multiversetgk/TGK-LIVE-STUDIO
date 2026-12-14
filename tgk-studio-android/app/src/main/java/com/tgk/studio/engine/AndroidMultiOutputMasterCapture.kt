@@ -57,6 +57,35 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
 
     private val _micLevelDbfs = kotlinx.coroutines.flow.MutableStateFlow(-96f)
     override val micLevelDbfs: kotlinx.coroutines.flow.StateFlow<Float> = _micLevelDbfs
+
+    private val _audioNotice = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    override val audioNotice: kotlinx.coroutines.flow.StateFlow<String?> = _audioNotice
+    private val internalSilence = com.tgk.studio.domain.audio.InternalAudioSilenceMonitor(minSustainedSilenceMs = 8_000L)
+    @Volatile private var gameAudioNotice: String? = null
+    @Volatile private var bluetoothNotice: String? = null
+
+    private fun publishAudioNotice() {
+        _audioNotice.value = listOfNotNull(gameAudioNotice, bluetoothNotice).joinToString("\n").ifBlank { null }
+    }
+
+    /** Looks at the chosen microphone: a Bluetooth call-profile (SCO) mic lowers audio quality on most phones. */
+    private fun checkBluetoothMic(preferredMicDeviceId: Int?) {
+        val am = context.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager
+        val micId = preferredMicDeviceId
+        val micIsSco = am != null && micId != null && am.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS)
+            .any { it.id == micId && it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+        @Suppress("DEPRECATION")
+        val scoOn = am?.isBluetoothScoOn == true
+        val (level, _) = com.tgk.studio.domain.audio.BluetoothRoutingSafetyAdvisor.evaluate(
+            routingMode = if (micIsSco) com.tgk.studio.domain.audio.AudioRoutingMode.BLUETOOTH_SCO_VOICE else com.tgk.studio.domain.audio.AudioRoutingMode.STANDARD_STUDIO,
+            bluetoothScoConnected = scoOn,
+            bluetoothA2dpConnected = false,
+        )
+        bluetoothNotice = if (level == com.tgk.studio.domain.audio.BluetoothVoiceDegradationLevel.HFP_SCO_LOW_QUALITY_WARNING) {
+            "Bluetooth mic call-mode me hai: awaaz ki quality kam ho sakti hai. Behtar awaaz ke liye wired ya USB-C mic use karo."
+        } else null
+        publishAudioNotice()
+    }
     @Volatile private var micMuted = false
     private var overlayJob: kotlinx.coroutines.Job? = null
 
@@ -388,6 +417,9 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
 
     private fun startMasterAudioLocked(): TgkResult<Unit> {
         val audioCfg = effectiveAudio()
+        internalSilence.reset()
+        gameAudioNotice = null
+        checkBluetoothMic(audioCfg.preferredMicDeviceId.takeIf { audioCfg.enableMicrophone })
         if (audioCfg.enableInternalAudio) {
             val internal = InternalAudioPlaybackCaptureEngine(context, dispatchers.io)
             val res = internal.start(
@@ -397,6 +429,15 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
                 channelCount = audioCfg.channelCount,
                 onChunk = { chunk ->
                     latestInternalPcm.set(chunk.samples)
+                    val silent = internalSilence.observeFrame(chunk.rmsDbfs, System.currentTimeMillis()) ==
+                        com.tgk.studio.domain.audio.InternalAudioCaptureStatus.SILENT_OR_RESTRICTED_BY_APP
+                    val wanted = if (silent) {
+                        "Game ki awaaz nahi aa rahi. Kuch games apni awaaz capture karne nahi dete (Android ka niyam). Mic chalu rakho ya game me sound check karo."
+                    } else null
+                    if (wanted != gameAudioNotice) {
+                        gameAudioNotice = wanted
+                        publishAudioNotice()
+                    }
                     if (!audioCfg.enableMicrophone) {
                         val gameOnly = AudioPcmMixer.mix(listOf(MixerInputChannel(chunk.samples, gameGainDb, gameMuted)))
                         val bytes = AudioPcmMixer.shortsToLittleEndianBytes(gameOnly)
@@ -457,6 +498,9 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         overlayJob = null
         webOverlayRenderer.stop()
         _micLevelDbfs.value = -96f
+        gameAudioNotice = null
+        bluetoothNotice = null
+        publishAudioNotice()
         runCatching { videoCaptureSource?.stopCapture() }
         videoCaptureSource = null
         masterSurface = null
