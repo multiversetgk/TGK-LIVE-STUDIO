@@ -322,6 +322,9 @@ class LiveStudioViewModel @Inject constructor(
     init {
         // Home's "Game Live" / "Camera Live" buttons pick the video source for the Live screen.
         viewModelScope.launch {
+            // Main.immediate runs this eagerly inside the constructor, before properties declared further down
+            // (uiState, ...) exist -> NullPointerException. Yield once so the constructor finishes first.
+            kotlinx.coroutines.yield()
             var lastNonce = 0
             broadcastPrepService.draft.collect { d ->
                 if (d.launchNonce != lastNonce) {
