@@ -29,8 +29,13 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,6 +96,9 @@ class FloatingGamingOverlayManager @Inject constructor(
     private val masterCapture: com.tgk.studio.domain.multioutput.MasterCaptureController,
     private val audioMixerEngine: com.tgk.studio.domain.audio.AudioMixerEngine,
     private val localRecording: com.tgk.studio.feature.livestudio.LocalRecordingController,
+    private val accountLive: com.tgk.studio.feature.livestudio.AccountLiveController,
+    private val interaction: com.tgk.studio.domain.interaction.VtuberAndInteractionManager,
+    private val sceneCompositor: com.tgk.studio.core.media.gl.MultiTargetGlEsSceneCompositor,
 ) {
     private val scope = kotlinx.coroutines.CoroutineScope(
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate,
@@ -148,7 +156,44 @@ class FloatingGamingOverlayManager @Inject constructor(
                 val audio by audioMixerEngine.state.collectAsState()
                 val micBus = audio.inputBuses.firstOrNull { it.busId == com.tgk.studio.domain.audio.AudioStudioState.BUS_MICROPHONE }
                 val gameBus = audio.inputBuses.firstOrNull { it.busId == com.tgk.studio.domain.audio.AudioStudioState.BUS_INTERNAL_AUDIO }
+                // Real numbers from the running engine (the legacy screencast telemetry is never fed, so it showed 0).
+                var fps by remember { mutableStateOf(0) }
+                var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                LaunchedEffect(Unit) {
+                    var lastN = sceneCompositor.compositedFrameCount
+                    var lastT = android.os.SystemClock.elapsedRealtime()
+                    while (true) {
+                        delay(1_000)
+                        val n = sceneCompositor.compositedFrameCount
+                        val t = android.os.SystemClock.elapsedRealtime()
+                        fps = ((n - lastN) * 1000f / (t - lastT).coerceAtLeast(1L)).roundToInt()
+                        lastN = n
+                        lastT = t
+                        nowMs = System.currentTimeMillis()
+                    }
+                }
+                val liveSince = multi.statuses.values
+                    .filterIsInstance<com.tgk.studio.domain.multioutput.OutputConnectionStatus.Live>()
+                    .minOfOrNull { it.startedAtEpochMs }
+                val telem = multi.telemetry.values
+                val dropPct = telem.maxOfOrNull { it.dropRatePercent } ?: 0.0
+                val health = when {
+                    liveSince == null -> StreamHealthGrade.STANDBY
+                    dropPct < 1.0 -> StreamHealthGrade.EXCELLENT
+                    dropPct < 3.0 -> StreamHealthGrade.GOOD
+                    dropPct < 8.0 -> StreamHealthGrade.DEGRADED
+                    else -> StreamHealthGrade.CRITICAL
+                }
+                val chatState by interaction.state.collectAsState()
+                val liveUi by accountLive.state.collectAsState()
                 val state = legacyState.copy(
+                    telemetry = legacyState.telemetry.copy(
+                        gameplayFps = fps.toFloat(),
+                        streamFps = fps.toFloat(),
+                        bitrateKbps = (telem.sumOf { it.currentBandwidthBps } / 1000L).toInt(),
+                        droppedFrames = telem.sumOf { it.droppedFrames },
+                        streamHealth = health,
+                    ),
                     isRecording = localRecording.isRecording(multi),
                     audioMix = legacyState.audioMix.copy(
                         micMuted = micBus?.isMuted ?: false,
@@ -177,6 +222,12 @@ class FloatingGamingOverlayManager @Inject constructor(
                             ),
                         )
                     },
+                    liveSinceMs = liveSince,
+                    nowMs = nowMs,
+                    chatLines = chatState.chatMessages.filter { !it.isRemovedByModeration }.takeLast(6)
+                        .map { it.authorName to it.text },
+                    chatStatus = liveUi.chatStatus,
+                    onStopLive = { scope.launch { accountLive.finish() } },
                     sceneOptions = sceneState.scenes.map { it.id to it.name },
                     onDragDelta = { dx, dy -> moveOverlayBy(dx, dy) },
                     onDragEnd = { snapOverlayToHorizontalEdge() },
@@ -338,6 +389,11 @@ private fun FloatingGamingOverlayContent(
     overlayLayers: List<com.tgk.studio.domain.studio.OverlayLayerModel>,
     onOverlayUpdate: (String, (com.tgk.studio.domain.studio.OverlayLayerModel) -> com.tgk.studio.domain.studio.OverlayLayerModel) -> Unit,
     onOverlayAddText: (String) -> Unit,
+    liveSinceMs: Long?,
+    nowMs: Long,
+    chatLines: List<Pair<String, String>>,
+    chatStatus: String?,
+    onStopLive: () -> Unit,
     sceneOptions: List<Pair<String, String>>,
     onDragDelta: (Float, Float) -> Unit,
     onDragEnd: () -> Unit,
@@ -395,16 +451,23 @@ private fun FloatingGamingOverlayContent(
                     ),
             )
             Text(
-                text = if (state.privacyScreen.enabled) "PRIVACY" else "TGK LIVE",
+                text = when {
+                    state.privacyScreen.enabled -> "PRIVACY"
+                    liveSinceMs != null -> "LIVE"
+                    else -> "TGK"
+                },
                 color = Color.White,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
             )
-            Text(
-                text = "${state.telemetry.streamFps.roundToInt()}fps",
-                color = Color(0xFF94A3B8),
-                fontSize = 10.sp,
-            )
+            if (liveSinceMs != null) {
+                Text(
+                    text = formatElapsed(nowMs - liveSinceMs),
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
         return
     }
@@ -425,13 +488,13 @@ private fun FloatingGamingOverlayContent(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "TGK GAMING PANEL",
-                color = Color(0xFF00E5FF),
-                fontSize = 12.sp,
+                text = if (liveSinceMs != null) "● LIVE  ${formatElapsed(nowMs - liveSinceMs)}" else "TGK Studio",
+                color = if (liveSinceMs != null) Color(0xFFEF4444) else Color(0xFF00E5FF),
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "Minimize",
+                text = "Chhota karo",
                 color = Color(0xFF94A3B8),
                 fontSize = 11.sp,
                 modifier = Modifier.clickable { onToggleExpanded() },
@@ -455,10 +518,18 @@ private fun FloatingGamingOverlayContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = tab.name.take(4),
+                        text = when (tab) {
+                            FloatingPanelTab.CONTROLS -> "Control"
+                            FloatingPanelTab.AUDIO -> "Awaaz"
+                            FloatingPanelTab.SCENES -> "Scene"
+                            FloatingPanelTab.CHAT -> "Chat"
+                            FloatingPanelTab.OVERLAYS -> "Overlay"
+                            FloatingPanelTab.STATS -> "Stats"
+                        },
                         color = if (active) Color.White else Color(0xFF94A3B8),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
                     )
                 }
             }
@@ -477,7 +548,7 @@ private fun FloatingGamingOverlayContent(
                             containerColor = if (state.isRecording) Color(0xFFEF4444) else Color(0xFF1F2737),
                         ),
                     ) {
-                        Text(if (state.isRecording) "Stop REC" else "Start REC", fontSize = 11.sp)
+                        Text(if (state.isRecording) "REC band" else "REC shuru", fontSize = 11.sp)
                     }
                     Button(
                         onClick = onToggleMicMute,
@@ -486,7 +557,7 @@ private fun FloatingGamingOverlayContent(
                             containerColor = if (state.isMicEffectivelyMuted) Color(0xFFF59E0B) else Color(0xFF1F2737),
                         ),
                     ) {
-                        Text(if (state.isMicEffectivelyMuted) "Mic Muted" else "Mic Live", fontSize = 11.sp)
+                        Text(if (state.isMicEffectivelyMuted) "Mic band" else "Mic chalu", fontSize = 11.sp)
                     }
                 }
                 Button(
@@ -498,13 +569,27 @@ private fun FloatingGamingOverlayContent(
                 ) {
                     Text(
                         text = if (state.privacyScreen.enabled) {
-                            "Disable Privacy Screen"
+                            "Screen saver hatao"
                         } else {
-                            "Enable Privacy Screen"
+                            "Screen saver lagao (privacy)"
                         },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     )
+                }
+                if (liveSinceMs != null) {
+                    var confirmStop by remember { mutableStateOf(false) }
+                    Button(
+                        onClick = { if (confirmStop) onStopLive() else confirmStop = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+                    ) {
+                        Text(
+                            text = if (confirmStop) "Pakka? Live band karo" else "Live band karo",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
 
@@ -572,16 +657,27 @@ private fun FloatingGamingOverlayContent(
 
             FloatingPanelTab.CHAT -> {
                 Text(
-                    text = "Unified Live Chat",
+                    text = "Viewers ki chat",
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Text(
-                    text = "Connect authorized YouTube Live or Facebook Live chat APIs in TGK STUDIO to view real-time viewer messages here.",
-                    color = Color(0xFF94A3B8),
-                    fontSize = 10.sp,
-                )
+                if (chatLines.isEmpty()) {
+                    Text(
+                        text = chatStatus ?: if (liveSinceMs != null) "Abhi koi message nahi." else "Live hone ke baad chat yahan aayegi.",
+                        color = Color(0xFF94A3B8),
+                        fontSize = 10.sp,
+                    )
+                } else {
+                    chatLines.forEach { (author, text) ->
+                        Text(
+                            text = "$author: $text",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            maxLines = 2,
+                        )
+                    }
+                }
             }
 
             FloatingPanelTab.OVERLAYS -> {
@@ -695,4 +791,12 @@ private fun FloatingGamingOverlayContent(
             )
         }
     }
+}
+
+private fun formatElapsed(ms: Long): String {
+    val total = (ms / 1000L).coerceAtLeast(0L)
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val sec = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
 }
