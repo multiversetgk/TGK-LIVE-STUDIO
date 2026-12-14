@@ -178,6 +178,9 @@ class MultiTargetGlEsSceneCompositor(
         headline: String = privacyHeadline,
         subtitle: String = privacySubtitle,
     ) {
+        // The foreground service pushes this on every engine/telemetry update. Re-uploading the slate bitmap and
+        // forcing a render each time floods the GL thread, so attaching an encoder surface timed out. Only act on change.
+        if (enabled == privacyScreenActive && headline == privacyHeadline && subtitle == privacySubtitle) return
         privacyScreenActive = enabled
         privacyHeadline = headline
         privacySubtitle = subtitle
@@ -197,6 +200,7 @@ class MultiTargetGlEsSceneCompositor(
     }
 
     fun setProtectedContentSlateActive(active: Boolean) {
+        if (active == protectedContentSlateActive) return
         protectedContentSlateActive = active
         if (running.get()) {
             glHandler?.post {
@@ -396,7 +400,17 @@ class MultiTargetGlEsSceneCompositor(
             }
         }
 
-        latch.await(2, TimeUnit.SECONDS)
+        if (!latch.await(6, TimeUnit.SECONDS)) {
+            // Tell the user (and us) where the GL thread is stuck instead of a bare "timed out".
+            val where = glThread?.stackTrace?.take(4)?.joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" }
+            android.util.Log.e("TgkSceneGl", "attach timeout, gl thread at: $where")
+            return TgkResult.Failure(
+                TgkError.Hardware(
+                    code = "GL_ATTACH_TIMEOUT",
+                    userMessage = "Timed out attaching EGL output surface. (GL: ${where ?: "?"})",
+                ),
+            )
+        }
         return result
     }
 

@@ -108,7 +108,7 @@ class MediaProjectionCaptureSource(
             TgkResult.Failure(
                 TgkError.Authentication(
                     code = "MEDIA_PROJECTION_SECURITY_ERROR",
-                    userMessage = "Screen capture requires an active mediaProjection foreground service.",
+                    userMessage = "Screen capture permission dobara allow karo, phir Go Live dabao.",
                 ),
             )
         } catch (ex: Exception) {
