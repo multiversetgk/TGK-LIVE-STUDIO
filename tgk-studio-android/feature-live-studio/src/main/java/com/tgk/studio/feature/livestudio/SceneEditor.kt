@@ -177,6 +177,7 @@ fun SceneEditorDialog(
                     onImage = { onPickImage(); tab = EditorTab.LAYERS },
                     onLogo = { viewModel.addBrandLogo(); tab = EditorTab.LAYERS },
                     onFacecam = { viewModel.setFacecam(true); tab = EditorTab.LAYERS },
+                    onTemplate = { viewModel.addOverlayTemplate(it); tab = EditorTab.LAYERS },
                 )
                 EditorTab.LAYERS -> LayersPanel(
                     layers = layers,
@@ -198,15 +199,28 @@ private fun TabButton(label: String, active: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AddSourcePanel(onText: () -> Unit, onWeb: () -> Unit, onImage: () -> Unit, onLogo: () -> Unit, onFacecam: () -> Unit) {
+private fun AddSourcePanel(
+    onText: () -> Unit,
+    onWeb: () -> Unit,
+    onImage: () -> Unit,
+    onLogo: () -> Unit,
+    onFacecam: () -> Unit,
+    onTemplate: (com.tgk.studio.domain.creator.AnimatedTextStyle) -> Unit,
+) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SourceRow("Text", "Naam, score, kuch bhi likho", onText)
         SourceRow("Web (HTML)", "Clock, timer, banner ya apna URL/HTML", onWeb)
         SourceRow("Image", "Gallery se PNG/JPG (frame, logo, sticker)", onImage)
         SourceRow("TGK Logo", "TGK logo wapas lagao", onLogo)
         SourceRow("Facecam", "Apna camera game ke upar (front/back)", onFacecam)
+        Text("Ready templates (dono canvas me lagte hain)", style = MaterialTheme.typography.labelMedium, color = TgkPalette.NeonCyan)
+        SourceRow("Playing: game badge", "Aap kaunsa game khel rahe ho", { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.STREAM_TITLE) })
+        SourceRow("LIVE badge (blink)", "Laal LIVE tag, blink karta hai", { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.LIVE_ANNOUNCEMENT) })
+        SourceRow("Subscribe / Follow", "Rangeen button jaisa text", { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.CHANNEL_BRANDING) })
+        SourceRow("Lower third (naam)", "Neeche naam + channel ki patti", { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.LOWER_THIRD) })
+        SourceRow("Scrolling ticker", "Chalta hua text (follow/like)", { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.SCROLLING_TICKER) })
         Text(
-            "Chat widget: YouTube/Facebook login (OAuth Client ID) ke baad aayega, abhi available nahi.",
+            "Chat: Live tab me \"Video par chat dikhao\" switch se aati hai.",
             style = MaterialTheme.typography.labelSmall,
             color = TgkPalette.TextSecondary,
         )

@@ -50,6 +50,7 @@ object OverlayMapping {
                     }
                 },
                 content = l.textContent,
+                textStyle = l.textStyle,
                 subtext = l.subtext,
                 assetUri = when {
                     isBrandLogo -> brandLogoPath
