@@ -246,6 +246,8 @@ fun OverlayToolbar(
     modifier: Modifier = Modifier,
     showAddButtons: Boolean = true,
     onScreenFit: (fill: Boolean) -> Unit = {},
+    /** Text edits that must reach the 16:9 and the 9:16 canvas together (templates exist on both). */
+    onUpdateBoth: (String, (OverlayLayerModel) -> OverlayLayerModel) -> Unit = onUpdate,
 ) {
     val selected = layers.firstOrNull { it.id == selectedId }
     val pad = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
@@ -285,13 +287,33 @@ fun OverlayToolbar(
         }
         if (selected != null) {
             if (selected.mediaType == OverlayMediaType.TEXT) {
+                val style = selected.textStyle
+                val maxLen = if (style == com.tgk.studio.domain.creator.AnimatedTextStyle.SCROLLING_TICKER) 120 else 42
                 OutlinedTextField(
                     value = selected.textContent,
-                    onValueChange = { v -> onUpdate(selected.id) { it.copy(textContent = v.take(42), title = v.take(42).ifBlank { it.title }) } },
-                    label = { Text("Text") },
+                    onValueChange = { v -> onUpdateBoth(selected.id) { it.copy(textContent = v.take(maxLen), title = v.take(maxLen).ifBlank { it.title }) } },
+                    label = {
+                        Text(
+                            when (style) {
+                                com.tgk.studio.domain.creator.AnimatedTextStyle.STREAM_TITLE -> "Game ka naam"
+                                com.tgk.studio.domain.creator.AnimatedTextStyle.LOWER_THIRD -> "Naam"
+                                com.tgk.studio.domain.creator.AnimatedTextStyle.SCROLLING_TICKER -> "Chalta hua text"
+                                else -> "Text"
+                            },
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (style == com.tgk.studio.domain.creator.AnimatedTextStyle.STREAM_TITLE || style == com.tgk.studio.domain.creator.AnimatedTextStyle.LOWER_THIRD) {
+                    OutlinedTextField(
+                        value = selected.subtext,
+                        onValueChange = { v -> onUpdateBoth(selected.id) { it.copy(subtext = v.take(30)) } },
+                        label = { Text(if (style == com.tgk.studio.domain.creator.AnimatedTextStyle.STREAM_TITLE) "Chhota label (PLAYING)" else "Neeche ki line (channel)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
             if (selected.mediaType == OverlayMediaType.WEB) {
                 OutlinedTextField(

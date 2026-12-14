@@ -624,6 +624,11 @@ class LiveStudioViewModel @Inject constructor(
         overlayService.updateLayer(id, transform)
     }
 
+    /** Edits a layer on both canvases at once (a no-op on a canvas that does not have it). */
+    fun updateOverlayBothCanvases(id: String, transform: (OverlayLayerModel) -> OverlayLayerModel) {
+        overlayService.updateOnBothCanvases(id, transform)
+    }
+
     fun removeOverlay(id: String) {
         if (id == com.tgk.studio.domain.studio.SCREEN_LAYER_ID) {
             controls.update { it.copy(statusNotice = "Screen capture delete nahi hota. Isko chhupa sakte ho (switch) ya Fit/Fill kar sakte ho.") }

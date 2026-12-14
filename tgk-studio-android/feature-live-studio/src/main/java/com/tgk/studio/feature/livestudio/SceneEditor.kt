@@ -296,6 +296,7 @@ private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, vi
                         },
                         onDelete = { viewModel.removeOverlay(l.id) },
                         onUpdate = viewModel::updateOverlay,
+                        onUpdateBoth = viewModel::updateOverlayBothCanvases,
                         showAddButtons = false,
                         onScreenFit = viewModel::fitScreenLayer,
                     )
