@@ -2,6 +2,9 @@ package com.tgk.studio.feature.livestudio
 
 import com.tgk.studio.core.result.TgkError
 import com.tgk.studio.core.result.TgkResult
+import com.tgk.studio.domain.interaction.ChatPlatformSource
+import com.tgk.studio.domain.interaction.LiveChatPlatformProvider
+import com.tgk.studio.domain.interaction.VtuberAndInteractionManager
 import com.tgk.studio.domain.multioutput.DestinationPlatform
 import com.tgk.studio.domain.multioutput.MultiOutputEngine
 import com.tgk.studio.domain.multioutput.OutputConnectionStatus
@@ -15,6 +18,7 @@ import com.tgk.studio.domain.platform.BroadcastPrivacy
 import com.tgk.studio.domain.platform.PlatformAdapter
 import com.tgk.studio.domain.platform.PlatformAdapterRegistry
 import com.tgk.studio.domain.platform.PlatformBroadcast
+import com.tgk.studio.domain.platform.PlatformTokenStore
 import com.tgk.studio.domain.platform.StreamIngestHealth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +53,7 @@ data class AccountLiveSession(
     val phase: SessionPhase,
     val message: String,
     val watchUrl: String? = null,
+    val liveChatId: String? = null,
 )
 
 data class AccountLiveUiState(
@@ -56,6 +61,8 @@ data class AccountLiveUiState(
     val sessions: List<AccountLiveSession> = emptyList(),
     val working: Boolean = false,
     val notice: String? = null,
+    /** Short status of the live chat reader, e.g. why chat is empty. */
+    val chatStatus: String? = null,
 )
 
 /**
@@ -67,6 +74,9 @@ data class AccountLiveUiState(
 class AccountLiveController @Inject constructor(
     private val registry: PlatformAdapterRegistry,
     private val engine: MultiOutputEngine,
+    private val tokenStore: PlatformTokenStore,
+    private val interaction: VtuberAndInteractionManager,
+    private val chatProviders: Map<ChatPlatformSource, @JvmSuppressWildcards LiveChatPlatformProvider>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow(AccountLiveUiState())
@@ -98,6 +108,7 @@ class AccountLiveController @Inject constructor(
     ): TgkResult<Unit> {
         if (selected.isEmpty()) return fail("Kam se kam ek account chuno (Settings > Accounts me login karo).")
         val cleanTitle = title.trim().ifBlank { "TGK Live" }.take(95)
+        interaction.clearChatMessages()
         _state.update { it.copy(working = true, sessions = emptyList(), notice = "Broadcast ban raha hai…") }
 
         val orientations = buildList {
@@ -165,6 +176,7 @@ class AccountLiveController @Inject constructor(
                     phase = SessionPhase.CONNECTING,
                     message = "Encoder connect ho raha hai…",
                     watchUrl = created.watchUrl,
+                    liveChatId = created.liveChatId,
                 )
                 when (val added = engine.addDestination(cfg)) {
                     is TgkResult.Failure -> {
@@ -182,7 +194,10 @@ class AccountLiveController @Inject constructor(
                         runCatching { ad.endBroadcast(acc.accountId, created.broadcastId) }
                         engine.removeDestination(destId)
                     }
-                    is TgkResult.Success -> scope.launch { promoteToLive(ad, session, created) }
+                    is TgkResult.Success -> {
+                        scope.launch { promoteToLive(ad, session, created) }
+                        scope.launch { pollChat(ad, session, created) }
+                    }
                 }
             }
         }
@@ -246,10 +261,59 @@ class AccountLiveController @Inject constructor(
         }
     }
 
+    /** Reads real viewer chat (official API only) once the broadcast is LIVE and feeds it to the chat list. */
+    private suspend fun pollChat(ad: PlatformAdapter, s: AccountLiveSession, b: PlatformBroadcast) {
+        val source = if (s.platform == DestinationPlatform.YOUTUBE) ChatPlatformSource.YOUTUBE else ChatPlatformSource.FACEBOOK_LIVE
+        val provider = chatProviders[source] ?: return
+        val resourceId = if (source == ChatPlatformSource.YOUTUBE) b.liveChatId else b.broadcastId
+        if (resourceId.isNullOrBlank()) {
+            _state.update { it.copy(chatStatus = "${s.label}: chat id nahi mili.") }
+            return
+        }
+        // Wait until the platform says LIVE (or the session is gone).
+        while (true) {
+            val cur = _state.value.sessions.firstOrNull { it.key == s.key } ?: return
+            if (cur.phase == SessionPhase.FAILED) return
+            if (cur.phase == SessionPhase.LIVE) break
+            delay(2_000L)
+        }
+        var pageToken: String? = null
+        var failures = 0
+        var announcedFirstPoll = false
+        while (_state.value.sessions.any { it.key == s.key && it.phase != SessionPhase.FAILED }) {
+            runCatching { ad.refreshAuthorization(s.accountId, false) }
+            val token = (tokenStore.loadTokens(s.platform, s.accountId) as? TgkResult.Success)?.data?.accessToken
+            if (token.isNullOrBlank()) {
+                _state.update { it.copy(chatStatus = "${s.label}: chat ke liye dobara login karo.") }
+                return
+            }
+            var waitMs = 8_000L
+            when (val res = provider.pollMessages(token, resourceId, pageToken)) {
+                is TgkResult.Success -> {
+                    failures = 0
+                    pageToken = res.data.nextPageToken ?: pageToken
+                    waitMs = res.data.pollingIntervalMillis.coerceIn(6_000L, 30_000L)
+                    interaction.ingestVerifiedPlatformMessages(res.data.messages)
+                    if (!announcedFirstPoll) {
+                        announcedFirstPoll = true
+                        _state.update { it.copy(chatStatus = null) }
+                    }
+                }
+                is TgkResult.Failure -> {
+                    failures++
+                    waitMs = 15_000L
+                    _state.update { it.copy(chatStatus = "${s.label}: chat nahi aa rahi (${res.error.userMessage.take(90)})") }
+                    if (failures >= 8) return
+                }
+            }
+            delay(waitMs)
+        }
+    }
+
     /** Stops the encoder outputs we created, ends the broadcasts and forgets their (one-time) destinations. */
     suspend fun finish() {
         val sessions = _state.value.sessions
-        _state.update { it.copy(sessions = emptyList(), working = false) }
+        _state.update { it.copy(sessions = emptyList(), working = false, chatStatus = null) }
         for (s in sessions) {
             runCatching { engine.stopOutput(s.destinationId, "user_stopped_from_live_studio") }
             if (s.phase != SessionPhase.FAILED || s.broadcastId.isNotBlank()) {

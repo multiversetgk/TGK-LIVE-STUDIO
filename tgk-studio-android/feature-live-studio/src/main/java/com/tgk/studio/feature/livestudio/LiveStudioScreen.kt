@@ -656,6 +656,59 @@ fun LiveStudioScreen(
 
         // Video Source Selector (Camera Front / Back / Screen Capture)
         item {
+            val acct by viewModel.accountLiveState.collectAsStateWithLifecycle()
+            val chat by viewModel.chatMessages.collectAsStateWithLifecycle()
+            if (acct.sessions.isNotEmpty()) {
+                Surface(
+                    color = TgkPalette.SurfacePanel,
+                    border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "Live chat",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TgkPalette.TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        acct.chatStatus?.let {
+                            Text(it, style = MaterialTheme.typography.labelSmall, color = TgkPalette.SignalWarning)
+                        }
+                        if (chat.isEmpty()) {
+                            Text(
+                                text = "Abhi koi message nahi. Live hone ke baad viewers ki chat yahan aayegi.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TgkPalette.TextSecondary,
+                            )
+                        } else {
+                            chat.takeLast(8).forEach { m ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = m.authorName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (m.isOwner || m.isModerator) TgkPalette.NeonCyan else TgkPalette.AccentPurple,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = m.text,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TgkPalette.TextPrimary,
+                                        maxLines = 2,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+
+        item {
             Surface(
                 color = TgkPalette.SurfacePanel,
                 border = BorderStroke(1.dp, TgkPalette.BorderHairline),

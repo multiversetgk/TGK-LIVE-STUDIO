@@ -34,6 +34,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -194,10 +196,18 @@ class LiveStudioViewModel @Inject constructor(
     private val masterCapture: MasterCaptureController,
     private val localRecording: LocalRecordingController,
     private val accountLive: AccountLiveController,
+    private val interactionManager: com.tgk.studio.domain.interaction.VtuberAndInteractionManager,
     val previewController: ScenePreviewController,
     private val secretProtector: StreamSecretProtector,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
+
+    /** Latest real viewer chat messages (from the official platform chat APIs). */
+    val chatMessages: kotlinx.coroutines.flow.StateFlow<List<com.tgk.studio.domain.interaction.UnifiedChatMessage>> =
+        interactionManager.state
+            .map { it.chatMessages.takeLast(30) }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     private val gamePrefs = appContext.getSharedPreferences("tgk_live_prefs", android.content.Context.MODE_PRIVATE)
     private val _installedApps = kotlinx.coroutines.flow.MutableStateFlow<List<GameInfo>>(emptyList())
