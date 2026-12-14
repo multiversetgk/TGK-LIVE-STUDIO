@@ -207,7 +207,7 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         targetAspect: Float,
     ): Int {
         val gifFrame = if (layer.sourceType == CreatorMediaSourceType.GIF) gifFrameIndex(layer.assetUri, timestampNs) else 0
-        val contentHash = (layer.content + "|" + layer.subtext + "|" + (layer.qrPayload ?: "") + "|" + layer.sourceType.name + "|" + (layer.assetUri ?: "") + "|" + layer.widthPercent + "x" + layer.heightPercent + "|" + (targetAspect * 100f).toInt() + "|" + gifFrame).hashCode()
+        val contentHash = (layer.content + "|" + layer.subtext + "|" + (layer.qrPayload ?: "") + "|" + layer.sourceType.name + "|" + (layer.assetUri ?: "") + "|" + layer.widthPercent + "x" + layer.heightPercent + "|" + (targetAspect * 100f).toInt() + "|" + gifFrame + "|" + (layer.textStyle?.name ?: "") + "|" + styledTextPhase(layer, timestampNs)).hashCode()
         val cached = textureCache[layer.id]
         if (cached != null && cached.contentHash == contentHash) {
             textureCache[layer.id] = cached.copy(lastUsedTimestampNs = timestampNs)
@@ -308,6 +308,94 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         }.getOrNull()
     }
 
+    /** Animation step of a styled text layer; part of the texture cache key so only animated looks are redrawn. */
+    private fun styledTextPhase(layer: CreatorOverlayLayer, timestampNs: Long): Long {
+        if (layer.sourceType != CreatorMediaSourceType.TEXT) return 0L
+        val ms = timestampNs / 1_000_000L
+        return when (layer.textStyle) {
+            AnimatedTextStyle.LIVE_ANNOUNCEMENT -> (ms / 600L) % 2L
+            AnimatedTextStyle.SCROLLING_TICKER -> ms / 66L
+            else -> 0L
+        }
+    }
+
+    /** Ready-made text looks: LIVE badge, Playing badge, subscribe pill, lower third and a scrolling ticker. */
+    private fun rasterizeStyledText(layer: CreatorOverlayLayer, timestampNs: Long, targetAspect: Float): Bitmap {
+        val boxAspect = ((layer.widthPercent * targetAspect) / layer.heightPercent).coerceIn(1f, 20f)
+        val w = 640
+        val h = (w / boxAspect).toInt().coerceIn(48, 480)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val r = h / 2f
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; isFakeBoldText = true }
+        val main = layer.content.ifBlank { layer.title }
+        fun fitText(p: Paint, s: String, maxW: Float, startSize: Float) {
+            p.textSize = startSize
+            val tw = p.measureText(s)
+            if (tw > maxW) p.textSize = startSize * maxW / tw
+        }
+        when (layer.textStyle) {
+            AnimatedTextStyle.LIVE_ANNOUNCEMENT -> {
+                fill.color = Color.parseColor("#E53935")
+                canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, fill)
+                val on = styledTextPhase(layer, timestampNs) == 0L
+                fill.color = Color.argb(if (on) 255 else 70, 255, 255, 255)
+                canvas.drawCircle(r + 4f, h / 2f, h * 0.17f, fill)
+                fitText(text, main, w - (r * 2f + 20f), h * 0.5f)
+                canvas.drawText(main, r * 2f + 6f, h / 2f + text.textSize * 0.35f, text)
+            }
+            AnimatedTextStyle.STREAM_TITLE -> {
+                val tag = layer.subtext.ifBlank { "PLAYING" }
+                val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#0B0E14"); isFakeBoldText = true }
+                tagPaint.textSize = h * 0.36f
+                val tagW = tagPaint.measureText(tag) + h * 0.7f
+                fill.color = Color.parseColor("#DD0B0E14")
+                canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, fill)
+                fill.color = Color.parseColor("#00E5FF")
+                canvas.drawRoundRect(RectF(0f, 0f, tagW, h.toFloat()), r, r, fill)
+                canvas.drawText(tag, h * 0.35f, h / 2f + tagPaint.textSize * 0.35f, tagPaint)
+                fitText(text, main, w - tagW - h * 0.6f, h * 0.5f)
+                canvas.drawText(main, tagW + h * 0.3f, h / 2f + text.textSize * 0.35f, text)
+            }
+            AnimatedTextStyle.LOWER_THIRD -> {
+                fill.color = Color.parseColor("#E60B0E14")
+                canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), h * 0.12f, h * 0.12f, fill)
+                fill.color = Color.parseColor("#00E5FF")
+                canvas.drawRect(0f, 0f, h * 0.1f, h.toFloat(), fill)
+                val pad = h * 0.3f
+                val hasSub = layer.subtext.isNotBlank()
+                fitText(text, main, w - pad * 2f, h * (if (hasSub) 0.42f else 0.5f))
+                canvas.drawText(main, pad, if (hasSub) h * 0.5f else h / 2f + text.textSize * 0.35f, text)
+                if (hasSub) {
+                    val sub = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#00E5FF") }
+                    fitText(sub, layer.subtext, w - pad * 2f, h * 0.27f)
+                    canvas.drawText(layer.subtext, pad, h * 0.82f, sub)
+                }
+            }
+            AnimatedTextStyle.SCROLLING_TICKER -> {
+                fill.color = Color.parseColor("#DD0B0E14")
+                canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, fill)
+                text.textSize = h * 0.5f
+                val tw = text.measureText(main)
+                val travel = w + tw
+                val x = w - ((styledTextPhase(layer, timestampNs) * 5L) % travel.toLong().coerceAtLeast(1L))
+                canvas.save()
+                canvas.clipRect(r * 0.5f, 0f, w - r * 0.5f, h.toFloat())
+                canvas.drawText(main, x.toFloat(), h / 2f + text.textSize * 0.35f, text)
+                canvas.restore()
+            }
+            else -> {
+                // CHANNEL_BRANDING, SOCIAL_USERNAME and anything else: bright call-to-action pill.
+                fill.shader = android.graphics.LinearGradient(0f, 0f, w.toFloat(), 0f, Color.parseColor("#8B5CF6"), Color.parseColor("#2979FF"), android.graphics.Shader.TileMode.CLAMP)
+                canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, fill)
+                fitText(text, main, w - h * 0.8f, h * 0.52f)
+                canvas.drawText(main, (w - text.measureText(main)) / 2f, h / 2f + text.textSize * 0.35f, text)
+            }
+        }
+        return bmp
+    }
+
     /** Draws the newest chat lines, bottom-aligned, in a box that has the same aspect ratio as the layer on screen. */
     private fun rasterizeChat(layer: CreatorOverlayLayer, targetAspect: Float): Bitmap {
         val boxAspect = ((layer.widthPercent * targetAspect) / layer.heightPercent).coerceIn(0.3f, 4f)
@@ -360,6 +448,7 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
     private fun rasterizeLayerBitmap(layer: CreatorOverlayLayer, timestampNs: Long, targetAspect: Float): Bitmap {
         rasterizeGifFrame(layer, timestampNs, targetAspect)?.let { return it }
         if (layer.sourceType == CreatorMediaSourceType.CHAT) return rasterizeChat(layer, targetAspect)
+        if (layer.sourceType == CreatorMediaSourceType.TEXT && layer.textStyle != null) return rasterizeStyledText(layer, timestampNs, targetAspect)
         rasterizeImageLayer(layer, targetAspect)?.let { return it }
         val w = if (layer.sourceType == CreatorMediaSourceType.QR_CODE) 256 else 512
         val h = if (layer.sourceType == CreatorMediaSourceType.QR_CODE) 256 else 160

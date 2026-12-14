@@ -1087,6 +1087,42 @@ class LiveStudioViewModel @Inject constructor(
         selectOverlay(id)
     }
 
+    /**
+     * Adds a ready-made look (LIVE badge, Playing badge, subscribe pill, lower third, ticker) on BOTH canvases,
+     * each placed for its own frame. Move, resize or edit the text afterwards in Scene edit.
+     */
+    fun addOverlayTemplate(style: com.tgk.studio.domain.creator.AnimatedTextStyle) {
+        data class Look(val title: String, val text: String, val sub: String, val aspect: Float, val l: List<Float>, val p: List<Float>)
+        // l / p = x, y, width (all in % of the frame); the height follows from the pill's aspect ratio.
+        val look = when (style) {
+            com.tgk.studio.domain.creator.AnimatedTextStyle.LIVE_ANNOUNCEMENT ->
+                Look("LIVE badge", "LIVE", "", 2.6f, listOf(89f, 2.5f, 9f), listOf(77f, 2f, 20f))
+            com.tgk.studio.domain.creator.AnimatedTextStyle.STREAM_TITLE ->
+                Look("Playing badge", controls.value.selectedGame?.label?.take(28) ?: "Mera game", "PLAYING", 4.5f, listOf(1.5f, 2.5f, 24f), listOf(3f, 2f, 58f))
+            com.tgk.studio.domain.creator.AnimatedTextStyle.LOWER_THIRD ->
+                Look("Lower third", "Mera naam", "TGK Gaming", 5.5f, listOf(3f, 82f, 34f), listOf(10f, 58f, 80f))
+            com.tgk.studio.domain.creator.AnimatedTextStyle.SCROLLING_TICKER ->
+                Look("Ticker", "Follow karo  •  Like karo  •  Share karo  •  TGK Gaming", "", 14f, listOf(20f, 91f, 60f), listOf(3f, 94f, 94f))
+            else ->
+                Look("Subscribe", "Subscribe karo!", "", 4.5f, listOf(1.5f, 90f, 20f), listOf(25f, 9f, 50f))
+        }
+        val id = "ov-tpl-${UUID.randomUUID().toString().substring(0, 6)}"
+        fun layer(pos: List<Float>, frameAspect: Float) = OverlayLayerModel(
+            id = id,
+            title = look.title,
+            mediaType = com.tgk.studio.domain.studio.OverlayMediaType.TEXT,
+            textContent = look.text,
+            subtext = look.sub,
+            textStyle = style,
+            positionXPercent = pos[0],
+            positionYPercent = pos[1],
+            widthPercent = pos[2],
+            heightPercent = pos[2] * frameAspect / look.aspect,
+        )
+        overlayService.upsertOnBothCanvases(layer(look.l, 16f / 9f), layer(look.p, 9f / 16f))
+        selectOverlay(id)
+    }
+
     fun addTextOverlay(text: String) {
         val clean = text.trim().ifBlank { "Mera text" }.take(42)
         val id = "ov-${UUID.randomUUID().toString().substring(0, 6)}"

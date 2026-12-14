@@ -277,6 +277,8 @@ data class OverlayLayerModel(
     val webSource: String = "",
     /** Locked layers cannot be selected or moved in the scene editor. */
     val locked: Boolean = false,
+    /** Ready-made look for a [OverlayMediaType.TEXT] layer (LIVE badge, Playing badge, lower third, ticker...). Null = plain text box. */
+    val textStyle: com.tgk.studio.domain.creator.AnimatedTextStyle? = null,
 )
 
 /** The two output canvases. Each has its own overlay layout, because a 16:9 and a 9:16 frame need different placement. */
