@@ -84,6 +84,8 @@ data class LiveStudioControlsState(
     /** Lowers the bitrate by itself when the phone gets hot. */
     val autoQuality: Boolean = true,
     val autoQualityPercent: Int = 100,
+    /** Viewer chat is drawn on the stream video. */
+    val chatOnVideo: Boolean = false,
     /** The game on the screen is a portrait game (phone held upright). */
     val gamePortrait: Boolean = false,
 )
@@ -334,6 +336,7 @@ class LiveStudioViewModel @Inject constructor(
             }
         }
         startThermalGuard()
+        startChatOverlayFeed()
         if (gamePrefs.getBoolean("game_portrait", false)) {
             controls.update { it.copy(gamePortrait = true) }
             masterCapture.setMasterPortrait(true)
@@ -766,6 +769,43 @@ class LiveStudioViewModel @Inject constructor(
     }
 
     // ---- Thermal auto-quality ----
+    /** Shows/hides the viewer chat box on the video (a normal layer, so Scene edit moves it per canvas). */
+    fun setChatOnVideo(on: Boolean) {
+        controls.update { it.copy(chatOnVideo = on) }
+        gamePrefs.edit().putBoolean("chat_on_video", on).apply()
+        val has = overlayService.layouts.value.landscape.any { it.id == CHAT_ID }
+        if (on && !has) {
+            val text = chatOverlayText()
+            fun layer(x: Float, y: Float, w: Float, h: Float) = OverlayLayerModel(
+                id = CHAT_ID,
+                title = "Live chat",
+                mediaType = com.tgk.studio.domain.studio.OverlayMediaType.CHAT,
+                textContent = text,
+                positionXPercent = x, positionYPercent = y,
+                widthPercent = w, heightPercent = h,
+            )
+            overlayService.upsertOnBothCanvases(layer(1.5f, 44f, 30f, 52f), layer(3f, 69f, 94f, 27f))
+        } else {
+            overlayService.updateOnBothCanvases(CHAT_ID) { it.copy(visible = on) }
+        }
+    }
+
+    private fun chatOverlayText(): String =
+        interactionManager.state.value.chatMessages.takeLast(6)
+            .joinToString("\n") { it.authorName.take(18).replace('\t', ' ') + "\t" + it.text.take(90).replace('\n', ' ') }
+
+    private fun startChatOverlayFeed() {
+        controls.update { it.copy(chatOnVideo = gamePrefs.getBoolean("chat_on_video", false)) }
+        viewModelScope.launch {
+            interactionManager.state
+                .map { st -> st.chatMessages.takeLast(6).joinToString("\n") { it.authorName.take(18).replace('\t', ' ') + "\t" + it.text.take(90).replace('\n', ' ') } }
+                .distinctUntilChanged()
+                .collect { text ->
+                    if (controls.value.chatOnVideo) overlayService.updateOnBothCanvases(CHAT_ID) { it.copy(textContent = text) }
+                }
+        }
+    }
+
     fun setAutoQuality(on: Boolean) {
         controls.update { it.copy(autoQuality = on) }
         gamePrefs.edit().putBoolean("auto_quality", on).apply()
@@ -1129,6 +1169,7 @@ class LiveStudioViewModel @Inject constructor(
 
 private const val GAME_OVERLAY_ID = "ov-game"
 private const val FACECAM_ID = "ov-facecam"
+private const val CHAT_ID = "ov-chat"
 
 private const val SNAP_PERCENT = 1.5f
 private const val MAX_GIF_BYTES = 25L * 1024 * 1024

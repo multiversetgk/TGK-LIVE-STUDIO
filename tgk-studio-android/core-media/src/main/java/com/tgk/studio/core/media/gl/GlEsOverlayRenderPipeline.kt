@@ -308,8 +308,58 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         }.getOrNull()
     }
 
+    /** Draws the newest chat lines, bottom-aligned, in a box that has the same aspect ratio as the layer on screen. */
+    private fun rasterizeChat(layer: CreatorOverlayLayer, targetAspect: Float): Bitmap {
+        val boxAspect = ((layer.widthPercent * targetAspect) / layer.heightPercent).coerceIn(0.3f, 4f)
+        val w = 640
+        val h = (w / boxAspect).toInt().coerceIn(160, 1400)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#990B0E14") }
+        canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 18f, 18f, bg)
+        val pad = 16f
+        val textW = (w - 2 * pad).toInt()
+        val namePaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#00E5FF"); textSize = 26f; isFakeBoldText = true
+        }
+        val textPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textSize = 26f
+        }
+        val lines = layer.content.split('\n').filter { it.isNotBlank() }
+        val layouts = lines.map { line ->
+            val name = line.substringBefore('\t', "")
+            val msg = line.substringAfter('\t', line)
+            val sb = android.text.SpannableStringBuilder()
+            if (name.isNotEmpty()) {
+                sb.append(name).append("  ")
+                sb.setSpan(android.text.style.ForegroundColorSpan(Color.parseColor("#00E5FF")), 0, name.length, 0)
+                sb.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, name.length, 0)
+            }
+            sb.append(msg)
+            @Suppress("DEPRECATION")
+            android.text.StaticLayout(sb, textPaint, textW, android.text.Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false)
+        }
+        if (layouts.isEmpty()) {
+            canvas.drawText("Live chat yahan dikhegi", pad, h / 2f, namePaint)
+            return bmp
+        }
+        // Newest at the bottom: walk from the last message upwards until the box is full.
+        var bottom = h - pad
+        for (lay in layouts.asReversed()) {
+            val top = bottom - lay.height
+            if (top < pad * 0.5f) break
+            canvas.save()
+            canvas.translate(pad, top)
+            lay.draw(canvas)
+            canvas.restore()
+            bottom = top - 10f
+        }
+        return bmp
+    }
+
     private fun rasterizeLayerBitmap(layer: CreatorOverlayLayer, timestampNs: Long, targetAspect: Float): Bitmap {
         rasterizeGifFrame(layer, timestampNs, targetAspect)?.let { return it }
+        if (layer.sourceType == CreatorMediaSourceType.CHAT) return rasterizeChat(layer, targetAspect)
         rasterizeImageLayer(layer, targetAspect)?.let { return it }
         val w = if (layer.sourceType == CreatorMediaSourceType.QR_CODE) 256 else 512
         val h = if (layer.sourceType == CreatorMediaSourceType.QR_CODE) 256 else 160

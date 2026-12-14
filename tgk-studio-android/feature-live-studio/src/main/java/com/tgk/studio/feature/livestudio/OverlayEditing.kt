@@ -169,15 +169,15 @@ fun OverlayEditCanvas(
             val top = size.height * l.positionYPercent / 100f
             val selected = l.id == selectedNow
             rotate(l.rotationDegrees, Offset(left + bw / 2f, top + bh / 2f)) {
-                if (l.mediaType == OverlayMediaType.SCREEN) {
+                if (l.mediaType == OverlayMediaType.SCREEN || l.mediaType == OverlayMediaType.CHAT) {
                     if (drawContent) {
-                        drawRect(Color(0xFF14233F), topLeft = Offset(left, top), size = Size(bw, bh), alpha = if (l.visible) 1f else 0.25f)
+                        drawRect(if (l.mediaType == OverlayMediaType.CHAT) Color(0xFF2A1B3F) else Color(0xFF14233F), topLeft = Offset(left, top), size = Size(bw, bh), alpha = if (l.visible) 1f else 0.25f)
                         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                             color = android.graphics.Color.argb(170, 255, 255, 255)
                             textSize = (minOf(bw, bh) * 0.12f).coerceIn(10f, 40f)
                             textAlign = android.graphics.Paint.Align.CENTER
                         }
-                        drawContext.canvas.nativeCanvas.drawText("Screen capture", left + bw / 2f, top + bh / 2f, paint)
+                        drawContext.canvas.nativeCanvas.drawText(if (l.mediaType == OverlayMediaType.CHAT) "Live chat" else "Screen capture", left + bw / 2f, top + bh / 2f, paint)
                     }
                 } else if (drawContent) {
                     val bmp = bitmaps[l.id + "|" + l.assetUri]

@@ -14,6 +14,8 @@ import java.util.UUID
 
 @Serializable
 enum class CreatorMediaSourceType {
+    /** Viewer chat; content = lines of `author<TAB>message`. */
+    CHAT,
     PNG,
     JPEG,
     GIF,
@@ -417,6 +419,7 @@ object SourceCompatibilityManager {
             )
 
             CreatorMediaSourceType.TEXT,
+            CreatorMediaSourceType.CHAT,
             CreatorMediaSourceType.LOGO -> SourceCompatibilityReport(
                 layerId = layer.id,
                 sourceType = layer.sourceType,
