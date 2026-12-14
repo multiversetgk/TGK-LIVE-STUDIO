@@ -4,4 +4,13 @@
         <item name="android:statusBarColor">#0B0E14</item>
         <item name="android:navigationBarColor">#0B0E14</item>
     </style>
+
+    <!-- AppAuth's RedirectUriReceiverActivity extends AppCompatActivity: it needs an AppCompat theme or the app
+         crashes when Google hands control back after login. Transparent so the user never sees it. -->
+    <style name="Theme.TgkStudio.AuthRedirect" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
 </resources>

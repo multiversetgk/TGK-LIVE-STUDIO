@@ -75,6 +75,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Library activity that receives the OAuth redirect; only its theme is overridden (attributes merge). -->
+        <activity
+            android:name="net.openid.appauth.RedirectUriReceiverActivity"
+            android:theme="@style/Theme.TgkStudio.AuthRedirect"
+            tools:node="merge" />
+
         <!-- Foreground service placeholder declaration reserved for Phase 2 native MediaCodec/RTMP engine -->
         <service
             android:name=".service.BroadcastForegroundService"
