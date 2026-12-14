@@ -238,6 +238,9 @@ enum class OverlayMediaType {
     /** The live camera (facecam). Position and size are edited like any other layer. */
     FACECAM,
 
+    /** Viewer chat drawn on the video. [OverlayLayerModel.textContent] holds lines of `author<TAB>message`. */
+    CHAT,
+
     /** The captured game screen itself. Its box says where the game sits in the 16:9 and in the 9:16 output. */
     SCREEN,
 }

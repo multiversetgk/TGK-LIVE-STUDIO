@@ -577,6 +577,20 @@ fun LiveStudioScreen(
                             onCheckedChange = viewModel::setAutoQuality,
                         )
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Video par chat dikhao", color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "Viewers ki chat stream ke video par aayegi (Scene edit me jagah badlo)",
+                                color = TgkPalette.TextSecondary,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = state.controls.chatOnVideo,
+                            onCheckedChange = viewModel::setChatOnVideo,
+                        )
+                    }
                     if (acct.sessions.isEmpty()) {
                         androidx.compose.material3.OutlinedTextField(
                             value = form.title,

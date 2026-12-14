@@ -46,6 +46,7 @@ object OverlayMapping {
                         OverlayMediaType.WEB -> CreatorMediaSourceType.PNG
                         OverlayMediaType.FACECAM -> CreatorMediaSourceType.CAMERA
                         OverlayMediaType.SCREEN -> CreatorMediaSourceType.SCREEN
+                        OverlayMediaType.CHAT -> CreatorMediaSourceType.CHAT
                     }
                 },
                 content = l.textContent,
