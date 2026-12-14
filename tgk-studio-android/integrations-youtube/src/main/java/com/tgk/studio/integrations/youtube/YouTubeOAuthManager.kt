@@ -88,11 +88,8 @@ class YouTubeOAuthManager(
             Uri.parse(config.authorizationEndpoint),
             Uri.parse(config.tokenEndpoint),
         )
-        val params = buildMap {
-            put("access_type", "offline")
-            // Force account picker so users can authorize multiple independent YouTube channels.
-            put("prompt", "select_account consent")
-        }
+        // "prompt" is a reserved AppAuth parameter (setPrompt below); putting it in additionalParameters crashes.
+        val params = mapOf("access_type" to "offline")
         val builder = AuthorizationRequest.Builder(
             serviceConfig,
             config.clientId,
@@ -101,6 +98,8 @@ class YouTubeOAuthManager(
         )
             .setScopes(REQUIRED_SCOPES)
             .setAdditionalParameters(params)
+            // Force account picker so users can authorize multiple independent YouTube channels.
+            .setPrompt("select_account consent")
 
         if (!loginHintEmail.isNullOrBlank()) {
             builder.setLoginHint(loginHintEmail.trim())
