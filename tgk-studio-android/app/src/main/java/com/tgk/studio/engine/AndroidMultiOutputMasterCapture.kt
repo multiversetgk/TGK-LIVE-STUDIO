@@ -69,9 +69,9 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     }
 
     /** Looks at the chosen microphone: a Bluetooth call-profile (SCO) mic lowers audio quality on most phones. */
-    private fun checkBluetoothMic(preferredMicDeviceId: String?) {
+    private fun checkBluetoothMic(preferredMicDeviceId: Int?) {
         val am = context.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager
-        val micId = preferredMicDeviceId?.toIntOrNull()
+        val micId = preferredMicDeviceId
         val micIsSco = am != null && micId != null && am.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS)
             .any { it.id == micId && it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
         @Suppress("DEPRECATION")
