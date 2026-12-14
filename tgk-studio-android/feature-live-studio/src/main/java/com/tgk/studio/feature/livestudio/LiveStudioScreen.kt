@@ -656,6 +656,25 @@ fun LiveStudioScreen(
 
         // Video Source Selector (Camera Front / Back / Screen Capture)
         item {
+            val audioNotice by viewModel.audioNotice.collectAsStateWithLifecycle()
+            audioNotice?.let { msg ->
+                Surface(
+                    color = TgkPalette.SurfacePanel,
+                    border = BorderStroke(1.dp, TgkPalette.SignalWarning),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Audio: $msg",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TgkPalette.SignalWarning,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+        }
+
+        item {
             val acct by viewModel.accountLiveState.collectAsStateWithLifecycle()
             val chat by viewModel.chatMessages.collectAsStateWithLifecycle()
             if (acct.sessions.isNotEmpty()) {

@@ -202,6 +202,9 @@ class LiveStudioViewModel @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
 ) : ViewModel() {
 
+    /** Warning about game sound being blocked or a low-quality Bluetooth mic (null = fine). */
+    val audioNotice: kotlinx.coroutines.flow.StateFlow<String?> get() = masterCapture.audioNotice
+
     /** Latest real viewer chat messages (from the official platform chat APIs). */
     val chatMessages: kotlinx.coroutines.flow.StateFlow<List<com.tgk.studio.domain.interaction.UnifiedChatMessage>> =
         interactionManager.state
