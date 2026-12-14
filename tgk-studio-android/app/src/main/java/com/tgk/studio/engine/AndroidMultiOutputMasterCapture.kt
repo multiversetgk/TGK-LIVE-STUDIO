@@ -390,6 +390,12 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         if (videoStart is TgkResult.Failure) {
             source.stopCapture()
             sceneCompositor.release()
+            if ((videoStart.error as? TgkError.Authentication)?.code == "MEDIA_PROJECTION_SECURITY_ERROR") {
+                // Android lets one screen-capture consent be used for ONE capture session. A retry after a failed
+                // start needs a fresh consent, otherwise every further Go Live fails the same way.
+                permissionManager.markProjectionActive(false)
+                permissionManager.requestScreenCapture()
+            }
             return@withLock videoStart
         }
         videoCaptureSource = source
