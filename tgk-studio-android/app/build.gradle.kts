@@ -41,9 +41,12 @@ android {
         manifestPlaceholders["appAuthRedirectScheme"] = "com.tgk.studio"
         // Public OAuth client id of the Google Cloud "Android" client (no secret involved).
         // Set -PYOUTUBE_ANDROID_CLIENT_ID=... or the YOUTUBE_ANDROID_CLIENT_ID env var / CI variable.
+        // Built-in default = TGK Studio's own public Android client (project tgk-studio, package com.tgk.studio,
+        // debug SHA-1). It is an identifier, not a secret. Property/env var (or PROFILE -> Login setup) override it.
         manifestPlaceholders["youtubeAndroidClientId"] =
-            (findProperty("YOUTUBE_ANDROID_CLIENT_ID") as String?)?.takeIf { it.isNotBlank() }
-                ?: System.getenv("YOUTUBE_ANDROID_CLIENT_ID").orEmpty()
+            (findProperty("YOUTUBE_ANDROID_CLIENT_ID") as String?)?.trim()?.takeIf { it.isNotBlank() }
+                ?: System.getenv("YOUTUBE_ANDROID_CLIENT_ID")?.trim()?.takeIf { it.isNotBlank() }
+                ?: "611126683667-6t4fk9j2pedcd2nqmavem0co9pritni2.apps.googleusercontent.com"
         // Public Meta App ID (not the secret). Prefixed with "id" so aapt never parses a long numeric
         // string as an integer; the app strips the prefix again. Blank => Facebook login reports "not configured".
         val facebookAppId = ((findProperty("FACEBOOK_APP_ID") as String?)?.takeIf { it.isNotBlank() }
