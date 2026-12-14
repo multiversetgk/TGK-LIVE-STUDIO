@@ -45,7 +45,8 @@ class MediaProjectionCaptureSource(
         }
 
         override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
-            onCapturedContentVisibilityChanged(isVisible)
+            // Must be qualified: unqualified, this resolves to this very override and recurses forever (StackOverflow).
+            this@MediaProjectionCaptureSource.onCapturedContentVisibilityChanged(isVisible)
         }
     }
 
