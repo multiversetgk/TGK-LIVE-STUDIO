@@ -198,6 +198,7 @@ class LiveStudioViewModel @Inject constructor(
     private val masterCapture: MasterCaptureController,
     private val localRecording: LocalRecordingController,
     private val accountLive: AccountLiveController,
+    private val encoderPreflight: com.tgk.studio.domain.multioutput.ConcurrentEncoderPreflightProbe,
     private val interactionManager: com.tgk.studio.domain.interaction.VtuberAndInteractionManager,
     val previewController: ScenePreviewController,
     private val secretProtector: StreamSecretProtector,
@@ -720,6 +721,8 @@ class LiveStudioViewModel @Inject constructor(
 
     fun setLivePrivacy(privacy: com.tgk.studio.domain.platform.BroadcastPrivacy) = _liveForm.update { it.copy(privacy = privacy) }
 
+    private var dualEncoderReport: com.tgk.studio.domain.multioutput.ConcurrentEncoderPreflightReport? = null
+
     fun setLiveAlsoVertical(on: Boolean) = _liveForm.update { it.copy(alsoVertical = on) }
 
     fun goLiveWithAccounts() {
@@ -734,6 +737,18 @@ class LiveStudioViewModel @Inject constructor(
                 openGamePicker(GamePendingAction.START_ACCOUNT_LIVE)
                 return@launch
             }
+            // 16:9 + 9:16 together needs two real hardware encoders: test it on this phone first (result is remembered).
+            var alsoVertical = form.alsoVertical
+            var dualNotice: String? = null
+            if (alsoVertical) {
+                val report = dualEncoderReport ?: encoderPreflight.testConcurrentHardwareEncoders(2).also { dualEncoderReport = it }
+                if (!report.supportsDualOrientation) {
+                    alsoVertical = false
+                    _liveForm.update { it.copy(alsoVertical = false) }
+                    dualNotice = "Is phone par 16:9 aur 9:16 ek saath nahi chal sakte (encoder limit). Sirf 16:9 me live ja raha hu."
+                    controls.update { it.copy(statusNotice = dualNotice) }
+                }
+            }
             // Capture permissions first, so we never create an empty broadcast on YouTube/Facebook for nothing.
             val capture = masterCapture.ensureStarted()
             if (capture is TgkResult.Failure) {
@@ -745,7 +760,7 @@ class LiveStudioViewModel @Inject constructor(
                 selected = chosen,
                 title = form.title,
                 privacy = form.privacy,
-                alsoVertical = form.alsoVertical,
+                alsoVertical = alsoVertical,
                 width = maxOf(c.resolution.width, c.resolution.height),
                 height = minOf(c.resolution.width, c.resolution.height),
                 fps = c.fps,
@@ -754,7 +769,7 @@ class LiveStudioViewModel @Inject constructor(
             when (res) {
                 is TgkResult.Failure -> controls.update { it.copy(statusNotice = res.error.userMessage) }
                 is TgkResult.Success -> {
-                    controls.update { it.copy(statusNotice = null) }
+                    controls.update { it.copy(statusNotice = dualNotice) }
                     launchSelectedGame()
                 }
             }
