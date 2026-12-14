@@ -782,6 +782,12 @@ class LiveStudioViewModel @Inject constructor(
         controls.update { it.copy(autoQuality = gamePrefs.getBoolean("auto_quality", true)) }
         viewModelScope.launch {
             var coolReadings = 0
+            var lastDropped = 0L
+            var lastSent = 0L
+            val abr = com.tgk.studio.domain.multioutput.AdaptiveBitrateController(
+                config = com.tgk.studio.domain.multioutput.AdaptiveBitrateConfig(minBitrateBps = 4_000_000, maxBitrateBps = 10_000_000),
+                initialBitrateBps = 10_000_000,
+            )
             while (true) {
                 kotlinx.coroutines.delay(10_000L)
                 val live = uiState.value.multiOutput.statuses.values.any { it is OutputConnectionStatus.Live }
@@ -789,29 +795,46 @@ class LiveStudioViewModel @Inject constructor(
                 if (!live || !controls.value.autoQuality) {
                     if (current != 100) applyBitrateScale(100)
                     coolReadings = 0
+                    abr.reset(10_000_000)
+                    lastDropped = 0L
+                    lastSent = 0L
                     continue
                 }
-                if (android.os.Build.VERSION.SDK_INT < 29) continue
-                val pm = appContext.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager ?: continue
-                val wanted = when (pm.currentThermalStatus) {
-                    android.os.PowerManager.THERMAL_STATUS_MODERATE -> 75
-                    android.os.PowerManager.THERMAL_STATUS_SEVERE -> 55
-                    android.os.PowerManager.THERMAL_STATUS_CRITICAL,
-                    android.os.PowerManager.THERMAL_STATUS_EMERGENCY,
-                    android.os.PowerManager.THERMAL_STATUS_SHUTDOWN,
-                    -> 40
-                    else -> 100
+                // Network: real dropped-frame rate since the last check (1 unit = 0.01%, so 10_000_000 = 100% bitrate).
+                val tel = uiState.value.multiOutput.telemetry.values
+                val dropped = tel.sumOf { it.droppedFrames }
+                val sent = tel.sumOf { it.framesSent }
+                val dDrop = (dropped - lastDropped).coerceAtLeast(0L)
+                val dTotal = (dropped + sent - lastDropped - lastSent).coerceAtLeast(0L)
+                lastDropped = dropped
+                lastSent = sent
+                val dropPct = if (dTotal > 0L) dDrop * 100.0 / dTotal else 0.0
+                val abrPercent = abr.evaluateSample(dropPct, 0L, 100).targetBitrateBps / 100_000
+                var thermalPercent = 100
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    val pm = appContext.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+                    thermalPercent = when (pm?.currentThermalStatus) {
+                        android.os.PowerManager.THERMAL_STATUS_MODERATE -> 75
+                        android.os.PowerManager.THERMAL_STATUS_SEVERE -> 55
+                        android.os.PowerManager.THERMAL_STATUS_CRITICAL,
+                        android.os.PowerManager.THERMAL_STATUS_EMERGENCY,
+                        android.os.PowerManager.THERMAL_STATUS_SHUTDOWN,
+                        -> 40
+                        else -> 100
+                    }
                 }
+                val wanted = minOf(thermalPercent, abrPercent)
+                val why = if (abrPercent < thermalPercent) "net kamzor hai" else "phone garam hai"
                 if (wanted < current) {
                     coolReadings = 0
                     applyBitrateScale(wanted)
-                    controls.update { it.copy(statusNotice = "Phone garam hai: bitrate auto $wanted% kar diya taaki stream na tute.") }
+                    controls.update { it.copy(statusNotice = "Auto quality: $why, bitrate $wanted% kar diya taaki stream na tute.") }
                 } else if (wanted > current) {
                     coolReadings++
                     if (coolReadings >= 3) {
                         coolReadings = 0
                         applyBitrateScale(wanted)
-                        controls.update { it.copy(statusNotice = "Phone thanda hua: bitrate wapas $wanted%.") }
+                        controls.update { it.copy(statusNotice = "Auto quality: sab theek, bitrate wapas $wanted%.") }
                     }
                 } else {
                     coolReadings = 0
