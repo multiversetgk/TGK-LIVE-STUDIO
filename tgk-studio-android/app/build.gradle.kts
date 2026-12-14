@@ -116,6 +116,7 @@ dependencies {
     implementation(projects.coreSecurity)
     implementation(projects.domain)
     implementation(projects.data)
+    implementation(libs.okhttp)
     implementation(projects.integrationsYoutube)
     implementation(projects.integrationsFacebook)
     implementation(projects.integrationsRtmp)

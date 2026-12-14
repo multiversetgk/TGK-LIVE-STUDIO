@@ -525,6 +525,10 @@ class VtuberAndInteractionManager @Inject constructor() {
         }
     }
 
+    fun clearChatMessages() {
+        _state.update { it.copy(chatMessages = emptyList(), highlightedMessageId = null) }
+    }
+
     fun toggleHighlightMessage(messageId: String) {
         _state.update { cur ->
             val exists = cur.chatMessages.any { it.id == messageId && !it.isRemovedByModeration }
