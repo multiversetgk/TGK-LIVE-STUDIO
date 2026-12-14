@@ -739,14 +739,14 @@ class LiveStudioViewModel @Inject constructor(
             }
             // 16:9 + 9:16 together needs two real hardware encoders: test it on this phone first (result is remembered).
             var alsoVertical = form.alsoVertical
+            var dualNotice: String? = null
             if (alsoVertical) {
                 val report = dualEncoderReport ?: encoderPreflight.testConcurrentHardwareEncoders(2).also { dualEncoderReport = it }
                 if (!report.supportsDualOrientation) {
                     alsoVertical = false
                     _liveForm.update { it.copy(alsoVertical = false) }
-                    controls.update {
-                        it.copy(statusNotice = "Is phone par 16:9 aur 9:16 ek saath nahi chal sakte (encoder limit). Sirf 16:9 me live ja raha hu.")
-                    }
+                    dualNotice = "Is phone par 16:9 aur 9:16 ek saath nahi chal sakte (encoder limit). Sirf 16:9 me live ja raha hu."
+                    controls.update { it.copy(statusNotice = dualNotice) }
                 }
             }
             // Capture permissions first, so we never create an empty broadcast on YouTube/Facebook for nothing.
@@ -769,7 +769,7 @@ class LiveStudioViewModel @Inject constructor(
             when (res) {
                 is TgkResult.Failure -> controls.update { it.copy(statusNotice = res.error.userMessage) }
                 is TgkResult.Success -> {
-                    controls.update { it.copy(statusNotice = null) }
+                    controls.update { it.copy(statusNotice = dualNotice) }
                     launchSelectedGame()
                 }
             }
