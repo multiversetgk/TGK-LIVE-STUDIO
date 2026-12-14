@@ -49,6 +49,26 @@ fun LiveStudioScreen(
     viewModel: LiveStudioViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val screenContext = androidx.compose.ui.platform.LocalContext.current
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(hostView) {
+        hostView.keepScreenOn = com.tgk.studio.core.ui.settings.TgkSettings.keepScreenOn(screenContext)
+        onDispose { hostView.keepScreenOn = false }
+    }
+    var confirmEnd by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<(() -> Unit)?>(null) }
+    confirmEnd?.let { doEnd ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmEnd = null },
+            title = { Text("Live band karein?") },
+            text = { Text("Stream abhi band ho jayegi.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmEnd = null; doEnd() }) { Text("Haan, band karo") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmEnd = null }) { Text("Nahi") }
+            },
+        )
+    }
     val horizontalPadding = when (layoutMode) {
         StudioLayoutMode.PHONE_PORTRAIT -> 14.dp
         StudioLayoutMode.PHONE_LANDSCAPE -> 18.dp
@@ -361,7 +381,13 @@ fun LiveStudioScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Button(
-                                onClick = viewModel::toggleStreaming,
+                                onClick = {
+                                    if (state.isStreamingLive && com.tgk.studio.core.ui.settings.TgkSettings.confirmStop(screenContext)) {
+                                        confirmEnd = viewModel::toggleStreaming
+                                    } else {
+                                        viewModel.toggleStreaming()
+                                    }
+                                },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (state.isStreamingLive) TgkPalette.SignalCritical else TgkPalette.NeonCyan,
                                     contentColor = if (state.isStreamingLive) TgkPalette.TextPrimary else TgkPalette.OnNeonCyan,
@@ -648,7 +674,13 @@ fun LiveStudioScreen(
                             }
                         }
                         androidx.compose.material3.Button(
-                            onClick = viewModel::stopAccountLive,
+                            onClick = {
+                                if (com.tgk.studio.core.ui.settings.TgkSettings.confirmStop(screenContext)) {
+                                    confirmEnd = viewModel::stopAccountLive
+                                } else {
+                                    viewModel.stopAccountLive()
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                                 containerColor = TgkPalette.SignalCritical,

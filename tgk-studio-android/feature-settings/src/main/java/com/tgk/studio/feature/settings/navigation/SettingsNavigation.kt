@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -54,6 +56,49 @@ fun SettingsScreen(layoutMode: StudioLayoutMode, onNavigate: (TgkRoute) -> Unit 
             )
         }
         item { OverlaySettingsSection() }
+
+        item {
+            Text(
+                "LIVE",
+                style = MaterialTheme.typography.labelMedium,
+                color = TgkPalette.TextMuted,
+                modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+            )
+        }
+        item {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            var reconnect by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.autoReconnect(ctx)) }
+            var confirm by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.confirmStop(ctx)) }
+            var awake by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.keepScreenOn(ctx)) }
+            Surface(
+                color = TgkPalette.SurfacePanel,
+                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    @androidx.compose.runtime.Composable
+                    fun switchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+                        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(title, style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
+                                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TgkPalette.TextSecondary)
+                            }
+                            androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
+                        }
+                    }
+                    switchRow("Auto reconnect", "Net ruke to login se live apne aap dobara judti hai (agli live se lagega)", reconnect) {
+                        reconnect = it; com.tgk.studio.core.ui.settings.TgkSettings.setAutoReconnect(ctx, it)
+                    }
+                    switchRow("Band karne se pehle poochho", "End dabane par \"Live band karein?\" puchta hai", confirm) {
+                        confirm = it; com.tgk.studio.core.ui.settings.TgkSettings.setConfirmStop(ctx, it)
+                    }
+                    switchRow("Screen on rakho", "Live tab khula ho to phone ki screen band nahi hoti", awake) {
+                        awake = it; com.tgk.studio.core.ui.settings.TgkSettings.setKeepScreenOn(ctx, it)
+                    }
+                }
+            }
+        }
 
         item {
             Text(
