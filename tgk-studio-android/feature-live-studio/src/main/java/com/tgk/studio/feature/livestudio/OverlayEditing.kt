@@ -1,6 +1,17 @@
 package com.tgk.studio.feature.livestudio
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -348,33 +359,51 @@ fun OverlayToolbar(
 private data class WebTemplate(val label: String, val html: String, val w: Float, val h: Float)
 
 private const val CARD_CSS = "margin:0;display:flex;align-items:center;justify-content:center;height:100vh;background:transparent;font-family:sans-serif;"
-private const val BADGE = "padding:6px 22px;border-radius:14px;background:rgba(11,14,20,.78);border:2px solid #00E5FF;color:#00E5FF;font-weight:700;"
+private const val DEFAULT_ACCENT = "#00E5FF"
 
-private val webTemplates = listOf(
-    WebTemplate(
-        "Clock (time)",
-        "<html><body style=\"$CARD_CSS\"><div id=c style=\"$BADGE;font-size:15vh\"></div>" +
-            "<script>function t(){c.textContent=new Date().toLocaleTimeString()}t();setInterval(t,1000)</script></body></html>",
-        20f, 12f,
-    ),
-    WebTemplate(
-        "Stream timer",
-        "<html><body style=\"$CARD_CSS\"><div id=c style=\"$BADGE;font-size:15vh\"></div>" +
-            "<script>var s=Date.now();function t(){var d=Math.floor((Date.now()-s)/1000),h=Math.floor(d/3600),m=Math.floor(d%3600/60),x=d%60;" +
-            "c.textContent=('0'+h).slice(-2)+':'+('0'+m).slice(-2)+':'+('0'+x).slice(-2)}t();setInterval(t,1000)</script></body></html>",
-        20f, 12f,
-    ),
-    WebTemplate(
-        "Subscribe banner",
-        "<html><body style=\"$CARD_CSS\"><div style=\"$BADGE;font-size:30vh;background:rgba(220,30,30,.85);color:#fff;border-color:#fff\">LIVE NOW - Like + Subscribe!</div></body></html>",
-        50f, 10f,
-    ),
-    WebTemplate(
-        "Custom (apna URL/HTML)",
-        "<html><body style=\"$CARD_CSS\"><div style=\"$BADGE;font-size:16vh\">Apna HTML yahan</div></body></html>",
-        30f, 14f,
-    ),
+/** Colour choices shown in the template dialog (name, CSS hex). */
+private val accentChoices = listOf(
+    "Cyan" to DEFAULT_ACCENT,
+    "Green" to "#00E676",
+    "Pink" to "#FF4081",
+    "Yellow" to "#FFD600",
+    "Orange" to "#FF9100",
+    "White" to "#FFFFFF",
 )
+
+private fun badge(accent: String) =
+    "padding:6px 22px;border-radius:14px;background:rgba(11,14,20,.78);border:2px solid $accent;color:$accent;font-weight:700;"
+
+private fun webTemplates(accent: String): List<WebTemplate> {
+    val b = badge(accent)
+    // The banner keeps its classic red unless the streamer picked another colour.
+    val banner = if (accent == DEFAULT_ACCENT) "background:rgba(220,30,30,.85);color:#fff;border-color:#fff" else "background:$accent;color:#0B0E14;border-color:#0B0E14"
+    return listOf(
+        WebTemplate(
+            "Clock (time)",
+            "<html><body style=\"$CARD_CSS\"><div id=c style=\"$b;font-size:15vh\"></div>" +
+                "<script>function t(){c.textContent=new Date().toLocaleTimeString()}t();setInterval(t,1000)</script></body></html>",
+            20f, 12f,
+        ),
+        WebTemplate(
+            "Stream timer",
+            "<html><body style=\"$CARD_CSS\"><div id=c style=\"$b;font-size:15vh\"></div>" +
+                "<script>var s=Date.now();function t(){var d=Math.floor((Date.now()-s)/1000),h=Math.floor(d/3600),m=Math.floor(d%3600/60),x=d%60;" +
+                "c.textContent=('0'+h).slice(-2)+':'+('0'+m).slice(-2)+':'+('0'+x).slice(-2)}t();setInterval(t,1000)</script></body></html>",
+            20f, 12f,
+        ),
+        WebTemplate(
+            "Subscribe banner",
+            "<html><body style=\"$CARD_CSS\"><div style=\"$b;font-size:30vh;$banner\">LIVE NOW - Like + Subscribe!</div></body></html>",
+            50f, 10f,
+        ),
+        WebTemplate(
+            "Custom (apna URL/HTML)",
+            "<html><body style=\"$CARD_CSS\"><div style=\"$b;font-size:16vh\">Apna HTML yahan</div></body></html>",
+            30f, 14f,
+        ),
+    )
+}
 
 /** Pick an HTML widget template, or paste your own URL/HTML after adding (edit field under the preview). */
 @Composable
@@ -386,12 +415,28 @@ fun WebOverlayDialog(
         onDismissRequest = onDismiss,
         title = { Text("HTML overlay add karo") },
         text = {
+            var accent by remember { mutableStateOf(DEFAULT_ACCENT) }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     "Template chuno. Add hone ke baad 'URL ya HTML' box me apna URL/HTML daal sakte ho.",
                     style = MaterialTheme.typography.labelSmall,
                 )
-                webTemplates.forEach { t ->
+                Text("Rang chuno", style = MaterialTheme.typography.labelSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    accentChoices.forEach { (name, hex) ->
+                        val chosen = hex == accent
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(Color(android.graphics.Color.parseColor(hex)))
+                                .border(if (chosen) 3.dp else 1.dp, if (chosen) Color.White else Color.Gray, CircleShape)
+                                .clickable { accent = hex }
+                                .semantics { contentDescription = name },
+                        )
+                    }
+                }
+                webTemplates(accent).forEach { t ->
                     OutlinedButton(onClick = { onAdd(t.label, t.html, t.w, t.h) }, modifier = Modifier.fillMaxWidth()) { Text(t.label) }
                 }
             }
