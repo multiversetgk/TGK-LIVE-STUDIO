@@ -444,7 +444,8 @@ class StudioOverlayService {
             heightPercent = if (portrait) 31.64f else 100f,
             positionXPercent = 0f,
             positionYPercent = if (portrait) 34.18f else 0f,
-            locked = true,
+            // Unlocked so the game box can be dragged right away (Prism lets you lock it with the padlock on the box).
+            locked = false,
         )
 
         fun defaultLandscape() = listOf(

@@ -93,11 +93,14 @@ fun OverlayEditCanvas(
     drawContent: Boolean,
     modifier: Modifier = Modifier,
     onGestureEnd: () -> Unit = {},
+    /** Tap on the padlock drawn on a locked layer / the selected game screen toggles its lock. */
+    onToggleLock: (String) -> Unit = {},
     showSafeZone: Boolean = false,
     guideVertical: Boolean = false,
     guideHorizontal: Boolean = false,
 ) {
     val onGestureEndNow by rememberUpdatedState(onGestureEnd)
+    val onToggleLockNow by rememberUpdatedState(onToggleLock)
     val context = androidx.compose.ui.platform.LocalContext.current
     val bitmaps = remember { androidx.compose.runtime.mutableStateMapOf<String, ImageBitmap>() }
     LaunchedEffect(layers.map { it.id to it.assetUri }) {
@@ -134,6 +137,23 @@ fun OverlayEditCanvas(
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val w = size.width.toFloat()
                 val h = size.height.toFloat()
+                // Padlock on the box: tap = lock / unlock (a locked layer cannot be grabbed otherwise).
+                val badge = 22.dp.toPx()
+                val lockHit = layersNow.firstOrNull { l ->
+                    if (!l.visible || !(l.locked || (l.mediaType == OverlayMediaType.SCREEN && l.id == selectedNow))) return@firstOrNull false
+                    val bx = (w * l.positionXPercent / 100f + badge).coerceIn(badge, w - badge)
+                    val by = (h * l.positionYPercent / 100f + badge).coerceIn(badge, h - badge)
+                    abs(down.position.x - bx) <= badge && abs(down.position.y - by) <= badge
+                }
+                if (lockHit != null) {
+                    onToggleLockNow(lockHit.id)
+                    down.consume()
+                    do {
+                        val e = awaitPointerEvent(PointerEventPass.Main)
+                        e.changes.forEach { it.consume() }
+                    } while (e.changes.any { it.pressed })
+                    return@awaitEachGesture
+                }
                 val hit = hitTest(layersNow, down.position, w, h)
                 if (hit != null) onSelectNow(hit.id)
                 var targeted = hit != null
@@ -233,6 +253,21 @@ fun OverlayEditCanvas(
                     ).forEach { drawCircle(cyan, radius = r, center = it) }
                 }
             }
+        }
+        layersNow.forEach { l ->
+            if (!l.visible || !(l.locked || (l.mediaType == OverlayMediaType.SCREEN && l.id == selectedNow))) return@forEach
+            val r = 14.dp.toPx()
+            val c = Offset(
+                (size.width * l.positionXPercent / 100f + r * 1.5f).coerceIn(r * 1.5f, size.width - r * 1.5f),
+                (size.height * l.positionYPercent / 100f + r * 1.5f).coerceIn(r * 1.5f, size.height - r * 1.5f),
+            )
+            drawCircle(Color(0xCC000000), radius = r, center = c)
+            val bw = r * 0.9f
+            val bh = r * 0.7f
+            drawRoundRect(Color.White, topLeft = Offset(c.x - bw / 2f, c.y - bh / 4f), size = Size(bw, bh), cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f, 3f))
+            // Shackle: closed when locked, swung open when unlocked.
+            val sx = if (l.locked) c.x - bw * 0.3f else c.x - bw * 0.3f + bw * 0.35f
+            drawArc(Color.White, startAngle = 180f, sweepAngle = 180f, useCenter = false, topLeft = Offset(sx, c.y - bh * 0.95f), size = Size(bw * 0.6f, bh * 1.1f), style = Stroke(width = 2.dp.toPx() * 0.8f))
         }
         val guide = Color(0xFFFFEB3B)
         if (guideVertical) drawLine(guide, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), strokeWidth = 1.5.dp.toPx())

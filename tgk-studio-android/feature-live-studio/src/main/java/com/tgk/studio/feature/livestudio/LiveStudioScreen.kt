@@ -524,6 +524,7 @@ fun LiveStudioScreen(
                                     onTransform = viewModel::transformSelectedOverlay,
                                     drawContent = !state.isMasterRunning,
                                     onGestureEnd = viewModel::endOverlayGesture,
+                    onToggleLock = viewModel::toggleOverlayLock,
                                     guideVertical = state.controls.snapGuideVertical,
                                     guideHorizontal = state.controls.snapGuideHorizontal,
                                     modifier = Modifier.fillMaxSize(),
