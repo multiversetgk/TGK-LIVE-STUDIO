@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.settings.accounts
 
+import com.tgk.studio.core.i18n.TgkI18n
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -100,7 +101,7 @@ fun AccountsSection(viewModel: AccountsViewModel = hiltViewModel()) {
 
         TextButton(onClick = { showSetup = !showSetup }) {
             Text(
-                if (showSetup) "Login setup band karo" else "Login setup (pehli baar: Client ID)",
+                if (showSetup) TgkI18n.t("Close login setup", "Login setup band karo") else "Login setup (pehli baar: Client ID)",
                 color = TgkPalette.NeonCyan,
             )
         }
@@ -116,8 +117,8 @@ fun AccountsSection(viewModel: AccountsViewModel = hiltViewModel()) {
                     var ytId by rememberSaveable { mutableStateOf(saved.first) }
                     var fbId by rememberSaveable { mutableStateOf(saved.second) }
                     Text(
-                        "Google Cloud ka Android OAuth Client ID aur Meta ka App ID yahan paste karo (ye public IDs hain, secret nahi). " +
-                            "Save karte hi login chalu, app restart ki zaroorat nahi.",
+                        TgkI18n.t("Paste the Google Cloud Android OAuth Client ID and the Meta App ID here (these are public IDs, not secrets). ", "Google Cloud ka Android OAuth Client ID aur Meta ka App ID yahan paste karo (ye public IDs hain, secret nahi). ") +
+                            TgkI18n.t("Login works as soon as you save; no app restart needed.", "Save karte hi login chalu, app restart ki zaroorat nahi."),
                         style = MaterialTheme.typography.labelSmall,
                         color = TgkPalette.TextSecondary,
                     )
@@ -193,8 +194,8 @@ private fun ProfileHeader(accounts: List<ConnectedAccountUi>) {
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 )
                 Text(
-                    if (accounts.isEmpty()) "Login karo aur seedha live jao, stream key ki zaroorat nahi."
-                    else "${accounts.size} channel/page connected, Live tab se Go Live karo.",
+                    if (accounts.isEmpty()) TgkI18n.t("Log in and go live directly; no stream key needed.", "Login karo aur seedha live jao, stream key ki zaroorat nahi.")
+                    else TgkI18n.t("${accounts.size} channel/page connected, go live from the Live tab.", "${accounts.size} channel/page connected, Live tab se Go Live karo."),
                     style = MaterialTheme.typography.bodySmall,
                     color = TgkPalette.TextSecondary,
                 )
@@ -285,10 +286,10 @@ private fun LoginSetupGuide() {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Google / YouTube login kaise banaye", style = MaterialTheme.typography.titleSmall, color = TgkPalette.NeonCyan)
         Text(
-            "1. console.cloud.google.com par project banao, \"YouTube Data API v3\" Enable karo.\n" +
-                "2. OAuth consent screen: External chuno, apna Gmail \"Test users\" me add karo.\n" +
-                "3. Credentials > Create OAuth client ID > Android. Neeche ka package aur SHA-1 daalo.\n" +
-                "4. Us client ke \"Advanced settings\" me \"Enable custom URI scheme\" ON karo (Google naye Android clients me ye band rakhta hai, bina iske login fail hoga).\n" +
+            TgkI18n.t("1. Create a project at console.cloud.google.com and enable \"YouTube Data API v3\".\n", "1. console.cloud.google.com par project banao, \"YouTube Data API v3\" Enable karo.\n") +
+                TgkI18n.t("2. OAuth consent screen: choose External and add your Gmail under \"Test users\".\n", "2. OAuth consent screen: External chuno, apna Gmail \"Test users\" me add karo.\n") +
+                TgkI18n.t("3. Credentials > Create OAuth client ID > Android. Enter the package and SHA-1 shown below.\n", "3. Credentials > Create OAuth client ID > Android. Neeche ka package aur SHA-1 daalo.\n") +
+                TgkI18n.t("4. In that client's \"Advanced settings\" turn ON \"Enable custom URI scheme\" (Google keeps it off for new Android clients; login fails without it).\n", "4. Us client ke \"Advanced settings\" me \"Enable custom URI scheme\" ON karo (Google naye Android clients me ye band rakhta hai, bina iske login fail hoga).\n") +
                 "5. Jo Client ID mile use upar paste karke Save IDs dabao.",
             style = MaterialTheme.typography.bodySmall,
             color = TgkPalette.TextSecondary,
@@ -298,10 +299,10 @@ private fun LoginSetupGuide() {
 
         Text("Facebook login kaise banaye", style = MaterialTheme.typography.titleSmall, color = TgkPalette.NeonCyan)
         Text(
-            "1. developers.facebook.com par app banao, \"Facebook Login\" add karo.\n" +
-                "2. Settings > Basic > Add Platform > Android: package aur Key Hash daalo.\n" +
-                "3. App ID upar paste karo. Development mode me sirf app ke admin/tester login kar sakte hain; " +
-                "Page par live ke liye baad me Meta ka app review lagta hai.",
+            TgkI18n.t("1. Create an app at developers.facebook.com and add \"Facebook Login\".\n", "1. developers.facebook.com par app banao, \"Facebook Login\" add karo.\n") +
+                TgkI18n.t("2. Settings > Basic > Add Platform > Android: enter the package and Key Hash.\n", "2. Settings > Basic > Add Platform > Android: package aur Key Hash daalo.\n") +
+                TgkI18n.t("3. Paste the App ID above. In development mode only the app's admins/testers can log in; ", "3. App ID upar paste karo. Development mode me sirf app ke admin/tester login kar sakte hain; ") +
+                TgkI18n.t("Going live on a Page later needs Meta app review.", "Page par live ke liye baad me Meta ka app review lagta hai."),
             style = MaterialTheme.typography.bodySmall,
             color = TgkPalette.TextSecondary,
         )

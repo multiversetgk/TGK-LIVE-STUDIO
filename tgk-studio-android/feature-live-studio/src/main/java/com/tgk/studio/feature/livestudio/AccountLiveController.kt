@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.livestudio
 
+import com.tgk.studio.core.i18n.TgkI18n
 import com.tgk.studio.core.result.TgkError
 import com.tgk.studio.core.result.TgkResult
 import com.tgk.studio.domain.interaction.ChatPlatformSource
@@ -109,10 +110,10 @@ class AccountLiveController @Inject constructor(
         description: String = "",
         thumbnailPath: String? = null,
     ): TgkResult<Unit> {
-        if (selected.isEmpty()) return fail("Kam se kam ek account chuno (Settings > Accounts me login karo).")
+        if (selected.isEmpty()) return fail(TgkI18n.t("Choose at least one account (log in in Settings > Accounts).", "Kam se kam ek account chuno (Settings > Accounts me login karo)."))
         val cleanTitle = title.trim().ifBlank { "TGK Live" }.take(95)
         interaction.clearChatMessages()
-        _state.update { it.copy(working = true, sessions = emptyList(), notice = "Broadcast ban raha hai…") }
+        _state.update { it.copy(working = true, sessions = emptyList(), notice = TgkI18n.t("Creating the broadcast…", "Broadcast ban raha hai…")) }
 
         val orientations = buildList {
             add(OutputOrientation.LANDSCAPE_16_9)
@@ -145,7 +146,7 @@ class AccountLiveController @Inject constructor(
                 }
                 val stream = created.boundStream
                 if (stream == null) {
-                    if (firstError == null) firstError = "$label: platform ne ingest address nahi diya."
+                    if (firstError == null) firstError = TgkI18n.t("$label: the platform did not give an ingest address.", "$label: platform ne ingest address nahi diya.")
                     continue
                 }
                 val destId = "out-${UUID.randomUUID().toString().substring(0, 8)}"
@@ -184,7 +185,7 @@ class AccountLiveController @Inject constructor(
                     broadcastId = created.broadcastId,
                     destinationId = destId,
                     phase = SessionPhase.CONNECTING,
-                    message = "Encoder connect ho raha hai…",
+                    message = TgkI18n.t("Encoder is connecting…", "Encoder connect ho raha hai…"),
                     watchUrl = created.watchUrl,
                     liveChatId = created.liveChatId,
                 )
@@ -216,7 +217,7 @@ class AccountLiveController @Inject constructor(
         return if (anyStarted) {
             TgkResult.Success(Unit)
         } else {
-            fail(firstError ?: "Live shuru nahi ho paaya.")
+            fail(firstError ?: TgkI18n.t("Could not start the live.", "Live shuru nahi ho paaya."))
         }
     }
 
@@ -235,10 +236,10 @@ class AccountLiveController @Inject constructor(
             engine.snapshot.first { it.statuses[s.destinationId] is OutputConnectionStatus.Live }
         }
         if (connected == null) {
-            setSession(s.key) { it.copy(phase = SessionPhase.FAILED, message = "Encoder platform se connect nahi ho paaya (net/permission check karo).") }
+            setSession(s.key) { it.copy(phase = SessionPhase.FAILED, message = TgkI18n.t("The encoder could not connect to the platform (check the network/permissions).", "Encoder platform se connect nahi ho paaya (net/permission check karo).")) }
             return
         }
-        setSession(s.key) { it.copy(phase = SessionPhase.WAITING_PLATFORM, message = "Video bhej raha hu, platform ke LIVE hone ka wait…") }
+        setSession(s.key) { it.copy(phase = SessionPhase.WAITING_PLATFORM, message = TgkI18n.t("Sending video, waiting for the platform to go LIVE…", "Video bhej raha hu, platform ke LIVE hone ka wait…")) }
 
         var testingTried = false
         var activePolls = 0
@@ -247,7 +248,7 @@ class AccountLiveController @Inject constructor(
             val snap = (ad.getBroadcastStatus(s.accountId, b.broadcastId) as? TgkResult.Success)?.data
             if (snap != null) {
                 if (snap.lifecycleStatus == BroadcastLifecycleStatus.LIVE) {
-                    setSession(s.key) { it.copy(phase = SessionPhase.LIVE, message = "LIVE ho gaye!") }
+                    setSession(s.key) { it.copy(phase = SessionPhase.LIVE, message = TgkI18n.t("You are LIVE!", "LIVE ho gaye!")) }
                     return
                 }
                 val active = snap.streamHealth == StreamIngestHealth.ACTIVE || snap.streamHealth == StreamIngestHealth.READY && activePolls > 3
@@ -266,7 +267,7 @@ class AccountLiveController @Inject constructor(
         setSession(s.key) {
             it.copy(
                 phase = SessionPhase.FAILED,
-                message = "Platform ne LIVE confirm nahi kiya. YouTube Studio / Facebook me check karo (channel live ke liye enabled hona chahiye).",
+                message = TgkI18n.t("The platform did not confirm LIVE. Check YouTube Studio / Facebook (the channel must be enabled for live).", "Platform ne LIVE confirm nahi kiya. YouTube Studio / Facebook me check karo (channel live ke liye enabled hona chahiye)."),
             )
         }
     }
@@ -277,7 +278,7 @@ class AccountLiveController @Inject constructor(
         val provider = chatProviders[source] ?: return
         val resourceId = if (source == ChatPlatformSource.YOUTUBE) b.liveChatId else b.broadcastId
         if (resourceId.isNullOrBlank()) {
-            _state.update { it.copy(chatStatus = "${s.label}: chat id nahi mili.") }
+            _state.update { it.copy(chatStatus = TgkI18n.t("${s.label}: no chat id found.", "${s.label}: chat id nahi mili.")) }
             return
         }
         // Wait until the platform says LIVE (or the session is gone).
@@ -294,7 +295,7 @@ class AccountLiveController @Inject constructor(
             runCatching { ad.refreshAuthorization(s.accountId, false) }
             val token = (tokenStore.loadTokens(s.platform, s.accountId) as? TgkResult.Success)?.data?.accessToken
             if (token.isNullOrBlank()) {
-                _state.update { it.copy(chatStatus = "${s.label}: chat ke liye dobara login karo.") }
+                _state.update { it.copy(chatStatus = TgkI18n.t("${s.label}: log in again for chat.", "${s.label}: chat ke liye dobara login karo.")) }
                 return
             }
             var waitMs = 8_000L
@@ -312,7 +313,7 @@ class AccountLiveController @Inject constructor(
                 is TgkResult.Failure -> {
                     failures++
                     waitMs = 15_000L
-                    _state.update { it.copy(chatStatus = "${s.label}: chat nahi aa rahi (${res.error.userMessage.take(90)})") }
+                    _state.update { it.copy(chatStatus = TgkI18n.t("${s.label}: chat is not coming through (${res.error.userMessage.take(90)})", "${s.label}: chat nahi aa rahi (${res.error.userMessage.take(90)})")) }
                     if (failures >= 8) return
                 }
             }

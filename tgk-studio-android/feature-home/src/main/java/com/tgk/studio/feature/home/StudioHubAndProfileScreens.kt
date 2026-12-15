@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.home
 
+import com.tgk.studio.core.i18n.TgkI18n
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -61,7 +62,7 @@ fun StudioHubScreen(
 
     val tiles = listOf(
         StudioTile("Live", "Game ya camera live", icons.Videocam, androidx.compose.ui.graphics.Color(0xFFE53935), TgkRoute.LiveStudio),
-        StudioTile("Scene edit", "${state.savedScenes.size} scene · layout set karo", icons.ViewQuilt, androidx.compose.ui.graphics.Color(0xFF7C4DFF), TgkRoute.Scenes),
+        StudioTile("Scene edit", TgkI18n.t("${state.savedScenes.size} scenes · set the layout", "${state.savedScenes.size} scene · layout set karo"), icons.ViewQuilt, androidx.compose.ui.graphics.Color(0xFF7C4DFF), TgkRoute.Scenes),
         StudioTile("Overlays", "Text, image, GIF, HTML", icons.Layers, androidx.compose.ui.graphics.Color(0xFF00ACC1), TgkRoute.Overlays),
         StudioTile("Audio", state.activeMicName, icons.GraphicEq, androidx.compose.ui.graphics.Color(0xFF43A047), TgkRoute.Audio),
         StudioTile("Video", "Camera aur encoder", icons.CameraAlt, androidx.compose.ui.graphics.Color(0xFFFB8C00), TgkRoute.Video),

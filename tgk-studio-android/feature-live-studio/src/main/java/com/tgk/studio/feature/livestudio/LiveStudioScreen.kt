@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.livestudio
 
+import com.tgk.studio.core.i18n.TgkI18n
 import android.view.SurfaceView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -60,9 +61,9 @@ fun LiveStudioScreen(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmEnd = null },
             title = { Text("Live band karein?") },
-            text = { Text("Stream abhi band ho jayegi.") },
+            text = { Text(TgkI18n.t("The stream will end now.", "Stream abhi band ho jayegi.")) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmEnd = null; doEnd() }) { Text("Haan, band karo") }
+                androidx.compose.material3.TextButton(onClick = { confirmEnd = null; doEnd() }) { Text(TgkI18n.t("Yes, end it", "Haan, band karo")) }
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(onClick = { confirmEnd = null }) { Text("Nahi") }
@@ -227,7 +228,7 @@ fun LiveStudioScreen(
                     }
                     if (acct.accounts.isEmpty()) {
                         Text(
-                            text = "Koi account connected nahi. Settings > Accounts me Google (YouTube) ya Facebook se login karo, phir yaha wapas aao.",
+                            text = TgkI18n.t("No account connected. Log in with Google (YouTube) or Facebook in Settings > Accounts, then come back here.", "Koi account connected nahi. Settings > Accounts me Google (YouTube) ya Facebook se login karo, phir yaha wapas aao."),
                             style = MaterialTheme.typography.bodySmall,
                             color = TgkPalette.TextSecondary,
                         )
@@ -251,8 +252,8 @@ fun LiveStudioScreen(
                         Column(Modifier.weight(1f)) {
                             Text("Auto quality", color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                if (state.controls.autoQualityPercent < 100) "Phone garam: bitrate ${state.controls.autoQualityPercent}% par"
-                                else "Phone garam ho to bitrate khud kam, thanda ho to wapas",
+                                if (state.controls.autoQualityPercent < 100) TgkI18n.t("Phone is hot: bitrate at ${state.controls.autoQualityPercent}%", "Phone garam: bitrate ${state.controls.autoQualityPercent}% par")
+                                else TgkI18n.t("Bitrate drops by itself when the phone is hot and returns when it cools", "Phone garam ho to bitrate khud kam, thanda ho to wapas"),
                                 color = TgkPalette.TextSecondary,
                                 style = MaterialTheme.typography.labelSmall,
                             )
@@ -264,9 +265,9 @@ fun LiveStudioScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Video par chat dikhao", color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                            Text(TgkI18n.t("Show chat on video", "Video par chat dikhao"), color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                "Viewers ki chat stream ke video par aayegi (Scene edit me jagah badlo)",
+                                TgkI18n.t("Viewers' chat appears on the stream video (change its position in Scene edit)", "Viewers ki chat stream ke video par aayegi (Scene edit me jagah badlo)"),
                                 color = TgkPalette.TextSecondary,
                                 style = MaterialTheme.typography.labelSmall,
                             )
@@ -280,7 +281,7 @@ fun LiveStudioScreen(
                         androidx.compose.material3.OutlinedTextField(
                             value = form.title,
                             onValueChange = viewModel::setLiveTitle,
-                            label = { Text("Live ka title (khali = TGK Live)") },
+                            label = { Text(TgkI18n.t("Live title (empty = TGK Live)", "Live ka title (khali = TGK Live)")) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -294,11 +295,11 @@ fun LiveStudioScreen(
                         )
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { pickThumb.launch("image/*") }) {
-                                Text(if (form.thumbnailPath == null) "Thumbnail chuno (optional)" else "Thumbnail badlo")
+                                Text(if (form.thumbnailPath == null) TgkI18n.t("Choose thumbnail (optional)", "Thumbnail chuno (optional)") else TgkI18n.t("Change thumbnail", "Thumbnail badlo"))
                             }
                             if (form.thumbnailPath != null) {
-                                Text("Chuna hua \u2713", color = TgkPalette.NeonCyan, style = MaterialTheme.typography.labelMedium)
-                                androidx.compose.material3.TextButton(onClick = viewModel::clearLiveThumbnail) { Text("Hatao") }
+                                Text(TgkI18n.t("Selected \u2713", "Chuna hua \u2713"), color = TgkPalette.NeonCyan, style = MaterialTheme.typography.labelMedium)
+                                androidx.compose.material3.TextButton(onClick = viewModel::clearLiveThumbnail) { Text(TgkI18n.t("Remove", "Hatao")) }
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -320,7 +321,7 @@ fun LiveStudioScreen(
                                 onCheckedChange = viewModel::setLiveAlsoVertical,
                             )
                             Text(
-                                text = "9:16 vertical live bhi (sirf YouTube, alag video banta hai)",
+                                text = TgkI18n.t("Also go live in 9:16 vertical (YouTube only, creates a separate video)", "9:16 vertical live bhi (sirf YouTube, alag video banta hai)"),
                                 color = TgkPalette.TextSecondary,
                                 style = MaterialTheme.typography.bodySmall,
                             )
@@ -333,7 +334,7 @@ fun LiveStudioScreen(
                                 containerColor = TgkPalette.NeonCyan,
                                 contentColor = TgkPalette.OnNeonCyan,
                             ),
-                        ) { Text(if (acct.working) "Broadcast ban raha hai…" else "Go Live (login se)") }
+                        ) { Text(if (acct.working) TgkI18n.t("Creating the broadcast…", "Broadcast ban raha hai…") else "Go Live (login se)") }
                     } else {
                         acct.sessions.forEach { sess ->
                             val color = when (sess.phase) {
@@ -362,13 +363,13 @@ fun LiveStudioScreen(
                                 containerColor = TgkPalette.SignalCritical,
                                 contentColor = TgkPalette.TextPrimary,
                             ),
-                        ) { Text("Live band karo (End)") }
+                        ) { Text(TgkI18n.t("End live", "Live band karo (End)")) }
                     }
                     acct.notice?.let {
                         Text(it, color = TgkPalette.SignalCritical, style = MaterialTheme.typography.bodySmall)
                     }
                     Text(
-                        text = "Game live: \"Game (Screen)\" chuno, neeche game select karo, phir Go Live. Screen capture me \"Single app\" chuno (game pehle khol lo) ya \"Entire screen\". * = is phone ke liye recommended. Stream key app khud banata hai, kabhi dikhata nahi.",
+                        text = TgkI18n.t("Game live: choose \"Game (Screen)\", pick the game below, then tap Go Live. In screen capture choose \"Single app\" (open the game first) or \"Entire screen\". * = recommended for this phone. The app creates the stream key itself and never shows it.", "Game live: \"Game (Screen)\" chuno, neeche game select karo, phir Go Live. Screen capture me \"Single app\" chuno (game pehle khol lo) ya \"Entire screen\". * = is phone ke liye recommended. Stream key app khud banata hai, kabhi dikhata nahi."),
                         style = MaterialTheme.typography.labelSmall,
                         color = TgkPalette.TextSecondary,
                     )
@@ -378,7 +379,7 @@ fun LiveStudioScreen(
 
         item {
             Text(
-                text = "Stream key se live (alag, advanced): neeche ke preview + Start button",
+                text = TgkI18n.t("Live with a stream key (separate, advanced): preview + Start button below", "Stream key se live (alag, advanced): neeche ke preview + Start button"),
                 style = MaterialTheme.typography.labelSmall,
                 color = TgkPalette.TextSecondary,
             )
@@ -472,7 +473,7 @@ fun LiveStudioScreen(
                             border = BorderStroke(1.dp, TgkPalette.NeonCyan),
                         ) {
                             Text(
-                                text = if (state.isMasterRunning) "Preview band karo" else "Preview shuru karo (camera/screen on)",
+                                text = if (state.isMasterRunning) TgkI18n.t("Stop preview", "Preview band karo") else TgkI18n.t("Start preview (camera/screen on)", "Preview shuru karo (camera/screen on)"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TgkPalette.NeonCyan,
                             )
@@ -764,7 +765,7 @@ fun LiveStudioScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = "Live chat (sab platform + dono stream ek jagah)",
+                            text = TgkI18n.t("Live chat (all platforms + both streams in one place)", "Live chat (sab platform + dono stream ek jagah)"),
                             style = MaterialTheme.typography.titleMedium,
                             color = TgkPalette.TextPrimary,
                             fontWeight = FontWeight.Bold,
@@ -774,7 +775,7 @@ fun LiveStudioScreen(
                         }
                         if (chat.isEmpty()) {
                             Text(
-                                text = "Abhi koi message nahi. Live hone ke baad viewers ki chat yahan aayegi.",
+                                text = TgkI18n.t("No messages yet. Viewers' chat will appear here once you are live.", "Abhi koi message nahi. Live hone ke baad viewers ki chat yahan aayegi."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TgkPalette.TextSecondary,
                             )
@@ -862,10 +863,10 @@ fun LiveStudioScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Kaunsa game live karna hai?", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
+                        Text(TgkI18n.t("Which game do you want to stream?", "Kaunsa game live karna hai?"), style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
                         Text(
                             text = state.controls.selectedGame?.let { "Game: ${it.label}. Go Live dabane par ye game khud khul jayega." }
-                                ?: if (state.controls.skipGamePick) "Poori screen live hogi (koi game select nahi)." else "Abhi koi game select nahi hai.",
+                                ?: if (state.controls.skipGamePick) TgkI18n.t("The entire screen will go live (no game selected).", "Poori screen live hogi (koi game select nahi).") else TgkI18n.t("No game selected yet.", "Abhi koi game select nahi hai."),
                             style = MaterialTheme.typography.bodySmall,
                             color = TgkPalette.TextSecondary,
                         )
@@ -873,9 +874,9 @@ fun LiveStudioScreen(
                             OutlinedButton(
                                 onClick = { viewModel.openGamePicker() },
                                 border = BorderStroke(1.dp, TgkPalette.NeonCyan),
-                            ) { Text(if (state.controls.selectedGame == null) "Game chuno" else "Game badlo", color = TgkPalette.NeonCyan) }
+                            ) { Text(if (state.controls.selectedGame == null) TgkI18n.t("Choose game", "Game chuno") else TgkI18n.t("Change game", "Game badlo"), color = TgkPalette.NeonCyan) }
                             if (state.controls.selectedGame != null) {
-                                TextButton(onClick = viewModel::clearGame) { Text("Hatao", color = TgkPalette.SignalCritical) }
+                                TextButton(onClick = viewModel::clearGame) { Text(TgkI18n.t("Remove", "Hatao"), color = TgkPalette.SignalCritical) }
                             }
                         }
                     }
@@ -896,7 +897,7 @@ fun LiveStudioScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "Facecam (game ke upar apna camera)",
+                            text = TgkI18n.t("Facecam (your camera over the game)", "Facecam (game ke upar apna camera)"),
                             style = MaterialTheme.typography.titleSmall,
                             color = TgkPalette.TextPrimary,
                             modifier = Modifier.weight(1f),
@@ -918,7 +919,7 @@ fun LiveStudioScreen(
                         }
                     }
                     Text(
-                        text = "Scene edit me Facecam ko drag/resize karo (16:9 aur 9:16 me alag jagah). Camera ulta/tedha dikhe to Rotate dabao.",
+                        text = TgkI18n.t("Drag/resize the Facecam in Scene edit (separate position for 16:9 and 9:16). If the camera looks upside down or tilted, tap Rotate.", "Scene edit me Facecam ko drag/resize karo (16:9 aur 9:16 me alag jagah). Camera ulta/tedha dikhe to Rotate dabao."),
                         style = MaterialTheme.typography.labelSmall,
                         color = TgkPalette.TextSecondary,
                     )
@@ -933,7 +934,7 @@ fun LiveStudioScreen(
                 border = BorderStroke(1.dp, TgkPalette.BorderHairline),
             ) {
                 Text(
-                    if (showAdvanced) "Advanced settings band karo" else "Advanced settings (quality, audio, overlays, scenes, stream key)",
+                    if (showAdvanced) TgkI18n.t("Close advanced settings", "Advanced settings band karo") else "Advanced settings (quality, audio, overlays, scenes, stream key)",
                     color = TgkPalette.TextSecondary,
                 )
             }
@@ -1000,8 +1001,8 @@ fun LiveStudioScreen(
                             }
                         }
                         Text(
-                            text = "* = is phone ke liye recommended (${viewModel.recommendedPreset.label}: ${viewModel.recommendedPreset.hint}). " +
-                                "1080p60 mid-range phone par garam ya frame-drop kar sakta hai.",
+                            text = TgkI18n.t("* = recommended for this phone (${viewModel.recommendedPreset.label}: ${viewModel.recommendedPreset.hint}). ", "* = is phone ke liye recommended (${viewModel.recommendedPreset.label}: ${viewModel.recommendedPreset.hint}). ") +
+                                TgkI18n.t("1080p60 can heat up or drop frames on a mid-range phone.", "1080p60 mid-range phone par garam ya frame-drop kar sakta hai."),
                             style = MaterialTheme.typography.labelSmall,
                             color = TgkPalette.TextMuted,
                         )

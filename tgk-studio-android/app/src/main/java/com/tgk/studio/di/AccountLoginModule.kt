@@ -1,5 +1,6 @@
 package com.tgk.studio.di
 
+import com.tgk.studio.core.i18n.TgkI18n
 import android.content.Context
 import android.content.Intent
 import com.tgk.studio.core.result.TgkError
@@ -47,9 +48,9 @@ class AppAccountLoginGateway @Inject constructor(
 
     override fun loginIssue(platform: LoginPlatform): String? = when (platform) {
         LoginPlatform.YOUTUBE ->
-            if (youTubeOAuth.currentClientId.isBlank()) "Google Client ID abhi set nahi hai. Neeche 'Login setup' me paste karo." else null
+            if (youTubeOAuth.currentClientId.isBlank()) TgkI18n.t("Google Client ID is not set yet. Paste it in 'Login setup' below.", "Google Client ID abhi set nahi hai. Neeche 'Login setup' me paste karo.") else null
         LoginPlatform.FACEBOOK ->
-            if (facebookOAuth.currentAppId.isBlank()) "Facebook App ID abhi set nahi hai. Neeche 'Login setup' me paste karo." else null
+            if (facebookOAuth.currentAppId.isBlank()) TgkI18n.t("Facebook App ID is not set yet. Paste it in 'Login setup' below.", "Facebook App ID abhi set nahi hai. Neeche 'Login setup' me paste karo.") else null
     }
 
     override suspend fun accounts(): List<ConnectedAccountUi> {
@@ -87,7 +88,7 @@ class AppAccountLoginGateway @Inject constructor(
             authService = service
             TgkResult.Success(service.getAuthorizationRequestIntent(request))
         }.getOrElse {
-            TgkResult.Failure(TgkError.Unexpected(userMessage = "Browser login start nahi ho paaya. Chrome install/enabled hai?"))
+            TgkResult.Failure(TgkError.Unexpected(userMessage = TgkI18n.t("Could not start the browser login. Is Chrome installed and enabled?", "Browser login start nahi ho paaya. Chrome install/enabled hai?")))
         }
     }
 
@@ -109,17 +110,17 @@ class AppAccountLoginGateway @Inject constructor(
     override suspend fun handleLoginResult(platform: LoginPlatform, data: Intent?): TgkResult<String> {
         authService?.dispose()
         authService = null
-        if (data == null) return failure("LOGIN_CANCELLED", "Login cancel ho gaya.")
+        if (data == null) return failure("LOGIN_CANCELLED", TgkI18n.t("Login was cancelled.", "Login cancel ho gaya."))
         val response = AuthorizationResponse.fromIntent(data)
         val error = AuthorizationException.fromIntent(data)
         if (response == null) {
-            val reason = error?.errorDescription ?: error?.error ?: "login cancel ho gaya"
-            return failure("LOGIN_FAILED", "Login complete nahi hua: $reason")
+            val reason = error?.errorDescription ?: error?.error ?: TgkI18n.t("login was cancelled", "login cancel ho gaya")
+            return failure("LOGIN_FAILED", TgkI18n.t("Login did not complete: $reason", "Login complete nahi hua: $reason"))
         }
         val code = response.authorizationCode
         val verifier = response.request.codeVerifier
         if (code.isNullOrBlank() || verifier.isNullOrBlank()) {
-            return failure("LOGIN_NO_CODE", "Login se authorization code nahi mila.")
+            return failure("LOGIN_NO_CODE", TgkI18n.t("The login did not return an authorization code.", "Login se authorization code nahi mila."))
         }
         return when (platform) {
             LoginPlatform.YOUTUBE -> completeYouTube(code, verifier)
@@ -137,7 +138,7 @@ class AppAccountLoginGateway @Inject constructor(
         val all = (youTube.listAuthorizedAccounts() as? TgkResult.Success)?.data.orEmpty()
         all.filter { it.channelOrPageId == account.channelOrPageId && it.accountId != account.accountId }
             .forEach { tokenStore.deleteTokens(DestinationPlatform.YOUTUBE, it.accountId) }
-        return TgkResult.Success("YouTube channel \"${account.displayName}\" connect ho gaya.")
+        return TgkResult.Success(TgkI18n.t("YouTube channel \"${account.displayName}\" connected.", "YouTube channel \"${account.displayName}\" connect ho gaya."))
     }
 
     private suspend fun completeFacebook(code: String, verifier: String): TgkResult<String> {
@@ -152,7 +153,7 @@ class AppAccountLoginGateway @Inject constructor(
         if (pages.isEmpty()) {
             return failure(
                 "FACEBOOK_NO_PAGES",
-                "Koi Facebook Page nahi mili. Login me Page select karo (aap us Page ke admin hone chahiye).",
+                TgkI18n.t("No Facebook Page found. Select a Page during login (you must be an admin of that Page).", "Koi Facebook Page nahi mili. Login me Page select karo (aap us Page ke admin hone chahiye)."),
             )
         }
         return TgkResult.Success("${pages.size} Facebook Page connect ho gaye.")
@@ -169,10 +170,10 @@ class AppAccountLoginGateway @Inject constructor(
     private fun PlatformAccount.toUi(platform: LoginPlatform): ConnectedAccountUi {
         val status = when (authStatus) {
             AccountAuthStatus.AUTHORIZED -> "Connected"
-            AccountAuthStatus.TOKEN_EXPIRING -> "Token jaldi expire hoga"
-            AccountAuthStatus.TOKEN_EXPIRED -> "Token expire, dobara login karo"
-            AccountAuthStatus.REVOKED -> "Access hata diya gaya, dobara login karo"
-            AccountAuthStatus.INSUFFICIENT_PERMISSIONS -> "Permissions kam hain"
+            AccountAuthStatus.TOKEN_EXPIRING -> TgkI18n.t("Token will expire soon", "Token jaldi expire hoga")
+            AccountAuthStatus.TOKEN_EXPIRED -> TgkI18n.t("Token expired, please log in again", "Token expire, dobara login karo")
+            AccountAuthStatus.REVOKED -> TgkI18n.t("Access was removed, please log in again", "Access hata diya gaya, dobara login karo")
+            AccountAuthStatus.INSUFFICIENT_PERMISSIONS -> TgkI18n.t("Some permissions are missing", "Permissions kam hain")
             AccountAuthStatus.APP_REVIEW_REQUIRED -> "Meta App Review pending"
         }
         return ConnectedAccountUi(

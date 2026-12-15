@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.multistream
 
+import com.tgk.studio.core.i18n.TgkI18n
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tgk.studio.core.recording.RecordingPaths
@@ -112,7 +113,7 @@ class MultistreamViewModel @Inject constructor(
     ) {
         val name = baseName.trim().ifBlank { "YouTube" }
         if (horizontalKey.isBlank() || verticalKey.isBlank()) {
-            _notice.value = MultistreamUiNotice("Horizontal aur Vertical dono stream keys daalo.", isError = true)
+            _notice.value = MultistreamUiNotice(TgkI18n.t("Enter both the Horizontal and Vertical stream keys.", "Horizontal aur Vertical dono stream keys daalo."), isError = true)
             return
         }
         addDestination(
@@ -145,7 +146,7 @@ class MultistreamViewModel @Inject constructor(
     fun addLocalRecording() {
         val already = engineSnapshot.value.destinations.any { it.adapterKey == RecordingPaths.ADAPTER_KEY }
         if (already) {
-            _notice.value = MultistreamUiNotice("Local MP4 recording pehle se added hai.", isError = true)
+            _notice.value = MultistreamUiNotice(TgkI18n.t("Local MP4 recording is already added.", "Local MP4 recording pehle se added hai."), isError = true)
             return
         }
         addDestination(

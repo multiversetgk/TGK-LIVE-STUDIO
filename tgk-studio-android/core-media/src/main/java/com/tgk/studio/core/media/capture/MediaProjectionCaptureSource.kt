@@ -1,5 +1,6 @@
 package com.tgk.studio.core.media.capture
 
+import com.tgk.studio.core.i18n.TgkI18n
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.projection.MediaProjection
@@ -108,7 +109,7 @@ class MediaProjectionCaptureSource(
             TgkResult.Failure(
                 TgkError.Authentication(
                     code = "MEDIA_PROJECTION_SECURITY_ERROR",
-                    userMessage = "Screen capture permission dobara allow karo, phir Go Live dabao.",
+                    userMessage = TgkI18n.t("Allow screen capture again, then tap Go Live.", "Screen capture permission dobara allow karo, phir Go Live dabao."),
                 ),
             )
         } catch (ex: Exception) {

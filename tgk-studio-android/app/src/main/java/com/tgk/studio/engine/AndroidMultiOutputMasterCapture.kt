@@ -1,5 +1,6 @@
 package com.tgk.studio.engine
 
+import com.tgk.studio.core.i18n.TgkI18n
 import android.content.Context
 import android.media.projection.MediaProjection
 import androidx.camera.core.CameraSelector
@@ -85,7 +86,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
             bluetoothA2dpConnected = false,
         )
         bluetoothNotice = if (level == com.tgk.studio.domain.audio.BluetoothVoiceDegradationLevel.HFP_SCO_LOW_QUALITY_WARNING) {
-            "Bluetooth mic call-mode me hai: awaaz ki quality kam ho sakti hai. Behtar awaaz ke liye wired ya USB-C mic use karo."
+            TgkI18n.t("Bluetooth mic is in call mode: sound quality may be low. Use a wired or USB-C mic for better audio.", "Bluetooth mic call-mode me hai: awaaz ki quality kam ho sakti hai. Behtar awaaz ke liye wired ya USB-C mic use karo.")
         } else null
         publishAudioNotice()
     }
@@ -135,7 +136,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
             return@withLock TgkResult.Failure(
                 TgkError.Authentication(
                     code = "CAMERA_PERMISSION_DENIED",
-                    userMessage = "Camera permission allow karo, phir Facecam dobara ON karo.",
+                    userMessage = TgkI18n.t("Allow the camera permission, then turn Facecam on again.", "Camera permission allow karo, phir Facecam dobara ON karo."),
                 ),
             )
         }
@@ -169,7 +170,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
             rotationDegrees = facecamRotation,
             mirror = facecamMirror,
         ) ?: return TgkResult.Failure(
-            TgkError.Hardware(code = "FACECAM_NO_SCENE", userMessage = "Facecam ke liye pehle preview/live shuru karo."),
+            TgkError.Hardware(code = "FACECAM_NO_SCENE", userMessage = TgkI18n.t("Start the preview or live first to use Facecam.", "Facecam ke liye pehle preview/live shuru karo.")),
         )
         val res = facecamFeeder.start(surface, facecamFrontLens) { w, h -> sceneCompositor.setFacecamBufferSize(w, h) }
         if (res is TgkResult.Failure) {
@@ -293,7 +294,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
             return@withLock TgkResult.Failure(
                 TgkError.Authentication(
                     code = "PERMISSIONS_REQUIRED",
-                    userMessage = "Permission allow karke source dobara select karo.",
+                    userMessage = TgkI18n.t("Allow the permission, then select the source again.", "Permission allow karke source dobara select karo."),
                 ),
             )
         }
@@ -361,7 +362,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
             return@withLock TgkResult.Failure(
                 TgkError.Authentication(
                     code = "PERMISSIONS_REQUIRED",
-                    userMessage = "Permission allow karo (camera/mic/screen), phir Go Live dobara dabao.",
+                    userMessage = TgkI18n.t("Allow the permissions (camera/mic/screen), then tap Go Live again.", "Permission allow karo (camera/mic/screen), phir Go Live dobara dabao."),
                 ),
             )
         }
@@ -373,7 +374,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
             return@withLock TgkResult.Failure(
                 TgkError.Authentication(
                     code = "PERMISSIONS_REQUIRED",
-                    userMessage = "Screen capture permission dobara allow karo, phir Go Live dabao.",
+                    userMessage = TgkI18n.t("Allow screen capture again, then tap Go Live.", "Screen capture permission dobara allow karo, phir Go Live dabao."),
                 ),
             )
         }
@@ -448,7 +449,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
                     val silent = internalSilence.observeFrame(chunk.rmsDbfs, System.currentTimeMillis()) ==
                         com.tgk.studio.domain.audio.InternalAudioCaptureStatus.SILENT_OR_RESTRICTED_BY_APP
                     val wanted = if (silent) {
-                        "Game ki awaaz nahi aa rahi. Kuch games apni awaaz capture karne nahi dete (Android ka niyam). Mic chalu rakho ya game me sound check karo."
+                        TgkI18n.t("Game sound is not coming through. Some games block audio capture (an Android rule). Keep the mic on or check the in-game sound.", "Game ki awaaz nahi aa rahi. Kuch games apni awaaz capture karne nahi dete (Android ka niyam). Mic chalu rakho ya game me sound check karo.")
                     } else null
                     if (wanted != gameAudioNotice) {
                         gameAudioNotice = wanted

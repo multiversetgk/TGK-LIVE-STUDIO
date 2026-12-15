@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.home
 
+import com.tgk.studio.core.i18n.TgkI18n
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -128,14 +129,14 @@ fun HomeDashboardScreen(
             ) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(
-                        text = if (state.isLive) "Aap abhi Live ho" else "Live jao",
+                        text = if (state.isLive) TgkI18n.t("You are live now", "Aap abhi Live ho") else "Live jao",
                         style = MaterialTheme.typography.headlineSmall,
                         color = Color.White,
                         fontWeight = FontWeight.ExtraBold,
                     )
                     Text(
                         text = if (state.isLive) state.streamConnectionLabel
-                        else "Google / Facebook login se, stream key ke bina. 16:9 aur 9:16 dono ek saath.",
+                        else TgkI18n.t("With Google / Facebook login, no stream key. 16:9 and 9:16 together.", "Google / Facebook login se, stream key ke bina. 16:9 aur 9:16 dono ek saath."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.8f),
                     )
@@ -185,20 +186,20 @@ fun HomeDashboardScreen(
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Live karne ki jagah", style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary)
+                        Text(TgkI18n.t("Where to go live", "Live karne ki jagah"), style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary)
                         TextButton(onClick = { onNavigate(TgkRoute.Profile) }) { Text("Login", color = TgkPalette.NeonCyan) }
                     }
                     DestinationSummaryRow(
                         label = "YouTube",
-                        detail = if (state.youtubeDestinationCount > 0) "${state.youtubeDestinationCount} connected" else "Login karo",
+                        detail = if (state.youtubeDestinationCount > 0) "${state.youtubeDestinationCount} connected" else TgkI18n.t("Log in", "Login karo"),
                     )
                     DestinationSummaryRow(
                         label = "Facebook Live",
-                        detail = if (state.facebookDestinationCount > 0) "${state.facebookDestinationCount} page(s)" else "Login karo",
+                        detail = if (state.facebookDestinationCount > 0) "${state.facebookDestinationCount} page(s)" else TgkI18n.t("Log in", "Login karo"),
                     )
                     DestinationSummaryRow(
                         label = "Custom RTMP",
-                        detail = if (state.customRtmpDestinationCount > 0) "${state.customRtmpDestinationCount} saved" else "Koi nahi",
+                        detail = if (state.customRtmpDestinationCount > 0) "${state.customRtmpDestinationCount} saved" else TgkI18n.t("None", "Koi nahi"),
                     )
                 }
             }
@@ -301,7 +302,7 @@ fun HomeDashboardScreen(
                     }
                     if (state.recentSessions.isEmpty()) {
                         Text(
-                            text = "Abhi koi stream nahi. Upar Game Live dabao aur pehli stream shuru karo.",
+                            text = TgkI18n.t("No streams yet. Tap Game Live above and start your first stream.", "Abhi koi stream nahi. Upar Game Live dabao aur pehli stream shuru karo."),
                             style = MaterialTheme.typography.bodySmall,
                             color = TgkPalette.TextSecondary,
                         )

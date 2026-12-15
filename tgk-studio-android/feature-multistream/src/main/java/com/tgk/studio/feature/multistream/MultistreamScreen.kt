@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.multistream
 
+import com.tgk.studio.core.i18n.TgkI18n
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -516,14 +517,14 @@ private fun DestinationOutputCard(
                 val sinceLastPacketMs = System.currentTimeMillis() - telemetry.lastPacketAtEpochMs
                 val (healthText, healthColor) = when {
                     telemetry.videoPacketsSent == 0L && telemetry.audioPacketsSent > 0L ->
-                        "Video frames nahi ja rahe (sirf audio). Camera/screen source check karo." to TgkPalette.SignalCritical
+                        TgkI18n.t("No video frames are going out (audio only). Check the camera/screen source.", "Video frames nahi ja rahe (sirf audio). Camera/screen source check karo.") to TgkPalette.SignalCritical
                     telemetry.lastPacketAtEpochMs > 0L && sinceLastPacketMs > 5_000L ->
-                        "Data ruk gaya (${sinceLastPacketMs / 1000}s se kuch nahi gaya)." to TgkPalette.SignalCritical
+                        TgkI18n.t("Data stalled (nothing sent for ${sinceLastPacketMs / 1000}s).", "Data ruk gaya (${sinceLastPacketMs / 1000}s se kuch nahi gaya).") to TgkPalette.SignalCritical
                     telemetry.videoPacketsSent > 0L && telemetry.currentBandwidthBps < 300_000L ->
-                        "Video ja raha hai par bitrate kam hai (scene static ho sakta hai)." to TgkPalette.SignalWarning
+                        TgkI18n.t("Video is going out but the bitrate is low (the scene may be static).", "Video ja raha hai par bitrate kam hai (scene static ho sakta hai).") to TgkPalette.SignalWarning
                     telemetry.videoPacketsSent > 0L ->
-                        "Stream chal rahi hai: platform ko data mil raha hai." to TgkPalette.SignalNominal
-                    else -> "Data bhejna shuru ho raha hai…" to TgkPalette.TextSecondary
+                        TgkI18n.t("Stream is running: the platform is receiving data.", "Stream chal rahi hai: platform ko data mil raha hai.") to TgkPalette.SignalNominal
+                    else -> TgkI18n.t("Starting to send data…", "Data bhejna shuru ho raha hai…") to TgkPalette.TextSecondary
                 }
                 Text(
                     text = "Video: ${telemetry.videoPacketsSent} frames · Audio: ${telemetry.audioPacketsSent} · " +
@@ -641,7 +642,7 @@ private fun DualLiveDialog(
             ) {
                 Text(
                     "Ek hi scene do size me ek saath live: 16:9 (1280x720) aur 9:16 (720x1280). " +
-                        "YouTube Studio me do alag live banao (ek horizontal, ek vertical) aur dono ki Stream Key yahan daalo.",
+                        TgkI18n.t("Create two separate lives in YouTube Studio (one horizontal, one vertical) and enter both Stream Keys here.", "YouTube Studio me do alag live banao (ek horizontal, ek vertical) aur dono ki Stream Key yahan daalo."),
                     style = MaterialTheme.typography.bodySmall,
                     color = TgkPalette.TextSecondary,
                 )
@@ -672,8 +673,8 @@ private fun DualLiveDialog(
                     visualTransformation = PasswordVisualTransformation(),
                 )
                 Text(
-                    "Dono outputs ek saath encode hote hain, isliye phone par load zyada hota hai. " +
-                        "Garam ho to bitrate kam karo.",
+                    TgkI18n.t("Both outputs are encoded together, so the phone works harder. ", "Dono outputs ek saath encode hote hain, isliye phone par load zyada hota hai. ") +
+                        TgkI18n.t("If it gets hot, lower the bitrate.", "Garam ho to bitrate kam karo."),
                     style = MaterialTheme.typography.labelSmall,
                     color = TgkPalette.SignalWarning,
                 )
@@ -781,7 +782,7 @@ private fun AddDestinationDialog(
                     }
                 }
                 Text(
-                    text = "Twitch / TikTok / Kick / Instagram: apne dashboard se Server URL aur Stream Key copy karke yahan paste karo.",
+                    text = TgkI18n.t("Twitch / TikTok / Kick / Instagram: copy the Server URL and Stream Key from your dashboard and paste them here.", "Twitch / TikTok / Kick / Instagram: apne dashboard se Server URL aur Stream Key copy karke yahan paste karo."),
                     style = MaterialTheme.typography.labelSmall,
                     color = TgkPalette.TextSecondary,
                 )

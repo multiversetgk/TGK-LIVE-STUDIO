@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.livestudio
 
+import com.tgk.studio.core.i18n.TgkI18n
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -130,7 +131,7 @@ fun SceneEditorDialog(
                     )
                 } else {
                     Text(
-                        "Live/Record shuru hone par yahan screen ya camera dikhega.\nAbhi overlays ki jagah set karo.",
+                        TgkI18n.t("The screen or camera will show here once Live/Record starts.\nFor now, set the overlay positions.", "Live/Record shuru hone par yahan screen ya camera dikhega.\nAbhi overlays ki jagah set karo."),
                         style = MaterialTheme.typography.labelSmall,
                         color = TgkPalette.TextSecondary,
                         modifier = Modifier.align(Alignment.Center).padding(24.dp),
@@ -161,7 +162,7 @@ fun SceneEditorDialog(
                 }
             }
             Text(
-                "${if (portrait) "9:16" else "16:9"} ka layout alag hai. Drag = hilao · kone ka handle = bada/chhota + ghumao · peeli line = center",
+                TgkI18n.t("${if (portrait) "9:16" else "16:9"} has its own layout. Drag = move · corner handle = resize + rotate · yellow line = centre", "${if (portrait) "9:16" else "16:9"} ka layout alag hai. Drag = hilao · kone ka handle = bada/chhota + ghumao · peeli line = center"),
                 style = MaterialTheme.typography.labelSmall,
                 color = TgkPalette.TextSecondary,
             )
@@ -209,19 +210,19 @@ private fun AddSourcePanel(
     onTemplate: (com.tgk.studio.domain.creator.AnimatedTextStyle) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SourceRow("Text", "Naam, score, kuch bhi likho", onText)
-        SourceRow("Web (HTML)", "Clock, timer, banner ya apna URL/HTML", onWeb)
+        SourceRow("Text", TgkI18n.t("Name, score, anything you like", "Naam, score, kuch bhi likho"), onText)
+        SourceRow("Web (HTML)", TgkI18n.t("Clock, timer, banner or your own URL/HTML", "Clock, timer, banner ya apna URL/HTML"), onWeb)
         SourceRow("Image", "Gallery se PNG/JPG (frame, logo, sticker)", onImage)
-        SourceRow("TGK Logo", "TGK logo wapas lagao", onLogo)
-        SourceRow("Facecam", "Apna camera game ke upar (front/back)", onFacecam)
-        Text("Ready templates (dono canvas me lagte hain)", style = MaterialTheme.typography.labelMedium, color = TgkPalette.NeonCyan)
+        SourceRow("TGK Logo", TgkI18n.t("Put the TGK logo back", "TGK logo wapas lagao"), onLogo)
+        SourceRow("Facecam", TgkI18n.t("Your camera over the game (front/back)", "Apna camera game ke upar (front/back)"), onFacecam)
+        Text(TgkI18n.t("Ready templates (applied to both canvases)", "Ready templates (dono canvas me lagte hain)"), style = MaterialTheme.typography.labelMedium, color = TgkPalette.NeonCyan)
         SourceRow("Playing: game badge", "Aap kaunsa game khel rahe ho", { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.STREAM_TITLE) })
-        SourceRow("LIVE badge (blink)", "Laal LIVE tag, blink karta hai", { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.LIVE_ANNOUNCEMENT) })
-        SourceRow("Subscribe / Follow", "Rangeen button jaisa text", { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.CHANNEL_BRANDING) })
-        SourceRow("Lower third (naam)", "Neeche naam + channel ki patti", { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.LOWER_THIRD) })
+        SourceRow("LIVE badge (blink)", TgkI18n.t("Red LIVE tag that blinks", "Laal LIVE tag, blink karta hai"), { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.LIVE_ANNOUNCEMENT) })
+        SourceRow("Subscribe / Follow", TgkI18n.t("Colourful button-style text", "Rangeen button jaisa text"), { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.CHANNEL_BRANDING) })
+        SourceRow("Lower third (naam)", TgkI18n.t("Name + channel bar at the bottom", "Neeche naam + channel ki patti"), { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.LOWER_THIRD) })
         SourceRow("Scrolling ticker", "Chalta hua text (follow/like)", { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.SCROLLING_TICKER) })
         Text(
-            "Chat: Live tab me \"Video par chat dikhao\" switch se aati hai.",
+            TgkI18n.t("Chat: turn it on with the \"Show chat on video\" switch in the Live tab.", "Chat: Live tab me \"Video par chat dikhao\" switch se aati hai."),
             style = MaterialTheme.typography.labelSmall,
             color = TgkPalette.TextSecondary,
         )
@@ -266,8 +267,8 @@ private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, vi
                     Switch(checked = l.visible, onCheckedChange = { v -> viewModel.updateOverlay(l.id) { it.copy(visible = v) } })
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { viewModel.moveOverlayOrder(l.id, 1) }, contentPadding = small) { Text("Upar") }
-                    OutlinedButton(onClick = { viewModel.moveOverlayOrder(l.id, -1) }, contentPadding = small) { Text("Neeche") }
+                    OutlinedButton(onClick = { viewModel.moveOverlayOrder(l.id, 1) }, contentPadding = small) { Text(TgkI18n.t("Up", "Upar")) }
+                    OutlinedButton(onClick = { viewModel.moveOverlayOrder(l.id, -1) }, contentPadding = small) { Text(TgkI18n.t("Down", "Neeche")) }
                     OutlinedButton(onClick = { viewModel.updateOverlay(l.id) { it.copy(locked = !it.locked) } }, contentPadding = small) {
                         Text(if (l.locked) "Unlock" else "Lock")
                     }

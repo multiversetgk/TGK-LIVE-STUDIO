@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.livestudio
 
+import com.tgk.studio.core.i18n.TgkI18n
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tgk.studio.core.recording.RecordingPaths
@@ -70,7 +71,7 @@ data class LiveStudioControlsState(
     /** Game (installed app) the user wants to stream when capturing the screen. */
     val selectedGame: GameInfo? = null,
     val showGameDialog: Boolean = false,
-    /** User chose "poori screen, bina game" so we stop asking this session. */
+    /** User chose TgkI18n.t("entire screen, no game", "poori screen, bina game") so we stop asking this session. */
     val skipGamePick: Boolean = false,
     val gameDialogPending: GamePendingAction? = null,
     val selectedOverlayId: String? = null,
@@ -105,12 +106,15 @@ data class GoLiveForm(
 fun LiveAccountOption.formKey(): String = "${platform.name}:$accountId"
 
 /** One-tap quality choices. Bitrates follow common platform recommendations (YouTube/Facebook live). */
-enum class QualityPreset(val label: String, val shortHeight: Int, val fps: Int, val bitrateKbps: Int, val hint: String) {
-    LIGHT_540P30("Light 540p30", 540, 30, 2000, "Kam net/purana phone"),
-    MID_720P30("Mid-range 720p30", 720, 30, 3500, "Mid-range phone ke liye safe"),
+enum class QualityPreset(val label: String, val shortHeight: Int, val fps: Int, val bitrateKbps: Int, private val hintEn: String, private val hintHi: String = hintEn) {
+    LIGHT_540P30("Light 540p30", 540, 30, 2000, "Low data / older phone", "Kam net/purana phone"),
+    MID_720P30("Mid-range 720p30", 720, 30, 3500, "Safe for mid-range phones", "Mid-range phone ke liye safe"),
     GAMING_720P60("Gaming 720p60", 720, 60, 6000, "Smooth gameplay"),
-    HD_1080P30("HD 1080p30", 1080, 30, 6000, "Sharp, kam motion"),
+    HD_1080P30("HD 1080p30", 1080, 30, 6000, "Sharp, low motion", "Sharp, kam motion"),
     PRO_1080P60("Pro 1080p60", 1080, 60, 9000, "Flagship phone + fast net"),
+    ;
+
+    val hint: String get() = TgkI18n.t(hintEn, hintHi)
 }
 
 enum class GamePendingAction { START_STREAM, START_RECORDING, START_ACCOUNT_LIVE }
@@ -154,17 +158,17 @@ data class LiveStudioUiState(
         get() = multiOutput.destinations
             .filter { it.id !in localRecordingIds && multiOutput.statuses[it.id] is OutputConnectionStatus.Live }
             .map { d ->
-                val t = multiOutput.telemetry[d.id] ?: return@map StreamHealthLine(d.displayName, "Data bhejna shuru ho raha hai…", HealthSeverity.INFO)
+                val t = multiOutput.telemetry[d.id] ?: return@map StreamHealthLine(d.displayName, TgkI18n.t("Starting to send data…", "Data bhejna shuru ho raha hai…"), HealthSeverity.INFO)
                 val sinceMs = System.currentTimeMillis() - t.lastPacketAtEpochMs
                 val (msg, sev) = when {
                     t.videoPacketsSent == 0L && t.audioPacketsSent > 0L ->
-                        "Video frames nahi ja rahe (sirf audio). Camera/screen source check karo." to HealthSeverity.CRITICAL
+                        TgkI18n.t("No video frames are going out (audio only). Check the camera/screen source.", "Video frames nahi ja rahe (sirf audio). Camera/screen source check karo.") to HealthSeverity.CRITICAL
                     t.lastPacketAtEpochMs > 0L && sinceMs > 5_000L ->
-                        "Data ruk gaya (${sinceMs / 1000}s se kuch nahi gaya)." to HealthSeverity.CRITICAL
+                        TgkI18n.t("Data stalled (nothing sent for ${sinceMs / 1000}s).", "Data ruk gaya (${sinceMs / 1000}s se kuch nahi gaya).") to HealthSeverity.CRITICAL
                     t.videoPacketsSent > 0L && t.currentBandwidthBps < 300_000L ->
-                        "Video ja raha hai par bitrate kam hai (scene static ho sakta hai)." to HealthSeverity.WARNING
-                    t.videoPacketsSent > 0L -> "Stream chal rahi hai: platform ko data mil raha hai." to HealthSeverity.OK
-                    else -> "Data bhejna shuru ho raha hai…" to HealthSeverity.INFO
+                        TgkI18n.t("Video is going out but the bitrate is low (the scene may be static).", "Video ja raha hai par bitrate kam hai (scene static ho sakta hai).") to HealthSeverity.WARNING
+                    t.videoPacketsSent > 0L -> TgkI18n.t("Stream is running: the platform is receiving data.", "Stream chal rahi hai: platform ko data mil raha hai.") to HealthSeverity.OK
+                    else -> TgkI18n.t("Starting to send data…", "Data bhejna shuru ho raha hai…") to HealthSeverity.INFO
                 }
                 StreamHealthLine(
                     name = d.displayName,
@@ -513,7 +517,7 @@ class LiveStudioViewModel @Inject constructor(
             val snap = uiState.value
             val live = snap.isStreamingLive
             if (live) {
-                controls.update { it.copy(statusNotice = "Stream chal rahi hai. Quality ka naya setting agle Go Live se lagega.") }
+                controls.update { it.copy(statusNotice = TgkI18n.t("Stream is running. The new quality setting applies from the next Go Live.", "Stream chal rahi hai. Quality ka naya setting agle Go Live se lagega.")) }
                 return@launch
             }
             snap.multiOutput.destinations
@@ -608,7 +612,7 @@ class LiveStudioViewModel @Inject constructor(
             when (val res = localRecording.start()) {
                 is TgkResult.Failure -> controls.update { it.copy(statusNotice = res.error.userMessage) }
                 is TgkResult.Success -> {
-                    controls.update { it.copy(statusNotice = "Recording shuru. Files MEDIA tab me milengi.") }
+                    controls.update { it.copy(statusNotice = TgkI18n.t("Recording started. Files will be in the MEDIA tab.", "Recording shuru. Files MEDIA tab me milengi.")) }
                     launchSelectedGame()
                 }
             }
@@ -651,7 +655,7 @@ class LiveStudioViewModel @Inject constructor(
 
     fun removeOverlay(id: String) {
         if (id == com.tgk.studio.domain.studio.SCREEN_LAYER_ID) {
-            controls.update { it.copy(statusNotice = "Screen capture delete nahi hota. Isko chhupa sakte ho (switch) ya Fit/Fill kar sakte ho.") }
+            controls.update { it.copy(statusNotice = TgkI18n.t("Screen capture cannot be deleted. You can hide it (switch) or use Fit/Fill.", "Screen capture delete nahi hota. Isko chhupa sakte ho (switch) ya Fit/Fill kar sakte ho.")) }
             return
         }
         overlayService.removeLayer(id)
@@ -673,7 +677,7 @@ class LiveStudioViewModel @Inject constructor(
     /** Copies this canvas's layout to the other one (same pixel sizes and centres, new layer ids). */
     fun copyLayoutToOtherCanvas() {
         overlayService.copyEditingLayoutToOtherCanvas { "ov-${UUID.randomUUID().toString().substring(0, 6)}" }
-        controls.update { it.copy(statusNotice = "Layout dusre canvas me copy ho gaya. Wahan jaake adjust karo.") }
+        controls.update { it.copy(statusNotice = TgkI18n.t("Layout copied to the other canvas. Go there to adjust it.", "Layout dusre canvas me copy ho gaya. Wahan jaake adjust karo.")) }
     }
 
     fun endOverlayGesture() {
@@ -713,7 +717,7 @@ class LiveStudioViewModel @Inject constructor(
         }
         val sel = overlayService.layers.value.firstOrNull { it.id == id }
         if (sel?.mediaType == com.tgk.studio.domain.studio.OverlayMediaType.SCREEN && kotlin.math.abs(rotationDeg) > 1f) {
-            controls.update { it.copy(statusNotice = "Screen capture rotate nahi hota.") }
+            controls.update { it.copy(statusNotice = TgkI18n.t("Screen capture cannot be rotated.", "Screen capture rotate nahi hota.")) }
         }
         controls.update { it.copy(snapGuideVertical = guideV, snapGuideHorizontal = guideH) }
     }
@@ -800,7 +804,7 @@ class LiveStudioViewModel @Inject constructor(
                 out.absolutePath
             }.getOrNull()
             if (path == null) {
-                controls.update { it.copy(statusNotice = "Thumbnail load nahi hua, dusri image chuno.") }
+                controls.update { it.copy(statusNotice = TgkI18n.t("Could not load the thumbnail, choose another image.", "Thumbnail load nahi hua, dusri image chuno.")) }
             } else {
                 updateLiveForm { it.copy(thumbnailPath = path) }
             }
@@ -818,7 +822,7 @@ class LiveStudioViewModel @Inject constructor(
             val form = _liveForm.value
             val chosen = accountLive.state.value.accounts.filter { it.formKey() in form.selectedKeys }
             if (chosen.isEmpty()) {
-                controls.update { it.copy(statusNotice = "Pehle upar se channel/page chuno (login Settings > Accounts me hota hai).") }
+                controls.update { it.copy(statusNotice = TgkI18n.t("Choose a channel/page above first (login is in Settings > Accounts).", "Pehle upar se channel/page chuno (login Settings > Accounts me hota hai).")) }
                 return@launch
             }
             if (needsGamePick()) {
@@ -833,7 +837,7 @@ class LiveStudioViewModel @Inject constructor(
                 if (!report.supportsDualOrientation) {
                     alsoVertical = false
                     updateLiveForm { it.copy(alsoVertical = false) }
-                    dualNotice = "Is phone par 16:9 aur 9:16 ek saath nahi chal sakte (encoder limit). Sirf 16:9 me live ja raha hu."
+                    dualNotice = TgkI18n.t("This phone cannot run 16:9 and 9:16 together (encoder limit). Going live in 16:9 only.", "Is phone par 16:9 aur 9:16 ek saath nahi chal sakte (encoder limit). Sirf 16:9 me live ja raha hu.")
                     controls.update { it.copy(statusNotice = dualNotice) }
                 }
             }
@@ -872,7 +876,7 @@ class LiveStudioViewModel @Inject constructor(
                 .filter { it.adapterKey != RecordingPaths.ADAPTER_KEY }
                 .forEach { multiOutputEngine.stopOutput(it.id, "user_stopped_from_live_studio") }
             accountLive.finish()
-            controls.update { it.copy(statusNotice = "Live band kar diya (broadcast end).") }
+            controls.update { it.copy(statusNotice = TgkI18n.t("Live ended (broadcast finished).", "Live band kar diya (broadcast end).")) }
         }
     }
 
@@ -972,17 +976,17 @@ class LiveStudioViewModel @Inject constructor(
                     }
                 }
                 val wanted = minOf(thermalPercent, abrPercent)
-                val why = if (abrPercent < thermalPercent) "net kamzor hai" else "phone garam hai"
+                val why = if (abrPercent < thermalPercent) TgkI18n.t("the network is weak", "net kamzor hai") else TgkI18n.t("the phone is hot", "phone garam hai")
                 if (wanted < current) {
                     coolReadings = 0
                     applyBitrateScale(wanted)
-                    controls.update { it.copy(statusNotice = "Auto quality: $why, bitrate $wanted% kar diya taaki stream na tute.") }
+                    controls.update { it.copy(statusNotice = TgkI18n.t("Auto quality: $why, bitrate set to $wanted% so the stream does not break.", "Auto quality: $why, bitrate $wanted% kar diya taaki stream na tute.")) }
                 } else if (wanted > current) {
                     coolReadings++
                     if (coolReadings >= 3) {
                         coolReadings = 0
                         applyBitrateScale(wanted)
-                        controls.update { it.copy(statusNotice = "Auto quality: sab theek, bitrate wapas $wanted%.") }
+                        controls.update { it.copy(statusNotice = TgkI18n.t("Auto quality: all good, bitrate back to $wanted%.", "Auto quality: sab theek, bitrate wapas $wanted%.")) }
                     }
                 } else {
                     coolReadings = 0
@@ -1032,7 +1036,7 @@ class LiveStudioViewModel @Inject constructor(
                 controls.update {
                     it.copy(
                         facecamOn = true,
-                        statusNotice = "Facecam ON. Scene edit me drag/resize karke jagah set karo. Ulta/tedha dikhe to Rotate dabao.",
+                        statusNotice = TgkI18n.t("Facecam is on. Drag/resize it in Scene edit. If it looks upside down or tilted, tap Rotate.", "Facecam ON. Scene edit me drag/resize karke jagah set karo. Ulta/tedha dikhe to Rotate dabao."),
                     )
                 }
             } else {
@@ -1133,7 +1137,7 @@ class LiveStudioViewModel @Inject constructor(
                 previewController.startPreviewCapture()
             }
         } else if (s.isMasterRunning) {
-            controls.update { it.copy(statusNotice = "Live/recording chal rahi hai: naya orientation agli baar start par lagega.") }
+            controls.update { it.copy(statusNotice = TgkI18n.t("A live/recording is running: the new orientation applies the next time you start.", "Live/recording chal rahi hai: naya orientation agli baar start par lagega.")) }
         }
     }
 
@@ -1192,9 +1196,9 @@ class LiveStudioViewModel @Inject constructor(
             com.tgk.studio.domain.creator.AnimatedTextStyle.LOWER_THIRD ->
                 Look("Lower third", "Mera naam", "TGK Gaming", 5.5f, listOf(3f, 82f, 34f), listOf(10f, 58f, 80f))
             com.tgk.studio.domain.creator.AnimatedTextStyle.SCROLLING_TICKER ->
-                Look("Ticker", "Follow karo  •  Like karo  •  Share karo  •  TGK Gaming", "", 14f, listOf(20f, 91f, 60f), listOf(3f, 94f, 94f))
+                Look("Ticker", TgkI18n.t("Follow  •  Like  •  Share  •  TGK Gaming", "Follow karo  •  Like karo  •  Share karo  •  TGK Gaming"), "", 14f, listOf(20f, 91f, 60f), listOf(3f, 94f, 94f))
             else ->
-                Look("Subscribe", "Subscribe karo!", "", 4.5f, listOf(1.5f, 90f, 20f), listOf(25f, 9f, 50f))
+                Look("Subscribe", TgkI18n.t("Subscribe!", "Subscribe karo!"), "", 4.5f, listOf(1.5f, 90f, 20f), listOf(25f, 9f, 50f))
         }
         val id = "ov-tpl-${UUID.randomUUID().toString().substring(0, 6)}"
         fun layer(pos: List<Float>, frameAspect: Float) = OverlayLayerModel(
@@ -1301,7 +1305,7 @@ class LiveStudioViewModel @Inject constructor(
                 overlayService.addLayer(layer)
                 selectOverlay(layer.id)
             }.onFailure {
-                controls.update { c -> c.copy(statusNotice = "Image/GIF add nahi ho paayi (GIF 25 MB se chhoti honi chahiye). Dusri file try karo.") }
+                controls.update { c -> c.copy(statusNotice = TgkI18n.t("Could not add the image/GIF (a GIF must be under 25 MB). Try another file.", "Image/GIF add nahi ho paayi (GIF 25 MB se chhoti honi chahiye). Dusri file try karo.")) }
             }
         }
     }

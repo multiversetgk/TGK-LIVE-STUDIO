@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.livestudio
 
+import com.tgk.studio.core.i18n.TgkI18n
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -401,7 +402,7 @@ fun BroadcastPrepWizardScreen(
                             OutlinedTextField(
                                 value = draft.streamTitle,
                                 onValueChange = { viewModel.updateMetadata(title = it) },
-                                label = { Text("Stream Title (optional, khali = TGK Live)") },
+                                label = { Text(TgkI18n.t("Stream Title (optional, empty = TGK Live)", "Stream Title (optional, khali = TGK Live)")) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -436,7 +437,7 @@ fun BroadcastPrepWizardScreen(
                                 }
                             }
                             Text(
-                                text = "Thumbnail: Live screen ke Go Live card me \"Thumbnail chuno\" se apni image lagao (nahi lagayi to YouTube khud frame chunega).",
+                                text = TgkI18n.t("Thumbnail: pick your own image with \"Choose thumbnail\" in the Go Live card on the Live screen (if you do not, YouTube picks a frame).", "Thumbnail: Live screen ke Go Live card me \"Thumbnail chuno\" se apni image lagao (nahi lagayi to YouTube khud frame chunega)."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TgkPalette.TextSecondary,
                             )
