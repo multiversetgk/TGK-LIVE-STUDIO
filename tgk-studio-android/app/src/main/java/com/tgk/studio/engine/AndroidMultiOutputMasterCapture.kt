@@ -28,6 +28,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicBoolean
@@ -53,6 +55,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     private val encoderPipelineFactory: AndroidEncoderPipelineFactory,
     private val overlayService: com.tgk.studio.domain.studio.StudioOverlayService,
     private val webOverlayRenderer: WebOverlayRenderer,
+    private val interactionManager: com.tgk.studio.domain.interaction.VtuberAndInteractionManager,
 ) : MasterCaptureController {
 
     private val _micLevelDbfs = kotlinx.coroutines.flow.MutableStateFlow(-96f)
@@ -186,13 +189,20 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         overlayJob = scope.launch {
             val logoPath = OverlayMapping.ensureBrandLogo(context)
             webOverlayRenderer.start()
-            kotlinx.coroutines.flow.combine(overlayService.layouts, webOverlayRenderer.snapshots) { layouts, web ->
+            kotlinx.coroutines.flow.combine(
+                overlayService.layouts,
+                webOverlayRenderer.snapshots,
+                interactionManager.state.map { it.effects.stickers to it.effects.textTemplate }.distinctUntilChanged(),
+            ) { layouts, web, _ ->
                 layouts to web
             }.collect { (layouts, web) ->
+                val effects = interactionManager.state.value.effects
                 webOverlayRenderer.sync(layouts.landscape + layouts.portrait)
+                val wide = OverlayMapping.toCreatorLayers(layouts.landscape, logoPath, web)
+                val tall = OverlayMapping.toCreatorLayers(layouts.portrait, logoPath, web, idPrefix = "p:")
                 sceneCompositor.setActiveCreatorOverlays(
-                    layers = OverlayMapping.toCreatorLayers(layouts.landscape, logoPath, web),
-                    portraitLayers = OverlayMapping.toCreatorLayers(layouts.portrait, logoPath, web, idPrefix = "p:"),
+                    layers = wide + OverlayMapping.effectLayers(effects, portrait = false, firstZ = wide.size),
+                    portraitLayers = tall + OverlayMapping.effectLayers(effects, portrait = true, idPrefix = "p:", firstZ = tall.size),
                 )
             }
         }
