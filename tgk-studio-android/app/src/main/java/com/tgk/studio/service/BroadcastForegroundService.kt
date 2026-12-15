@@ -103,11 +103,15 @@ class BroadcastForegroundService : Service() {
                 val includeMic = intent.getBooleanExtra(EXTRA_INCLUDE_MICROPHONE, false)
                 val includeProjection = intent.getBooleanExtra(EXTRA_INCLUDE_PROJECTION, false)
                 val token = if (includeProjection) permissionManager.consumeMediaProjectionConsent() else null
+                // The mediaProjection service type is only allowed while a fresh, unused consent exists. A second
+                // PREPARE intent (token already consumed) used to crash with SecurityException, so in that case keep
+                // the projection that is already running (or nothing to prepare) and skip promoting at all.
+                if (includeProjection && token == null) return START_NOT_STICKY
                 promoteToForeground(
                     statusText = if (token != null) "Screen capture ready" else "Preparing native broadcast pipeline",
                     includeCamera = includeCamera,
                     includeMic = includeMic,
-                    includeProjection = includeProjection,
+                    includeProjection = token != null,
                 )
                 // Android 14+: getMediaProjection() needs the mediaProjection foreground service already running.
                 if (token != null) acquireMediaProjection(token)
