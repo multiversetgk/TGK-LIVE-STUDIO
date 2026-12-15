@@ -110,12 +110,12 @@ class AppAccountLoginGateway @Inject constructor(
     override suspend fun handleLoginResult(platform: LoginPlatform, data: Intent?): TgkResult<String> {
         authService?.dispose()
         authService = null
-        if (data == null) return failure("LOGIN_CANCELLED", "Login cancel ho gaya.")
+        if (data == null) return failure("LOGIN_CANCELLED", TgkI18n.t("Login was cancelled.", "Login cancel ho gaya."))
         val response = AuthorizationResponse.fromIntent(data)
         val error = AuthorizationException.fromIntent(data)
         if (response == null) {
-            val reason = error?.errorDescription ?: error?.error ?: "login cancel ho gaya"
-            return failure("LOGIN_FAILED", "Login complete nahi hua: $reason")
+            val reason = error?.errorDescription ?: error?.error ?: TgkI18n.t("login was cancelled", "login cancel ho gaya")
+            return failure("LOGIN_FAILED", TgkI18n.t("Login did not complete: $reason", "Login complete nahi hua: $reason"))
         }
         val code = response.authorizationCode
         val verifier = response.request.codeVerifier
@@ -138,7 +138,7 @@ class AppAccountLoginGateway @Inject constructor(
         val all = (youTube.listAuthorizedAccounts() as? TgkResult.Success)?.data.orEmpty()
         all.filter { it.channelOrPageId == account.channelOrPageId && it.accountId != account.accountId }
             .forEach { tokenStore.deleteTokens(DestinationPlatform.YOUTUBE, it.accountId) }
-        return TgkResult.Success("YouTube channel \"${account.displayName}\" connect ho gaya.")
+        return TgkResult.Success(TgkI18n.t("YouTube channel \"${account.displayName}\" connected.", "YouTube channel \"${account.displayName}\" connect ho gaya."))
     }
 
     private suspend fun completeFacebook(code: String, verifier: String): TgkResult<String> {

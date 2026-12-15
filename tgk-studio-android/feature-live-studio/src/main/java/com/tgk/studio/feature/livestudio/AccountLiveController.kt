@@ -146,7 +146,7 @@ class AccountLiveController @Inject constructor(
                 }
                 val stream = created.boundStream
                 if (stream == null) {
-                    if (firstError == null) firstError = "$label: platform ne ingest address nahi diya."
+                    if (firstError == null) firstError = TgkI18n.t("$label: the platform did not give an ingest address.", "$label: platform ne ingest address nahi diya.")
                     continue
                 }
                 val destId = "out-${UUID.randomUUID().toString().substring(0, 8)}"
@@ -278,7 +278,7 @@ class AccountLiveController @Inject constructor(
         val provider = chatProviders[source] ?: return
         val resourceId = if (source == ChatPlatformSource.YOUTUBE) b.liveChatId else b.broadcastId
         if (resourceId.isNullOrBlank()) {
-            _state.update { it.copy(chatStatus = "${s.label}: chat id nahi mili.") }
+            _state.update { it.copy(chatStatus = TgkI18n.t("${s.label}: no chat id found.", "${s.label}: chat id nahi mili.")) }
             return
         }
         // Wait until the platform says LIVE (or the session is gone).
@@ -295,7 +295,7 @@ class AccountLiveController @Inject constructor(
             runCatching { ad.refreshAuthorization(s.accountId, false) }
             val token = (tokenStore.loadTokens(s.platform, s.accountId) as? TgkResult.Success)?.data?.accessToken
             if (token.isNullOrBlank()) {
-                _state.update { it.copy(chatStatus = "${s.label}: chat ke liye dobara login karo.") }
+                _state.update { it.copy(chatStatus = TgkI18n.t("${s.label}: log in again for chat.", "${s.label}: chat ke liye dobara login karo.")) }
                 return
             }
             var waitMs = 8_000L
@@ -313,7 +313,7 @@ class AccountLiveController @Inject constructor(
                 is TgkResult.Failure -> {
                     failures++
                     waitMs = 15_000L
-                    _state.update { it.copy(chatStatus = "${s.label}: chat nahi aa rahi (${res.error.userMessage.take(90)})") }
+                    _state.update { it.copy(chatStatus = TgkI18n.t("${s.label}: chat is not coming through (${res.error.userMessage.take(90)})", "${s.label}: chat nahi aa rahi (${res.error.userMessage.take(90)})")) }
                     if (failures >= 8) return
                 }
             }

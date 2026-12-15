@@ -185,7 +185,7 @@ class Mp4FileTransport : OutputTransportHandle {
             pending.clear()
             TgkResult.Success(Unit)
         } catch (t: Throwable) {
-            fail("Recording file nahi khul paayi: ${t.message}")
+            fail(TgkI18n.t("Could not open the recording file: ${t.message}", "Recording file nahi khul paayi: ${t.message}"))
         }
     }
 

@@ -316,16 +316,16 @@ fun OverlayToolbar(
             }
             if (selected != null && selected.mediaType == OverlayMediaType.SCREEN) {
                 OutlinedButton(onClick = { onScreenFit(false) }, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) {
-                    Text("Fit (poori game)", color = TgkPalette.NeonCyan)
+                    Text(TgkI18n.t("Fit (whole game)", "Fit (poori game)"), color = TgkPalette.NeonCyan)
                 }
                 OutlinedButton(onClick = { onScreenFit(true) }, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) {
-                    Text("Fill (bhar do)", color = TgkPalette.NeonCyan)
+                    Text(TgkI18n.t("Fill (crop to fill)", "Fill (bhar do)"), color = TgkPalette.NeonCyan)
                 }
                 OutlinedButton(onClick = onCenter, contentPadding = pad) { Text("Center") }
             } else if (selected != null) {
                 OutlinedButton(onClick = onDuplicate, contentPadding = pad) { Text("Copy") }
-                OutlinedButton(onClick = onFront, contentPadding = pad) { Text("Aage") }
-                OutlinedButton(onClick = onBack, contentPadding = pad) { Text("Peeche") }
+                OutlinedButton(onClick = onFront, contentPadding = pad) { Text(TgkI18n.t("Forward", "Aage")) }
+                OutlinedButton(onClick = onBack, contentPadding = pad) { Text(TgkI18n.t("Back", "Peeche")) }
                 OutlinedButton(onClick = onCenter, contentPadding = pad) { Text("Center") }
                 OutlinedButton(onClick = onDelete, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.SignalCritical)) {
                     Text("Delete", color = TgkPalette.SignalCritical)

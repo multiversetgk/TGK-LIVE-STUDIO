@@ -252,7 +252,7 @@ fun LiveStudioScreen(
                         Column(Modifier.weight(1f)) {
                             Text("Auto quality", color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                if (state.controls.autoQualityPercent < 100) "Phone garam: bitrate ${state.controls.autoQualityPercent}% par"
+                                if (state.controls.autoQualityPercent < 100) TgkI18n.t("Phone is hot: bitrate at ${state.controls.autoQualityPercent}%", "Phone garam: bitrate ${state.controls.autoQualityPercent}% par")
                                 else TgkI18n.t("Bitrate drops by itself when the phone is hot and returns when it cools", "Phone garam ho to bitrate khud kam, thanda ho to wapas"),
                                 color = TgkPalette.TextSecondary,
                                 style = MaterialTheme.typography.labelSmall,
@@ -298,8 +298,8 @@ fun LiveStudioScreen(
                                 Text(if (form.thumbnailPath == null) TgkI18n.t("Choose thumbnail (optional)", "Thumbnail chuno (optional)") else TgkI18n.t("Change thumbnail", "Thumbnail badlo"))
                             }
                             if (form.thumbnailPath != null) {
-                                Text("Chuna hua \u2713", color = TgkPalette.NeonCyan, style = MaterialTheme.typography.labelMedium)
-                                androidx.compose.material3.TextButton(onClick = viewModel::clearLiveThumbnail) { Text("Hatao") }
+                                Text(TgkI18n.t("Selected \u2713", "Chuna hua \u2713"), color = TgkPalette.NeonCyan, style = MaterialTheme.typography.labelMedium)
+                                androidx.compose.material3.TextButton(onClick = viewModel::clearLiveThumbnail) { Text(TgkI18n.t("Remove", "Hatao")) }
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -876,7 +876,7 @@ fun LiveStudioScreen(
                                 border = BorderStroke(1.dp, TgkPalette.NeonCyan),
                             ) { Text(if (state.controls.selectedGame == null) TgkI18n.t("Choose game", "Game chuno") else TgkI18n.t("Change game", "Game badlo"), color = TgkPalette.NeonCyan) }
                             if (state.controls.selectedGame != null) {
-                                TextButton(onClick = viewModel::clearGame) { Text("Hatao", color = TgkPalette.SignalCritical) }
+                                TextButton(onClick = viewModel::clearGame) { Text(TgkI18n.t("Remove", "Hatao"), color = TgkPalette.SignalCritical) }
                             }
                         }
                     }
@@ -1001,7 +1001,7 @@ fun LiveStudioScreen(
                             }
                         }
                         Text(
-                            text = "* = is phone ke liye recommended (${viewModel.recommendedPreset.label}: ${viewModel.recommendedPreset.hint}). " +
+                            text = TgkI18n.t("* = recommended for this phone (${viewModel.recommendedPreset.label}: ${viewModel.recommendedPreset.hint}). ", "* = is phone ke liye recommended (${viewModel.recommendedPreset.label}: ${viewModel.recommendedPreset.hint}). ") +
                                 TgkI18n.t("1080p60 can heat up or drop frames on a mid-range phone.", "1080p60 mid-range phone par garam ya frame-drop kar sakta hai."),
                             style = MaterialTheme.typography.labelSmall,
                             color = TgkPalette.TextMuted,

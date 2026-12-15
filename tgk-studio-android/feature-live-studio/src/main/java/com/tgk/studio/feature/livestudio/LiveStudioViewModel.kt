@@ -71,7 +71,7 @@ data class LiveStudioControlsState(
     /** Game (installed app) the user wants to stream when capturing the screen. */
     val selectedGame: GameInfo? = null,
     val showGameDialog: Boolean = false,
-    /** User chose "poori screen, bina game" so we stop asking this session. */
+    /** User chose TgkI18n.t("entire screen, no game", "poori screen, bina game") so we stop asking this session. */
     val skipGamePick: Boolean = false,
     val gameDialogPending: GamePendingAction? = null,
     val selectedOverlayId: String? = null,
@@ -106,12 +106,15 @@ data class GoLiveForm(
 fun LiveAccountOption.formKey(): String = "${platform.name}:$accountId"
 
 /** One-tap quality choices. Bitrates follow common platform recommendations (YouTube/Facebook live). */
-enum class QualityPreset(val label: String, val shortHeight: Int, val fps: Int, val bitrateKbps: Int, val hint: String) {
-    LIGHT_540P30("Light 540p30", 540, 30, 2000, "Kam net/purana phone"),
-    MID_720P30("Mid-range 720p30", 720, 30, 3500, "Mid-range phone ke liye safe"),
+enum class QualityPreset(val label: String, val shortHeight: Int, val fps: Int, val bitrateKbps: Int, private val hintEn: String, private val hintHi: String = hintEn) {
+    LIGHT_540P30("Light 540p30", 540, 30, 2000, "Low data / older phone", "Kam net/purana phone"),
+    MID_720P30("Mid-range 720p30", 720, 30, 3500, "Safe for mid-range phones", "Mid-range phone ke liye safe"),
     GAMING_720P60("Gaming 720p60", 720, 60, 6000, "Smooth gameplay"),
-    HD_1080P30("HD 1080p30", 1080, 30, 6000, "Sharp, kam motion"),
+    HD_1080P30("HD 1080p30", 1080, 30, 6000, "Sharp, low motion", "Sharp, kam motion"),
     PRO_1080P60("Pro 1080p60", 1080, 60, 9000, "Flagship phone + fast net"),
+    ;
+
+    val hint: String get() = TgkI18n.t(hintEn, hintHi)
 }
 
 enum class GamePendingAction { START_STREAM, START_RECORDING, START_ACCOUNT_LIVE }
@@ -161,7 +164,7 @@ data class LiveStudioUiState(
                     t.videoPacketsSent == 0L && t.audioPacketsSent > 0L ->
                         TgkI18n.t("No video frames are going out (audio only). Check the camera/screen source.", "Video frames nahi ja rahe (sirf audio). Camera/screen source check karo.") to HealthSeverity.CRITICAL
                     t.lastPacketAtEpochMs > 0L && sinceMs > 5_000L ->
-                        "Data ruk gaya (${sinceMs / 1000}s se kuch nahi gaya)." to HealthSeverity.CRITICAL
+                        TgkI18n.t("Data stalled (nothing sent for ${sinceMs / 1000}s).", "Data ruk gaya (${sinceMs / 1000}s se kuch nahi gaya).") to HealthSeverity.CRITICAL
                     t.videoPacketsSent > 0L && t.currentBandwidthBps < 300_000L ->
                         TgkI18n.t("Video is going out but the bitrate is low (the scene may be static).", "Video ja raha hai par bitrate kam hai (scene static ho sakta hai).") to HealthSeverity.WARNING
                     t.videoPacketsSent > 0L -> TgkI18n.t("Stream is running: the platform is receiving data.", "Stream chal rahi hai: platform ko data mil raha hai.") to HealthSeverity.OK
@@ -977,13 +980,13 @@ class LiveStudioViewModel @Inject constructor(
                 if (wanted < current) {
                     coolReadings = 0
                     applyBitrateScale(wanted)
-                    controls.update { it.copy(statusNotice = "Auto quality: $why, bitrate $wanted% kar diya taaki stream na tute.") }
+                    controls.update { it.copy(statusNotice = TgkI18n.t("Auto quality: $why, bitrate set to $wanted% so the stream does not break.", "Auto quality: $why, bitrate $wanted% kar diya taaki stream na tute.")) }
                 } else if (wanted > current) {
                     coolReadings++
                     if (coolReadings >= 3) {
                         coolReadings = 0
                         applyBitrateScale(wanted)
-                        controls.update { it.copy(statusNotice = "Auto quality: sab theek, bitrate wapas $wanted%.") }
+                        controls.update { it.copy(statusNotice = TgkI18n.t("Auto quality: all good, bitrate back to $wanted%.", "Auto quality: sab theek, bitrate wapas $wanted%.")) }
                     }
                 } else {
                     coolReadings = 0

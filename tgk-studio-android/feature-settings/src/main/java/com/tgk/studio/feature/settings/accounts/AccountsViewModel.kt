@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.settings.accounts
 
+import com.tgk.studio.core.i18n.TgkI18n
 import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -77,7 +78,7 @@ class AccountsViewModel @Inject constructor(
             _state.update { current ->
                 when (outcome) {
                     is TgkResult.Success -> current.copy(
-                        accounts = list, busy = false, notice = "${account.name} disconnect ho gaya.", noticeIsError = false,
+                        accounts = list, busy = false, notice = TgkI18n.t("${account.name} disconnected.", "${account.name} disconnect ho gaya."), noticeIsError = false,
                     )
                     is TgkResult.Failure -> current.copy(
                         accounts = list, busy = false, notice = outcome.error.userMessage, noticeIsError = true,
@@ -92,7 +93,7 @@ class AccountsViewModel @Inject constructor(
     fun saveClientIds(youTubeClientId: String, facebookAppId: String) {
         gateway.saveClientIds(youTubeClientId, facebookAppId)
         _state.update { it.copy(issues = LoginPlatform.entries.associateWith { p -> gateway.loginIssue(p) }) }
-        showNotice("Save ho gaya. Ab seedha Login dabao.", isError = false)
+        showNotice(TgkI18n.t("Saved. Now just tap Login.", "Save ho gaya. Ab seedha Login dabao."), isError = false)
     }
 
     fun reportIssue(message: String) = showNotice(message, isError = true)

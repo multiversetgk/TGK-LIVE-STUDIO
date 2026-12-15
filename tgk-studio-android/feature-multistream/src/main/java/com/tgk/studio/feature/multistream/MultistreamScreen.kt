@@ -519,7 +519,7 @@ private fun DestinationOutputCard(
                     telemetry.videoPacketsSent == 0L && telemetry.audioPacketsSent > 0L ->
                         TgkI18n.t("No video frames are going out (audio only). Check the camera/screen source.", "Video frames nahi ja rahe (sirf audio). Camera/screen source check karo.") to TgkPalette.SignalCritical
                     telemetry.lastPacketAtEpochMs > 0L && sinceLastPacketMs > 5_000L ->
-                        "Data ruk gaya (${sinceLastPacketMs / 1000}s se kuch nahi gaya)." to TgkPalette.SignalCritical
+                        TgkI18n.t("Data stalled (nothing sent for ${sinceLastPacketMs / 1000}s).", "Data ruk gaya (${sinceLastPacketMs / 1000}s se kuch nahi gaya).") to TgkPalette.SignalCritical
                     telemetry.videoPacketsSent > 0L && telemetry.currentBandwidthBps < 300_000L ->
                         TgkI18n.t("Video is going out but the bitrate is low (the scene may be static).", "Video ja raha hai par bitrate kam hai (scene static ho sakta hai).") to TgkPalette.SignalWarning
                     telemetry.videoPacketsSent > 0L ->

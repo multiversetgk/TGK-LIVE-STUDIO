@@ -566,7 +566,7 @@ private fun FloatingGamingOverlayContent(
                     Text(
                         text = when (tab) {
                             FloatingPanelTab.CONTROLS -> "Control"
-                            FloatingPanelTab.AUDIO -> "Awaaz"
+                            FloatingPanelTab.AUDIO -> TgkI18n.t("Audio", "Awaaz")
                             FloatingPanelTab.SCENES -> "Scene"
                             FloatingPanelTab.CHAT -> "Chat"
                             FloatingPanelTab.OVERLAYS -> "Overlay"

@@ -125,12 +125,12 @@ fun OverlayEditorPanel(
                             OutlinedTextField(
                                 value = layer.subtext,
                                 onValueChange = { v -> onUpdate(layer.id) { it.copy(subtext = v.take(48)) } },
-                                label = { Text("Chhota text") },
+                                label = { Text(TgkI18n.t("Small text", "Chhota text")) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             LabeledSlider("Left-Right", layer.positionXPercent, 0f..100f) { v -> onUpdate(layer.id) { it.copy(positionXPercent = v) } }
-                            LabeledSlider("Upar-Neeche", layer.positionYPercent, 0f..100f) { v -> onUpdate(layer.id) { it.copy(positionYPercent = v) } }
+                            LabeledSlider(TgkI18n.t("Up-Down", "Upar-Neeche"), layer.positionYPercent, 0f..100f) { v -> onUpdate(layer.id) { it.copy(positionYPercent = v) } }
                             LabeledSlider("Size", layer.scale, 0.25f..2.5f) { v -> onUpdate(layer.id) { it.copy(scale = v) } }
                             LabeledSlider("Opacity", layer.opacity, 0f..1f) { v -> onUpdate(layer.id) { it.copy(opacity = v) } }
                             TextButton(onClick = { onRemove(layer.id) }) { Text("Delete overlay", color = TgkPalette.SignalCritical) }
@@ -202,7 +202,7 @@ fun GamePickerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onSkip) { Text("Bina game ke (poori screen)") } },
+        confirmButton = { TextButton(onClick = onSkip) { Text(TgkI18n.t("No game (entire screen)", "Bina game ke (poori screen)")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

@@ -162,7 +162,7 @@ fun SceneEditorDialog(
                 }
             }
             Text(
-                "${if (portrait) "9:16" else "16:9"} ka layout alag hai. Drag = hilao · kone ka handle = bada/chhota + ghumao · peeli line = center",
+                TgkI18n.t("${if (portrait) "9:16" else "16:9"} has its own layout. Drag = move · corner handle = resize + rotate · yellow line = centre", "${if (portrait) "9:16" else "16:9"} ka layout alag hai. Drag = hilao · kone ka handle = bada/chhota + ghumao · peeli line = center"),
                 style = MaterialTheme.typography.labelSmall,
                 color = TgkPalette.TextSecondary,
             )
@@ -210,7 +210,7 @@ private fun AddSourcePanel(
     onTemplate: (com.tgk.studio.domain.creator.AnimatedTextStyle) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SourceRow("Text", "Naam, score, kuch bhi likho", onText)
+        SourceRow("Text", TgkI18n.t("Name, score, anything you like", "Naam, score, kuch bhi likho"), onText)
         SourceRow("Web (HTML)", TgkI18n.t("Clock, timer, banner or your own URL/HTML", "Clock, timer, banner ya apna URL/HTML"), onWeb)
         SourceRow("Image", "Gallery se PNG/JPG (frame, logo, sticker)", onImage)
         SourceRow("TGK Logo", TgkI18n.t("Put the TGK logo back", "TGK logo wapas lagao"), onLogo)
@@ -267,8 +267,8 @@ private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, vi
                     Switch(checked = l.visible, onCheckedChange = { v -> viewModel.updateOverlay(l.id) { it.copy(visible = v) } })
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { viewModel.moveOverlayOrder(l.id, 1) }, contentPadding = small) { Text("Upar") }
-                    OutlinedButton(onClick = { viewModel.moveOverlayOrder(l.id, -1) }, contentPadding = small) { Text("Neeche") }
+                    OutlinedButton(onClick = { viewModel.moveOverlayOrder(l.id, 1) }, contentPadding = small) { Text(TgkI18n.t("Up", "Upar")) }
+                    OutlinedButton(onClick = { viewModel.moveOverlayOrder(l.id, -1) }, contentPadding = small) { Text(TgkI18n.t("Down", "Neeche")) }
                     OutlinedButton(onClick = { viewModel.updateOverlay(l.id) { it.copy(locked = !it.locked) } }, contentPadding = small) {
                         Text(if (l.locked) "Unlock" else "Lock")
                     }

@@ -191,15 +191,15 @@ fun HomeDashboardScreen(
                     }
                     DestinationSummaryRow(
                         label = "YouTube",
-                        detail = if (state.youtubeDestinationCount > 0) "${state.youtubeDestinationCount} connected" else "Login karo",
+                        detail = if (state.youtubeDestinationCount > 0) "${state.youtubeDestinationCount} connected" else TgkI18n.t("Log in", "Login karo"),
                     )
                     DestinationSummaryRow(
                         label = "Facebook Live",
-                        detail = if (state.facebookDestinationCount > 0) "${state.facebookDestinationCount} page(s)" else "Login karo",
+                        detail = if (state.facebookDestinationCount > 0) "${state.facebookDestinationCount} page(s)" else TgkI18n.t("Log in", "Login karo"),
                     )
                     DestinationSummaryRow(
                         label = "Custom RTMP",
-                        detail = if (state.customRtmpDestinationCount > 0) "${state.customRtmpDestinationCount} saved" else "Koi nahi",
+                        detail = if (state.customRtmpDestinationCount > 0) "${state.customRtmpDestinationCount} saved" else TgkI18n.t("None", "Koi nahi"),
                     )
                 }
             }

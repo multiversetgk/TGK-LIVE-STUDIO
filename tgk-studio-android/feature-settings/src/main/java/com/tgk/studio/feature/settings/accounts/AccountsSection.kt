@@ -195,7 +195,7 @@ private fun ProfileHeader(accounts: List<ConnectedAccountUi>) {
                 )
                 Text(
                     if (accounts.isEmpty()) TgkI18n.t("Log in and go live directly; no stream key needed.", "Login karo aur seedha live jao, stream key ki zaroorat nahi.")
-                    else "${accounts.size} channel/page connected, Live tab se Go Live karo.",
+                    else TgkI18n.t("${accounts.size} channel/page connected, go live from the Live tab.", "${accounts.size} channel/page connected, Live tab se Go Live karo."),
                     style = MaterialTheme.typography.bodySmall,
                     color = TgkPalette.TextSecondary,
                 )
@@ -300,7 +300,7 @@ private fun LoginSetupGuide() {
         Text("Facebook login kaise banaye", style = MaterialTheme.typography.titleSmall, color = TgkPalette.NeonCyan)
         Text(
             TgkI18n.t("1. Create an app at developers.facebook.com and add \"Facebook Login\".\n", "1. developers.facebook.com par app banao, \"Facebook Login\" add karo.\n") +
-                "2. Settings > Basic > Add Platform > Android: package aur Key Hash daalo.\n" +
+                TgkI18n.t("2. Settings > Basic > Add Platform > Android: enter the package and Key Hash.\n", "2. Settings > Basic > Add Platform > Android: package aur Key Hash daalo.\n") +
                 TgkI18n.t("3. Paste the App ID above. In development mode only the app's admins/testers can log in; ", "3. App ID upar paste karo. Development mode me sirf app ke admin/tester login kar sakte hain; ") +
                 TgkI18n.t("Going live on a Page later needs Meta app review.", "Page par live ke liye baad me Meta ka app review lagta hai."),
             style = MaterialTheme.typography.bodySmall,
