@@ -315,19 +315,10 @@ class BroadcastPreparationService {
                 }
             }
             BroadcastPrepStep.METADATA -> {
-                if (state.streamTitle.trim().length < 3) {
-                    StepValidationResult(false, "Enter a broadcast title of at least 3 characters.")
-                } else {
-                    StepValidationResult(true)
-                }
+                // Prism-style: title and description are optional (empty title = "TGK Live").
+                StepValidationResult(true)
             }
-            BroadcastPrepStep.PREVIEW_CONFIRM -> {
-                if (state.streamTitle.trim().length < 3) {
-                    StepValidationResult(false, "Complete Step 6 stream title before entering Live Studio.")
-                } else {
-                    StepValidationResult(true)
-                }
-            }
+            BroadcastPrepStep.PREVIEW_CONFIRM -> StepValidationResult(true)
         }
     }
 
@@ -363,11 +354,7 @@ class BroadcastPreparationService {
     }
 
     fun confirmAndEnterLiveStudio(destinationsSummary: String): Boolean {
-        val title = _draft.value.streamTitle.trim()
-        if (title.length < 3) {
-            _draft.update { it.copy(validationError = "Enter a broadcast title before confirming.") }
-            return false
-        }
+        val title = _draft.value.streamTitle.trim().ifBlank { "TGK Live" }
         val session = RecentStreamSession(
             id = "sess-${System.currentTimeMillis()}",
             title = title,

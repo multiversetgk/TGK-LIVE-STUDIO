@@ -275,6 +275,16 @@ class YouTubePlatformAdapter(
                 is TgkResult.Success -> bound.data
             }
 
+            // Custom thumbnail is a nice-to-have: a failure here must never stop the live.
+            request.thumbnailPath?.takeIf { it.isNotBlank() }?.let { path ->
+                runCatching {
+                    val f = java.io.File(path)
+                    if (f.exists() && f.length() in 1..2_000_000L) {
+                        apiClient.setThumbnail(token, createdBroadcast.broadcastId, f.readBytes(), "image/jpeg")
+                    }
+                }
+            }
+
             // Encrypt the YouTube stream key immediately via Android Keystore before returning.
             val streamKeyAlias = "tgk_yt_stream_${accountId}_${rawStream.streamId}"
             val encryptedRef = when (val enc = secretStore.encrypt(streamKeyAlias, rawStream.streamNameKey)) {

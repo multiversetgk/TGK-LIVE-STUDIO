@@ -401,14 +401,14 @@ fun BroadcastPrepWizardScreen(
                             OutlinedTextField(
                                 value = draft.streamTitle,
                                 onValueChange = { viewModel.updateMetadata(title = it) },
-                                label = { Text("Stream Title") },
+                                label = { Text("Stream Title (optional, khali = TGK Live)") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             OutlinedTextField(
                                 value = draft.streamDescription,
                                 onValueChange = { viewModel.updateMetadata(description = it) },
-                                label = { Text("Stream Description") },
+                                label = { Text("Description (optional)") },
                                 minLines = 2,
                                 maxLines = 4,
                                 modifier = Modifier.fillMaxWidth(),
@@ -436,7 +436,7 @@ fun BroadcastPrepWizardScreen(
                                 }
                             }
                             Text(
-                                text = "Thumbnail Source: ${draft.thumbnailLabel}",
+                                text = "Thumbnail: Live screen ke Go Live card me \"Thumbnail chuno\" se apni image lagao (nahi lagayi to YouTube khud frame chunega).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TgkPalette.TextSecondary,
                             )
@@ -453,7 +453,7 @@ fun BroadcastPrepWizardScreen(
                             SummaryLine("Orientation", draft.orientationMode.displayName)
                             SummaryLine("Video", "${draft.resolution.width}x${draft.resolution.height} @ ${draft.fps}fps · ${draft.bitrateKbps} kbps")
                             SummaryLine("Encoder", draft.encoderChoice.label)
-                            SummaryLine("Title", draft.streamTitle.ifBlank { "(Missing title)" })
+                            SummaryLine("Title", draft.streamTitle.ifBlank { "TGK Live (default)" })
                             SummaryLine("Category / Privacy", "${draft.category.label} · ${draft.privacy.label}")
                             SummaryLine("Selected Targets", "${draft.selectedDestinationIds.size} destination(s)")
                         }

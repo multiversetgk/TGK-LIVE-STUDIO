@@ -132,6 +132,8 @@ data class BroadcastCreateRequest(
     val lowLatency: Boolean = true,
     val enableDvr: Boolean = true,
     val existingStreamId: String? = null,
+    /** Local image file used as the live thumbnail (YouTube); optional, uploaded best-effort after creation. */
+    val thumbnailPath: String? = null,
 )
 
 data class BroadcastMetadataUpdate(

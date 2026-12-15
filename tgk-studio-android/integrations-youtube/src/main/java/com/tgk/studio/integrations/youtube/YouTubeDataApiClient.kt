@@ -209,6 +209,28 @@ class YouTubeDataApiClient @Inject constructor(
         }
     }
 
+    /** Uploads a custom thumbnail (JPEG/PNG, max 2 MB) for a broadcast's video. */
+    suspend fun setThumbnail(
+        accessToken: String,
+        videoId: String,
+        bytes: ByteArray,
+        mimeType: String,
+    ): TgkResult<Unit> {
+        val uploadBase = baseUrl.replace("/youtube/v3", "/upload/youtube/v3")
+        val url = uploadBase.toHttpUrl().newBuilder()
+            .addPathSegments("thumbnails/set")
+            .addQueryParameter("videoId", videoId)
+            .addQueryParameter("uploadType", "media")
+            .build()
+        val req = Request.Builder()
+            .url(url)
+            .post(bytes.toRequestBody(mimeType.toMediaType()))
+        return when (val res = executeAuthorizedJson(req, accessToken)) {
+            is TgkResult.Failure -> res
+            is TgkResult.Success -> TgkResult.Success(Unit)
+        }
+    }
+
     suspend fun updateBroadcastMetadata(
         accessToken: String,
         existing: YouTubeRawBroadcast,

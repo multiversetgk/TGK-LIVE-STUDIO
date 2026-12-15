@@ -97,6 +97,9 @@ data class GoLiveForm(
     val title: String = "",
     val privacy: com.tgk.studio.domain.platform.BroadcastPrivacy = com.tgk.studio.domain.platform.BroadcastPrivacy.PUBLIC,
     val alsoVertical: Boolean = false,
+    val description: String = "",
+    /** Local copy of the picked thumbnail (null = YouTube picks a frame). */
+    val thumbnailPath: String? = null,
 )
 
 fun LiveAccountOption.formKey(): String = "${platform.name}:$accountId"
@@ -720,6 +723,8 @@ class LiveStudioViewModel @Inject constructor(
             com.tgk.studio.domain.platform.BroadcastPrivacy.valueOf(gamePrefs.getString("lf_privacy", "PUBLIC").orEmpty())
         }.getOrDefault(com.tgk.studio.domain.platform.BroadcastPrivacy.PUBLIC),
         alsoVertical = gamePrefs.getBoolean("lf_vertical", false),
+        description = gamePrefs.getString("lf_desc", "").orEmpty(),
+        thumbnailPath = gamePrefs.getString("lf_thumb", null)?.takeIf { java.io.File(it).exists() },
     )
 
     private fun saveLiveForm(f: GoLiveForm) {
@@ -728,6 +733,8 @@ class LiveStudioViewModel @Inject constructor(
             .putString("lf_title", f.title)
             .putString("lf_privacy", f.privacy.name)
             .putBoolean("lf_vertical", f.alsoVertical)
+            .putString("lf_desc", f.description)
+            .putString("lf_thumb", f.thumbnailPath)
             .apply()
     }
 
@@ -760,6 +767,39 @@ class LiveStudioViewModel @Inject constructor(
     }
 
     fun setLiveTitle(title: String) = updateLiveForm { it.copy(title = title.take(95)) }
+
+    fun setLiveDescription(text: String) = updateLiveForm { it.copy(description = text.take(1000)) }
+
+    fun clearLiveThumbnail() = updateLiveForm { it.copy(thumbnailPath = null) }
+
+    /** Copies the picked image into app storage as a <=1280px JPEG (YouTube accepts up to 2 MB). */
+    fun setLiveThumbnail(uri: android.net.Uri) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val path = runCatching {
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                appContext.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= 1280) sample *= 2
+                val bmp = appContext.contentResolver.openInputStream(uri)?.use {
+                    android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+                } ?: return@runCatching null
+                val dir = java.io.File(appContext.filesDir, "thumbs").apply { mkdirs() }
+                val out = java.io.File(dir, "live_thumb_${System.currentTimeMillis()}.jpg")
+                var quality = 88
+                do {
+                    out.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, it) }
+                    quality -= 10
+                } while (out.length() > 1_900_000L && quality > 30)
+                dir.listFiles()?.filter { it != out }?.forEach { it.delete() }
+                out.absolutePath
+            }.getOrNull()
+            if (path == null) {
+                controls.update { it.copy(statusNotice = "Thumbnail load nahi hua, dusri image chuno.") }
+            } else {
+                updateLiveForm { it.copy(thumbnailPath = path) }
+            }
+        }
+    }
 
     fun setLivePrivacy(privacy: com.tgk.studio.domain.platform.BroadcastPrivacy) = updateLiveForm { it.copy(privacy = privacy) }
 
@@ -801,6 +841,8 @@ class LiveStudioViewModel @Inject constructor(
             val res = accountLive.start(
                 selected = chosen,
                 title = form.title,
+                description = form.description,
+                thumbnailPath = form.thumbnailPath,
                 privacy = form.privacy,
                 alsoVertical = alsoVertical,
                 width = maxOf(c.resolution.width, c.resolution.height),

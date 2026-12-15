@@ -88,9 +88,8 @@ class BroadcastPreparationServiceTest {
         assertTrue(service.nextStep(availableDestinationCount = 2, maxHardwareEncoders = 2))
         assertEquals(BroadcastPrepStep.METADATA, service.draft.value.currentStep)
 
-        // Step 6 blocks short title
+        // Step 6: title is optional (Prism-style); a short or empty title does not block
         service.updateMetadata(title = "Hi")
-        assertFalse(service.nextStep(availableDestinationCount = 2, maxHardwareEncoders = 2))
         service.updateMetadata(
             title = "TGK Championship Live",
             description = "Dual 16:9 + 9:16 mobile tournament broadcast",

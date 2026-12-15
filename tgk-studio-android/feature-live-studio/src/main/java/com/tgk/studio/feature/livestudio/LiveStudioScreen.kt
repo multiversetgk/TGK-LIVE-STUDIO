@@ -91,6 +91,9 @@ fun LiveStudioScreen(
     val pickImage = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent(),
     ) { uri -> if (uri != null) viewModel.addImageOverlay(uri) }
+    val pickThumb = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+    ) { uri -> if (uri != null) viewModel.setLiveThumbnail(uri) }
     if (showSceneEditor) {
         SceneEditorDialog(
             viewModel = viewModel,
@@ -281,6 +284,23 @@ fun LiveStudioScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        androidx.compose.material3.OutlinedTextField(
+                            value = form.description,
+                            onValueChange = viewModel::setLiveDescription,
+                            label = { Text("Description (optional)") },
+                            minLines = 1,
+                            maxLines = 3,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { pickThumb.launch("image/*") }) {
+                                Text(if (form.thumbnailPath == null) "Thumbnail chuno (optional)" else "Thumbnail badlo")
+                            }
+                            if (form.thumbnailPath != null) {
+                                Text("Chuna hua \u2713", color = TgkPalette.NeonCyan, style = MaterialTheme.typography.labelMedium)
+                                androidx.compose.material3.TextButton(onClick = viewModel::clearLiveThumbnail) { Text("Hatao") }
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(
                                 com.tgk.studio.domain.platform.BroadcastPrivacy.PUBLIC to "Public",
