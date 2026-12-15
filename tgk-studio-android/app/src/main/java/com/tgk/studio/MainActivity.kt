@@ -197,7 +197,11 @@ class MainActivity : ComponentActivity() {
 
     fun requestScreenCaptureConsent() {
         mediaProjectionConsentLauncher.launch(
-            permissionManager.createScreenCaptureConsentIntent(),
+            // "User choice" lets the person pick ONE app/game (Prism style) or the entire screen. The old default
+            // (default-display config) disabled the single-app option in Android's picker.
+            permissionManager.createScreenCaptureConsentIntent(
+                com.tgk.studio.domain.gaming.ScreencastCaptureMode.SELECTED_APP,
+            ),
         )
     }
 }
