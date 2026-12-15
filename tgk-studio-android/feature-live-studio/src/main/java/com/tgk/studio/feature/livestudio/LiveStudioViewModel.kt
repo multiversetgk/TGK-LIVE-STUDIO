@@ -643,6 +643,12 @@ class LiveStudioViewModel @Inject constructor(
         overlayService.updateOnBothCanvases(id, transform)
     }
 
+    /** Padlock on the canvas: flips the lock and selects the layer so it can be moved right away. */
+    fun toggleOverlayLock(id: String) {
+        overlayService.updateLayer(id) { it.copy(locked = !it.locked) }
+        selectOverlay(id)
+    }
+
     fun removeOverlay(id: String) {
         if (id == com.tgk.studio.domain.studio.SCREEN_LAYER_ID) {
             controls.update { it.copy(statusNotice = "Screen capture delete nahi hota. Isko chhupa sakte ho (switch) ya Fit/Fill kar sakte ho.") }
