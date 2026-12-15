@@ -70,6 +70,7 @@ fun SettingsScreen(layoutMode: StudioLayoutMode, onNavigate: (TgkRoute) -> Unit 
             var reconnect by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.autoReconnect(ctx)) }
             var confirm by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.confirmStop(ctx)) }
             var awake by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.keepScreenOn(ctx)) }
+            var chatOnGame by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.chatOnGame(ctx)) }
             Surface(
                 color = TgkPalette.SurfacePanel,
                 border = BorderStroke(1.dp, TgkPalette.BorderHairline),
@@ -95,6 +96,9 @@ fun SettingsScreen(layoutMode: StudioLayoutMode, onNavigate: (TgkRoute) -> Unit 
                     }
                     switchRow("Screen on rakho", "Live tab khula ho to phone ki screen band nahi hoti", awake) {
                         awake = it; com.tgk.studio.core.ui.settings.TgkSettings.setKeepScreenOn(ctx, it)
+                    }
+                    switchRow("Game par chat dikhao", "Live me viewers ki chat game ke upar halki si dikhti hai (floating panel wali permission chahiye). Poori screen capture me ye stream me bhi dikhegi, Single app capture me nahi", chatOnGame) {
+                        chatOnGame = it; com.tgk.studio.core.ui.settings.TgkSettings.setChatOnGame(ctx, it)
                     }
                 }
             }

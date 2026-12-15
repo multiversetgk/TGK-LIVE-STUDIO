@@ -110,6 +110,7 @@ class FloatingGamingOverlayManager @Inject constructor(
     }
 
     private var overlayView: ComposeView? = null
+    private var chatView: ComposeView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var lifecycleOwner: OverlayLifecycleOwner? = null
 
@@ -279,6 +280,7 @@ class FloatingGamingOverlayManager @Inject constructor(
             lifecycleOwner = owner
             owner.onResume()
             startPrivacyAutoOffWatcher()
+            attachChatOverlay()
             true
         }.getOrElse {
             owner.onDestroy()
@@ -302,7 +304,50 @@ class FloatingGamingOverlayManager @Inject constructor(
         }
     }
 
+    /** Transparent, touch-through viewers' chat over the game (Prism's comment overlay). Streamer-only in single-app capture. */
+    private fun attachChatOverlay() {
+        if (chatView != null) return
+        val owner = lifecycleOwner ?: return
+        val metrics = context.resources.displayMetrics
+        val params = WindowManager.LayoutParams(
+            (metrics.widthPixels * 0.62f).roundToInt(),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                @Suppress("DEPRECATION")
+                WindowManager.LayoutParams.TYPE_PHONE
+            },
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.START
+            x = 12
+            y = (metrics.heightPixels * 0.16f).roundToInt()
+        }
+        val view = ComposeView(context).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setViewTreeLifecycleOwner(owner)
+            setViewTreeViewModelStoreOwner(owner)
+            setViewTreeSavedStateRegistryOwner(owner)
+            setContent { GameChatOverlay(interaction = interaction, appContext = context) }
+        }
+        runCatching {
+            windowManager.addView(view, params)
+            chatView = view
+        }
+    }
+
+    private fun detachChatOverlay() {
+        val view = chatView ?: return
+        chatView = null
+        runCatching { windowManager.removeViewImmediate(view) }
+    }
+
     fun detach() {
+        detachChatOverlay()
         privacyAutoOffJob?.cancel()
         privacyAutoOffJob = null
         val view = overlayView ?: return
@@ -799,4 +844,35 @@ private fun formatElapsed(ms: Long): String {
     val m = (total % 3600) / 60
     val sec = total % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
+}
+
+@Composable
+private fun GameChatOverlay(
+    interaction: com.tgk.studio.domain.interaction.VtuberAndInteractionManager,
+    appContext: Context,
+) {
+    val chat by interaction.state.collectAsState()
+    var enabled by remember { mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.chatOnGame(appContext)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            enabled = com.tgk.studio.core.ui.settings.TgkSettings.chatOnGame(appContext)
+            delay(1_000)
+        }
+    }
+    val lines = chat.chatMessages.filter { !it.isRemovedByModeration }.takeLast(5)
+    if (!enabled || lines.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        lines.forEach { m ->
+            Text(
+                text = "${m.authorName}: ${m.text}",
+                color = Color.White,
+                fontSize = 12.sp,
+                maxLines = 2,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF000000).copy(alpha = 0.45f))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
+    }
 }
