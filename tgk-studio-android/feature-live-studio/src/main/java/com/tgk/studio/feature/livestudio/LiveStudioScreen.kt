@@ -119,6 +119,250 @@ fun LiveStudioScreen(
             .padding(horizontal = horizontalPadding, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Login se Go Live sabse upar (Prism jaisa easy); stream-key wala system alag, neeche.
+        // Honest status / error / permission banner
+        state.controls.statusNotice?.let { notice ->
+            item {
+                Surface(
+                    color = TgkPalette.SurfaceElevated,
+                    border = BorderStroke(1.dp, TgkPalette.SignalWarning),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = notice,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TgkPalette.TextPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = viewModel::dismissNotice) {
+                            Text("OK", color = TgkPalette.NeonCyan)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            val acct by viewModel.accountLiveState.collectAsStateWithLifecycle()
+            val form by viewModel.liveForm.collectAsStateWithLifecycle()
+            androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.refreshLiveAccounts() }
+            Surface(
+                color = TgkPalette.SurfacePanel,
+                border = BorderStroke(1.dp, TgkPalette.NeonCyan),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Go Live",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TgkPalette.TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            VideoSourceKind.SCREEN_CAPTURE to "Game (Screen)",
+                            VideoSourceKind.CAMERA_FRONT to "Front Cam",
+                            VideoSourceKind.CAMERA_BACK to "Back Cam",
+                        ).forEach { (kind, label) ->
+                            val sel = state.controls.selectedVideoSource == kind
+                            OutlinedButton(
+                                onClick = { viewModel.selectVideoSource(kind) },
+                                enabled = acct.sessions.isEmpty(),
+                                border = BorderStroke(1.dp, if (sel) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
+                            ) {
+                                Text(label, color = if (sel) TgkPalette.NeonCyan else TgkPalette.TextSecondary, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                    if (state.controls.selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Game:", color = TgkPalette.TextSecondary, style = MaterialTheme.typography.labelMedium)
+                            listOf(false to "Landscape (aadi)", true to "Portrait (seedhi)").forEach { (portrait, label) ->
+                                val sel = state.controls.gamePortrait == portrait
+                                OutlinedButton(
+                                    onClick = { viewModel.setGameOrientation(portrait) },
+                                    enabled = acct.sessions.isEmpty(),
+                                    border = BorderStroke(1.dp, if (sel) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
+                                ) {
+                                    Text(label, color = if (sel) TgkPalette.NeonCyan else TgkPalette.TextSecondary, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val qc = state.controls
+                        QualityPreset.entries.forEach { preset ->
+                            val sel = minOf(qc.resolution.width, qc.resolution.height) == preset.shortHeight &&
+                                qc.fps == preset.fps && qc.bitrateKbps == preset.bitrateKbps
+                            OutlinedButton(
+                                onClick = { viewModel.applyQualityPreset(preset) },
+                                enabled = acct.sessions.isEmpty(),
+                                border = BorderStroke(1.dp, if (sel) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
+                            ) {
+                                Text(
+                                    preset.label + if (preset == viewModel.recommendedPreset) " *" else "",
+                                    color = if (sel) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                    }
+                    if (acct.accounts.isEmpty()) {
+                        Text(
+                            text = "Koi account connected nahi. Settings > Accounts me Google (YouTube) ya Facebook se login karo, phir yaha wapas aao.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TgkPalette.TextSecondary,
+                        )
+                    } else {
+                        acct.accounts.forEach { a ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.Checkbox(
+                                    checked = a.formKey() in form.selectedKeys,
+                                    onCheckedChange = { viewModel.toggleLiveAccount(a) },
+                                    enabled = acct.sessions.isEmpty(),
+                                )
+                                Text(
+                                    text = (if (a.platform == com.tgk.studio.domain.multioutput.DestinationPlatform.YOUTUBE) "YouTube · " else "Facebook · ") + a.name,
+                                    color = TgkPalette.TextPrimary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Auto quality", color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                if (state.controls.autoQualityPercent < 100) "Phone garam: bitrate ${state.controls.autoQualityPercent}% par"
+                                else "Phone garam ho to bitrate khud kam, thanda ho to wapas",
+                                color = TgkPalette.TextSecondary,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = state.controls.autoQuality,
+                            onCheckedChange = viewModel::setAutoQuality,
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Video par chat dikhao", color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "Viewers ki chat stream ke video par aayegi (Scene edit me jagah badlo)",
+                                color = TgkPalette.TextSecondary,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = state.controls.chatOnVideo,
+                            onCheckedChange = viewModel::setChatOnVideo,
+                        )
+                    }
+                    if (acct.sessions.isEmpty()) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = form.title,
+                            onValueChange = viewModel::setLiveTitle,
+                            label = { Text("Live ka title (khali = TGK Live)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                com.tgk.studio.domain.platform.BroadcastPrivacy.PUBLIC to "Public",
+                                com.tgk.studio.domain.platform.BroadcastPrivacy.UNLISTED to "Unlisted",
+                                com.tgk.studio.domain.platform.BroadcastPrivacy.PRIVATE to "Private",
+                            ).forEach { (priv, label) ->
+                                val sel = form.privacy == priv
+                                OutlinedButton(
+                                    onClick = { viewModel.setLivePrivacy(priv) },
+                                    border = BorderStroke(1.dp, if (sel) TgkPalette.ElectricBlue else TgkPalette.BorderHairline),
+                                ) { Text(label, color = if (sel) TgkPalette.ElectricBlue else TgkPalette.TextSecondary) }
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(
+                                checked = form.alsoVertical,
+                                onCheckedChange = viewModel::setLiveAlsoVertical,
+                            )
+                            Text(
+                                text = "9:16 vertical live bhi (sirf YouTube, alag video banta hai)",
+                                color = TgkPalette.TextSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        androidx.compose.material3.Button(
+                            onClick = viewModel::goLiveWithAccounts,
+                            enabled = !acct.working && acct.accounts.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = TgkPalette.NeonCyan,
+                                contentColor = TgkPalette.OnNeonCyan,
+                            ),
+                        ) { Text(if (acct.working) "Broadcast ban raha hai…" else "Go Live (login se)") }
+                    } else {
+                        acct.sessions.forEach { sess ->
+                            val color = when (sess.phase) {
+                                SessionPhase.LIVE -> TgkPalette.SignalLive
+                                SessionPhase.FAILED -> TgkPalette.SignalCritical
+                                else -> TgkPalette.NeonCyan
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(sess.label, color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                                Text(sess.message, color = color, style = MaterialTheme.typography.labelMedium)
+                                sess.watchUrl?.let {
+                                    Text(it, color = TgkPalette.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        androidx.compose.material3.Button(
+                            onClick = {
+                                if (com.tgk.studio.core.ui.settings.TgkSettings.confirmStop(screenContext)) {
+                                    confirmEnd = viewModel::stopAccountLive
+                                } else {
+                                    viewModel.stopAccountLive()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = TgkPalette.SignalCritical,
+                                contentColor = TgkPalette.TextPrimary,
+                            ),
+                        ) { Text("Live band karo (End)") }
+                    }
+                    acct.notice?.let {
+                        Text(it, color = TgkPalette.SignalCritical, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(
+                        text = "Game live: \"Game (Screen)\" chuno, neeche game select karo, phir Go Live. Screen capture me \"Single app\" chuno (game pehle khol lo) ya \"Entire screen\". * = is phone ke liye recommended. Stream key app khud banata hai, kabhi dikhata nahi.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TgkPalette.TextSecondary,
+                    )
+                }
+            }
+        }
+
+        item {
+            Text(
+                text = "Stream key se live (alag, advanced): neeche ke preview + Start button",
+                style = MaterialTheme.typography.labelSmall,
+                color = TgkPalette.TextSecondary,
+            )
+        }
         // Real Native Android Dual Landscape 16:9 + Portrait 9:16 Video Preview Surfaces
         item {
             Surface(
@@ -395,7 +639,7 @@ fun LiveStudioScreen(
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Text(
-                                    text = if (state.isStreamingLive) "End Stream" else "Start (stream key)",
+                                    text = if (state.isStreamingLive) "End Stream" else "Start (stream key se)",
                                     fontWeight = FontWeight.Bold,
                                 )
                             }
@@ -464,242 +708,6 @@ fun LiveStudioScreen(
             }
         }
 
-        // Honest status / error / permission banner
-        state.controls.statusNotice?.let { notice ->
-            item {
-                Surface(
-                    color = TgkPalette.SurfaceElevated,
-                    border = BorderStroke(1.dp, TgkPalette.SignalWarning),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = notice,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TgkPalette.TextPrimary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = viewModel::dismissNotice) {
-                            Text("OK", color = TgkPalette.NeonCyan)
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            val acct by viewModel.accountLiveState.collectAsStateWithLifecycle()
-            val form by viewModel.liveForm.collectAsStateWithLifecycle()
-            androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.refreshLiveAccounts() }
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.NeonCyan),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = "Go Live",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TgkPalette.TextPrimary,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            VideoSourceKind.SCREEN_CAPTURE to "Game (Screen)",
-                            VideoSourceKind.CAMERA_FRONT to "Front Cam",
-                            VideoSourceKind.CAMERA_BACK to "Back Cam",
-                        ).forEach { (kind, label) ->
-                            val sel = state.controls.selectedVideoSource == kind
-                            OutlinedButton(
-                                onClick = { viewModel.selectVideoSource(kind) },
-                                enabled = acct.sessions.isEmpty(),
-                                border = BorderStroke(1.dp, if (sel) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
-                            ) {
-                                Text(label, color = if (sel) TgkPalette.NeonCyan else TgkPalette.TextSecondary, style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                    }
-                    if (state.controls.selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Game:", color = TgkPalette.TextSecondary, style = MaterialTheme.typography.labelMedium)
-                            listOf(false to "Landscape (aadi)", true to "Portrait (seedhi)").forEach { (portrait, label) ->
-                                val sel = state.controls.gamePortrait == portrait
-                                OutlinedButton(
-                                    onClick = { viewModel.setGameOrientation(portrait) },
-                                    enabled = acct.sessions.isEmpty(),
-                                    border = BorderStroke(1.dp, if (sel) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
-                                ) {
-                                    Text(label, color = if (sel) TgkPalette.NeonCyan else TgkPalette.TextSecondary, style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        val qc = state.controls
-                        QualityPreset.entries.forEach { preset ->
-                            val sel = minOf(qc.resolution.width, qc.resolution.height) == preset.shortHeight &&
-                                qc.fps == preset.fps && qc.bitrateKbps == preset.bitrateKbps
-                            OutlinedButton(
-                                onClick = { viewModel.applyQualityPreset(preset) },
-                                enabled = acct.sessions.isEmpty(),
-                                border = BorderStroke(1.dp, if (sel) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
-                            ) {
-                                Text(
-                                    preset.label + if (preset == viewModel.recommendedPreset) " *" else "",
-                                    color = if (sel) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
-                        }
-                    }
-                    if (acct.accounts.isEmpty()) {
-                        Text(
-                            text = "Koi account connected nahi. Settings > Accounts me Google (YouTube) ya Facebook se login karo, phir yaha wapas aao.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TgkPalette.TextSecondary,
-                        )
-                    } else {
-                        acct.accounts.forEach { a ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                androidx.compose.material3.Checkbox(
-                                    checked = a.formKey() in form.selectedKeys,
-                                    onCheckedChange = { viewModel.toggleLiveAccount(a) },
-                                    enabled = acct.sessions.isEmpty(),
-                                )
-                                Text(
-                                    text = (if (a.platform == com.tgk.studio.domain.multioutput.DestinationPlatform.YOUTUBE) "YouTube · " else "Facebook · ") + a.name,
-                                    color = TgkPalette.TextPrimary,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Auto quality", color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                if (state.controls.autoQualityPercent < 100) "Phone garam: bitrate ${state.controls.autoQualityPercent}% par"
-                                else "Phone garam ho to bitrate khud kam, thanda ho to wapas",
-                                color = TgkPalette.TextSecondary,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                        androidx.compose.material3.Switch(
-                            checked = state.controls.autoQuality,
-                            onCheckedChange = viewModel::setAutoQuality,
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Video par chat dikhao", color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "Viewers ki chat stream ke video par aayegi (Scene edit me jagah badlo)",
-                                color = TgkPalette.TextSecondary,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                        androidx.compose.material3.Switch(
-                            checked = state.controls.chatOnVideo,
-                            onCheckedChange = viewModel::setChatOnVideo,
-                        )
-                    }
-                    if (acct.sessions.isEmpty()) {
-                        androidx.compose.material3.OutlinedTextField(
-                            value = form.title,
-                            onValueChange = viewModel::setLiveTitle,
-                            label = { Text("Live ka title (khali = TGK Live)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(
-                                com.tgk.studio.domain.platform.BroadcastPrivacy.PUBLIC to "Public",
-                                com.tgk.studio.domain.platform.BroadcastPrivacy.UNLISTED to "Unlisted",
-                                com.tgk.studio.domain.platform.BroadcastPrivacy.PRIVATE to "Private",
-                            ).forEach { (priv, label) ->
-                                val sel = form.privacy == priv
-                                OutlinedButton(
-                                    onClick = { viewModel.setLivePrivacy(priv) },
-                                    border = BorderStroke(1.dp, if (sel) TgkPalette.ElectricBlue else TgkPalette.BorderHairline),
-                                ) { Text(label, color = if (sel) TgkPalette.ElectricBlue else TgkPalette.TextSecondary) }
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.material3.Checkbox(
-                                checked = form.alsoVertical,
-                                onCheckedChange = viewModel::setLiveAlsoVertical,
-                            )
-                            Text(
-                                text = "9:16 vertical live bhi (sirf YouTube, alag video banta hai)",
-                                color = TgkPalette.TextSecondary,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        androidx.compose.material3.Button(
-                            onClick = viewModel::goLiveWithAccounts,
-                            enabled = !acct.working && acct.accounts.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                containerColor = TgkPalette.NeonCyan,
-                                contentColor = TgkPalette.OnNeonCyan,
-                            ),
-                        ) { Text(if (acct.working) "Broadcast ban raha hai…" else "Go Live (login se)") }
-                    } else {
-                        acct.sessions.forEach { sess ->
-                            val color = when (sess.phase) {
-                                SessionPhase.LIVE -> TgkPalette.SignalLive
-                                SessionPhase.FAILED -> TgkPalette.SignalCritical
-                                else -> TgkPalette.NeonCyan
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(sess.label, color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
-                                Text(sess.message, color = color, style = MaterialTheme.typography.labelMedium)
-                                sess.watchUrl?.let {
-                                    Text(it, color = TgkPalette.TextSecondary, style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                        androidx.compose.material3.Button(
-                            onClick = {
-                                if (com.tgk.studio.core.ui.settings.TgkSettings.confirmStop(screenContext)) {
-                                    confirmEnd = viewModel::stopAccountLive
-                                } else {
-                                    viewModel.stopAccountLive()
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                containerColor = TgkPalette.SignalCritical,
-                                contentColor = TgkPalette.TextPrimary,
-                            ),
-                        ) { Text("Live band karo (End)") }
-                    }
-                    acct.notice?.let {
-                        Text(it, color = TgkPalette.SignalCritical, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Text(
-                        text = "Game live: \"Game (Screen)\" chuno, neeche game select karo, phir Go Live. * = is phone ke liye recommended. Stream key app khud banata hai, kabhi dikhata nahi.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TgkPalette.TextSecondary,
-                    )
-                }
-            }
-        }
-
         // Video Source Selector (Camera Front / Back / Screen Capture)
         item {
             val audioNotice by viewModel.audioNotice.collectAsStateWithLifecycle()
@@ -735,7 +743,7 @@ fun LiveStudioScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = "Live chat",
+                            text = "Live chat (sab platform + dono stream ek jagah)",
                             style = MaterialTheme.typography.titleMedium,
                             color = TgkPalette.TextPrimary,
                             fontWeight = FontWeight.Bold,
@@ -750,8 +758,16 @@ fun LiveStudioScreen(
                                 color = TgkPalette.TextSecondary,
                             )
                         } else {
-                            chat.takeLast(8).forEach { m ->
+                            val labelByChat = acct.sessions.mapNotNull { sess -> sess.liveChatId?.let { it to sess.label } }.toMap()
+                            chat.takeLast(12).forEach { m ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    val src = if (m.platform == com.tgk.studio.domain.interaction.ChatPlatformSource.YOUTUBE) "YT" else "FB"
+                                    val where = labelByChat[m.platformAccountId]?.let { if (it.contains("· ")) it.substringAfterLast("· ") else "16:9" }
+                                    Text(
+                                        text = if (where != null) "$src $where" else src,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TgkPalette.TextSecondary,
+                                    )
                                     Text(
                                         text = m.authorName,
                                         style = MaterialTheme.typography.labelMedium,
