@@ -704,34 +704,60 @@ class LiveStudioViewModel @Inject constructor(
     // ---- Login se Go Live (no stream key) ----
     val accountLiveState: StateFlow<AccountLiveUiState> = accountLive.state
 
-    private val _liveForm = MutableStateFlow(GoLiveForm())
+    // Prism-like: the Go Live choices (channel, title, privacy, 9:16) are remembered for the next live.
+    private fun loadLiveForm(): GoLiveForm = GoLiveForm(
+        selectedKeys = gamePrefs.getStringSet("lf_keys", emptySet()).orEmpty().toSet(),
+        title = gamePrefs.getString("lf_title", "").orEmpty(),
+        privacy = runCatching {
+            com.tgk.studio.domain.platform.BroadcastPrivacy.valueOf(gamePrefs.getString("lf_privacy", "PUBLIC").orEmpty())
+        }.getOrDefault(com.tgk.studio.domain.platform.BroadcastPrivacy.PUBLIC),
+        alsoVertical = gamePrefs.getBoolean("lf_vertical", false),
+    )
+
+    private fun saveLiveForm(f: GoLiveForm) {
+        gamePrefs.edit()
+            .putStringSet("lf_keys", f.selectedKeys)
+            .putString("lf_title", f.title)
+            .putString("lf_privacy", f.privacy.name)
+            .putBoolean("lf_vertical", f.alsoVertical)
+            .apply()
+    }
+
+    private val _liveForm = MutableStateFlow(loadLiveForm())
     val liveForm: StateFlow<GoLiveForm> = _liveForm
+
+    private fun updateLiveForm(transform: (GoLiveForm) -> GoLiveForm) {
+        _liveForm.update(transform)
+        saveLiveForm(_liveForm.value)
+    }
 
     fun refreshLiveAccounts() {
         viewModelScope.launch {
             runCatching { accountLive.refreshAccounts() }
             // Pre-select the only account so first-time users can just press Go Live.
             val accounts = accountLive.state.value.accounts
-            if (_liveForm.value.selectedKeys.isEmpty() && accounts.size == 1) {
-                _liveForm.update { it.copy(selectedKeys = setOf(accounts.first().formKey())) }
-            }
+            // Drop remembered channels that are no longer logged in, then pre-select the only one left.
+            val valid = accounts.map { it.formKey() }.toSet()
+            var kept = _liveForm.value.selectedKeys.intersect(valid)
+            if (kept.isEmpty() && accounts.size == 1) kept = setOf(accounts.first().formKey())
+            if (kept != _liveForm.value.selectedKeys) updateLiveForm { it.copy(selectedKeys = kept) }
         }
     }
 
     fun toggleLiveAccount(option: LiveAccountOption) {
-        _liveForm.update {
+        updateLiveForm {
             val key = option.formKey()
             it.copy(selectedKeys = if (key in it.selectedKeys) it.selectedKeys - key else it.selectedKeys + key)
         }
     }
 
-    fun setLiveTitle(title: String) = _liveForm.update { it.copy(title = title.take(95)) }
+    fun setLiveTitle(title: String) = updateLiveForm { it.copy(title = title.take(95)) }
 
-    fun setLivePrivacy(privacy: com.tgk.studio.domain.platform.BroadcastPrivacy) = _liveForm.update { it.copy(privacy = privacy) }
+    fun setLivePrivacy(privacy: com.tgk.studio.domain.platform.BroadcastPrivacy) = updateLiveForm { it.copy(privacy = privacy) }
 
     private var dualEncoderReport: com.tgk.studio.domain.multioutput.ConcurrentEncoderPreflightReport? = null
 
-    fun setLiveAlsoVertical(on: Boolean) = _liveForm.update { it.copy(alsoVertical = on) }
+    fun setLiveAlsoVertical(on: Boolean) = updateLiveForm { it.copy(alsoVertical = on) }
 
     fun goLiveWithAccounts() {
         viewModelScope.launch {
@@ -752,7 +778,7 @@ class LiveStudioViewModel @Inject constructor(
                 val report = dualEncoderReport ?: encoderPreflight.testConcurrentHardwareEncoders(2).also { dualEncoderReport = it }
                 if (!report.supportsDualOrientation) {
                     alsoVertical = false
-                    _liveForm.update { it.copy(alsoVertical = false) }
+                    updateLiveForm { it.copy(alsoVertical = false) }
                     dualNotice = "Is phone par 16:9 aur 9:16 ek saath nahi chal sakte (encoder limit). Sirf 16:9 me live ja raha hu."
                     controls.update { it.copy(statusNotice = dualNotice) }
                 }
