@@ -106,6 +106,8 @@ class AccountLiveController @Inject constructor(
         height: Int,
         fps: Int,
         bitrateKbps: Int,
+        description: String = "",
+        thumbnailPath: String? = null,
     ): TgkResult<Unit> {
         if (selected.isEmpty()) return fail("Kam se kam ek account chuno (Settings > Accounts me login karo).")
         val cleanTitle = title.trim().ifBlank { "TGK Live" }.take(95)
@@ -128,6 +130,8 @@ class AccountLiveController @Inject constructor(
                 val h = if (portrait) maxOf(width, height) else minOf(width, height)
                 val req = BroadcastCreateRequest(
                     title = if (portrait) "$cleanTitle (Vertical)" else cleanTitle,
+                    description = description.trim().take(4900),
+                    thumbnailPath = if (portrait) null else thumbnailPath,
                     privacy = privacy,
                     resolutionLabel = if (minOf(w, h) >= 1080) "1080p" else "720p",
                     frameRateLabel = if (fps >= 60) "60fps" else "30fps",
