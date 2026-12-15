@@ -348,6 +348,13 @@ class LiveStudioViewModel @Inject constructor(
             controls.update { it.copy(gamePortrait = true) }
             masterCapture.setMasterPortrait(true)
         }
+        // Restore the last chosen quality preset, or pick one that suits this phone on first run.
+        viewModelScope.launch {
+            kotlinx.coroutines.yield()
+            val saved = gamePrefs.getString("quality_preset", null)
+                ?.let { n -> QualityPreset.values().firstOrNull { it.name == n } }
+            applyQualityPreset(saved ?: recommendedPreset, remember = saved != null)
+        }
         // Restore last chosen game (if it is still installed).
         gamePrefs.getString("last_game_pkg", null)?.let { pkg ->
             runCatching {
@@ -469,7 +476,8 @@ class LiveStudioViewModel @Inject constructor(
         }
     }
 
-    fun applyQualityPreset(preset: QualityPreset) {
+    fun applyQualityPreset(preset: QualityPreset, remember: Boolean = true) {
+        if (remember) gamePrefs.edit().putString("quality_preset", preset.name).apply()
         val portrait = controls.value.orientation == OutputOrientation.PORTRAIT_9_16
         val resolution = when (preset.shortHeight) {
             540 -> if (portrait) OutputResolution.SD_540P_PORTRAIT else OutputResolution.SD_540P_LANDSCAPE
