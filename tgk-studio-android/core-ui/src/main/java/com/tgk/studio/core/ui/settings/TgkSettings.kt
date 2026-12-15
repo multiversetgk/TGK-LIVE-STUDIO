@@ -8,6 +8,7 @@ object TgkSettings {
     private const val AUTO_RECONNECT = "auto_reconnect"
     private const val CONFIRM_STOP = "confirm_stop"
     private const val KEEP_SCREEN_ON = "keep_screen_on"
+    private const val CHAT_ON_GAME = "chat_on_game"
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -22,4 +23,8 @@ object TgkSettings {
     /** Keep the phone screen awake while the Live screen is open. Default on. */
     fun keepScreenOn(context: Context): Boolean = prefs(context).getBoolean(KEEP_SCREEN_ON, true)
     fun setKeepScreenOn(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEEP_SCREEN_ON, on).apply()
+
+    /** Show viewers' live chat as a transparent overlay over the game (for the streamer). Default on. */
+    fun chatOnGame(context: Context): Boolean = prefs(context).getBoolean(CHAT_ON_GAME, true)
+    fun setChatOnGame(context: Context, on: Boolean) = prefs(context).edit().putBoolean(CHAT_ON_GAME, on).apply()
 }
