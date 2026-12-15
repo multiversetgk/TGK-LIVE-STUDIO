@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.recordings.navigation
 
+import com.tgk.studio.core.i18n.TgkI18n
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -79,7 +80,7 @@ fun RecordingsScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Live Studio > Multi-Output me \"Local MP4 Record\" add karo aur Go Live dabao; stream ke saath same quality ki MP4 file yahan save hoti hai.",
+                    text = TgkI18n.t("Add \"Local MP4 Record\" in Live Studio > Multi-Output and tap Go Live; an MP4 of the same quality as the stream is saved here.", "Live Studio > Multi-Output me \"Local MP4 Record\" add karo aur Go Live dabao; stream ke saath same quality ki MP4 file yahan save hoti hai."),
                     style = MaterialTheme.typography.bodySmall,
                     color = TgkPalette.TextSecondary,
                 )
@@ -100,9 +101,9 @@ fun RecordingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Abhi koi recording nahi hai", style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary)
+                        Text(TgkI18n.t("No recordings yet", "Abhi koi recording nahi hai"), style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary)
                         Text(
-                            "Recording tab Stop All karne par file finalize hoti hai. Bahut chhoti ya khali files automatically hata di jaati hain.",
+                            TgkI18n.t("The file is finalized when you tap Stop All. Very short or empty files are removed automatically.", "Recording tab Stop All karne par file finalize hoti hai. Bahut chhoti ya khali files automatically hata di jaati hain."),
                             style = MaterialTheme.typography.bodySmall,
                             color = TgkPalette.TextSecondary,
                         )

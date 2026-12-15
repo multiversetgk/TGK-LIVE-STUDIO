@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.livestudio
 
+import com.tgk.studio.core.i18n.TgkI18n
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.foundation.BorderStroke
@@ -93,9 +94,9 @@ fun OverlayEditorPanel(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Overlays (stream me dikhte hain)", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
+            Text(TgkI18n.t("Overlays (shown in the stream)", "Overlays (stream me dikhte hain)"), style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
             Text(
-                "Yahan jo badlo wo preview aur live stream dono me turant dikhta hai.",
+                TgkI18n.t("Whatever you change here shows immediately in both the preview and the live stream.", "Yahan jo badlo wo preview aur live stream dono me turant dikhta hai."),
                 style = MaterialTheme.typography.labelSmall,
                 color = TgkPalette.TextSecondary,
             )
@@ -162,7 +163,7 @@ internal fun LabeledSlider(label: String, value: Float, range: ClosedFloatingPoi
     }
 }
 
-/** "Kaunsa game live karna hai?" - searchable list of installed apps (games first). */
+/** TgkI18n.t("Which game do you want to stream?", "Kaunsa game live karna hai?") - searchable list of installed apps (games first). */
 @Composable
 fun GamePickerDialog(
     apps: List<GameInfo>,
@@ -176,7 +177,7 @@ fun GamePickerDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Kaunsa game live karna hai?") },
+        title = { Text(TgkI18n.t("Which game do you want to stream?", "Kaunsa game live karna hai?")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -187,7 +188,7 @@ fun GamePickerDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (apps.isEmpty()) {
-                    Text("Apps load ho rahe hain...", style = MaterialTheme.typography.bodySmall)
+                    Text(TgkI18n.t("Loading apps...", "Apps load ho rahe hain..."), style = MaterialTheme.typography.bodySmall)
                 }
                 LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
                     items(filtered, key = { it.packageName }) { app ->

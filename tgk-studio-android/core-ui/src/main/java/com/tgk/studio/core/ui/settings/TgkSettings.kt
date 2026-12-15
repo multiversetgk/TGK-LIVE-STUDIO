@@ -9,6 +9,7 @@ object TgkSettings {
     private const val CONFIRM_STOP = "confirm_stop"
     private const val KEEP_SCREEN_ON = "keep_screen_on"
     private const val CHAT_ON_GAME = "chat_on_game"
+    private const val LANGUAGE = "language"
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -23,6 +24,18 @@ object TgkSettings {
     /** Keep the phone screen awake while the Live screen is open. Default on. */
     fun keepScreenOn(context: Context): Boolean = prefs(context).getBoolean(KEEP_SCREEN_ON, true)
     fun setKeepScreenOn(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEEP_SCREEN_ON, on).apply()
+
+    /** App language: English by default, Hinglish optional. */
+    fun language(context: Context): com.tgk.studio.core.i18n.TgkLanguage =
+        com.tgk.studio.core.i18n.TgkLanguage.fromCode(prefs(context).getString(LANGUAGE, null))
+
+    fun setLanguage(context: Context, language: com.tgk.studio.core.i18n.TgkLanguage) {
+        prefs(context).edit().putString(LANGUAGE, language.code).apply()
+        com.tgk.studio.core.i18n.TgkI18n.setLanguage(language)
+    }
+
+    /** Loads the saved language into the translator; call once at app start. */
+    fun applyLanguage(context: Context) = com.tgk.studio.core.i18n.TgkI18n.setLanguage(language(context))
 
     /** Show viewers' live chat as a transparent overlay over the game (for the streamer). Default on. */
     fun chatOnGame(context: Context): Boolean = prefs(context).getBoolean(CHAT_ON_GAME, true)

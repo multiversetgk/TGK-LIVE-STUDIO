@@ -8,5 +8,6 @@ class TgkStudioApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
+        com.tgk.studio.core.ui.settings.TgkSettings.applyLanguage(this)
     }
 }

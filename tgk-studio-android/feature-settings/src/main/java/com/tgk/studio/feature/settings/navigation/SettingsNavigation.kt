@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.settings.navigation
 
+import com.tgk.studio.core.i18n.TgkI18n
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.Text
@@ -45,6 +47,41 @@ fun SettingsScreen(layoutMode: StudioLayoutMode, onNavigate: (TgkRoute) -> Unit 
             .padding(pad),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val lang by TgkI18n.language.collectAsState()
+            Surface(
+                color = TgkPalette.SurfacePanel,
+                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(TgkI18n.t("Language", "Bhasha (Language)"), style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
+                    Text(
+                        TgkI18n.t("Choose the app language. Hinglish = Hindi written in English letters.", "App ki bhasha chuno. Hinglish = Hindi English akshar me."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TgkPalette.TextSecondary,
+                    )
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.tgk.studio.core.i18n.TgkLanguage.entries.forEach { option ->
+                            val selected = option == lang
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = {
+                                    if (!selected) {
+                                        com.tgk.studio.core.ui.settings.TgkSettings.setLanguage(ctx, option)
+                                        var c: android.content.Context? = ctx
+                                        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+                                        (c as? android.app.Activity)?.recreate()
+                                    }
+                                },
+                                border = BorderStroke(1.dp, if (selected) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
+                            ) { Text(option.label, color = if (selected) TgkPalette.NeonCyan else TgkPalette.TextSecondary) }
+                        }
+                    }
+                }
+            }
+        }
         item { AccountsSection() }
 
         item {
@@ -88,16 +125,16 @@ fun SettingsScreen(layoutMode: StudioLayoutMode, onNavigate: (TgkRoute) -> Unit 
                             androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
                         }
                     }
-                    switchRow("Auto reconnect", "Net ruke to login se live apne aap dobara judti hai (agli live se lagega)", reconnect) {
+                    switchRow("Auto reconnect", TgkI18n.t("If the net drops, a login live reconnects by itself (applies from the next live)", "Net ruke to login se live apne aap dobara judti hai (agli live se lagega)"), reconnect) {
                         reconnect = it; com.tgk.studio.core.ui.settings.TgkSettings.setAutoReconnect(ctx, it)
                     }
-                    switchRow("Band karne se pehle poochho", "End dabane par \"Live band karein?\" puchta hai", confirm) {
+                    switchRow("Band karne se pehle poochho", TgkI18n.t("Asks \"End the live?\" when you tap End", "End dabane par \"Live band karein?\" puchta hai"), confirm) {
                         confirm = it; com.tgk.studio.core.ui.settings.TgkSettings.setConfirmStop(ctx, it)
                     }
-                    switchRow("Screen on rakho", "Live tab khula ho to phone ki screen band nahi hoti", awake) {
+                    switchRow("Screen on rakho", TgkI18n.t("The phone screen stays on while the Live tab is open", "Live tab khula ho to phone ki screen band nahi hoti"), awake) {
                         awake = it; com.tgk.studio.core.ui.settings.TgkSettings.setKeepScreenOn(ctx, it)
                     }
-                    switchRow("Game par chat dikhao", "Live me viewers ki chat game ke upar halki si dikhti hai (floating panel wali permission chahiye). Poori screen capture me ye stream me bhi dikhegi, Single app capture me nahi", chatOnGame) {
+                    switchRow(TgkI18n.t("Show chat over the game", "Game par chat dikhao"), TgkI18n.t("Viewers' chat shows faintly over the game during live (needs the floating panel permission). With Entire screen capture it also appears in the stream; with Single app capture it does not", "Live me viewers ki chat game ke upar halki si dikhti hai (floating panel wali permission chahiye). Poori screen capture me ye stream me bhi dikhegi, Single app capture me nahi"), chatOnGame) {
                         chatOnGame = it; com.tgk.studio.core.ui.settings.TgkSettings.setChatOnGame(ctx, it)
                     }
                 }
@@ -160,7 +197,7 @@ fun SettingsScreen(layoutMode: StudioLayoutMode, onNavigate: (TgkRoute) -> Unit 
                 ) {
                     Text("TGK Live Studio", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
                     Text(
-                        "Stream keys aur login tokens sirf is phone ke secure storage me encrypted rehte hain, logs me kabhi nahi aate.",
+                        TgkI18n.t("Stream keys and login tokens stay encrypted in this phone's secure storage only and never appear in logs.", "Stream keys aur login tokens sirf is phone ke secure storage me encrypted rehte hain, logs me kabhi nahi aate."),
                         style = MaterialTheme.typography.bodySmall,
                         color = TgkPalette.TextSecondary,
                     )

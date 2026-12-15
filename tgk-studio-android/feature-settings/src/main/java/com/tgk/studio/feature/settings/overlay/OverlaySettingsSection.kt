@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.settings.overlay
 
+import com.tgk.studio.core.i18n.TgkI18n
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -74,7 +75,7 @@ fun OverlaySettingsSection(viewModel: OverlaySettingsViewModel = hiltViewModel()
                 TextButton(onClick = { viewModel.update { OverlayPrefs() } }) { Text("Reset") }
             }
             Text(
-                "Game ke upar dikhne wala floating panel (chat, audio, scenes, stats).",
+                TgkI18n.t("A floating panel shown over the game (chat, audio, scenes, stats).", "Game ke upar dikhne wala floating panel (chat, audio, scenes, stats)."),
                 style = MaterialTheme.typography.bodySmall,
                 color = TgkPalette.TextSecondary,
             )
@@ -85,7 +86,7 @@ fun OverlaySettingsSection(viewModel: OverlaySettingsViewModel = hiltViewModel()
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Live ke dauran overlay dikhao",
+                    TgkI18n.t("Show overlay during live", "Live ke dauran overlay dikhao"),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TgkPalette.TextPrimary,
@@ -97,7 +98,7 @@ fun OverlaySettingsSection(viewModel: OverlaySettingsViewModel = hiltViewModel()
             }
             if (!canDraw) {
                 Text(
-                    "Overlay dikhne ke liye \"Display over other apps\" permission zaroori hai.",
+                    TgkI18n.t("The \"Display over other apps\" permission is needed to show the overlay.", "Overlay dikhne ke liye \"Display over other apps\" permission zaroori hai."),
                     style = MaterialTheme.typography.labelSmall,
                     color = TgkPalette.SignalWarning,
                 )
@@ -108,7 +109,7 @@ fun OverlaySettingsSection(viewModel: OverlaySettingsViewModel = hiltViewModel()
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                         )
                     },
-                ) { Text("Permission allow karo") }
+                ) { Text(TgkI18n.t("Allow permission", "Permission allow karo")) }
             } else {
                 Text("Overlay permission: allowed ✓", style = MaterialTheme.typography.labelSmall, color = TgkPalette.SignalNominal)
             }

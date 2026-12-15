@@ -1,5 +1,6 @@
 package com.tgk.studio
 
+import com.tgk.studio.core.i18n.TgkI18n
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -119,7 +120,7 @@ class MainActivity : ComponentActivity() {
                 crashText?.let { text ->
                     AlertDialog(
                         onDismissRequest = { crashText = null },
-                        confirmButton = { TextButton(onClick = { crashText = null }) { Text("Theek hai") } },
+                        confirmButton = { TextButton(onClick = { crashText = null }) { Text(TgkI18n.t("OK", "Theek hai")) } },
                         title = { Text("Pichhli baar app crash hua") },
                         text = {
                             SelectionContainer {

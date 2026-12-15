@@ -1,5 +1,6 @@
 package com.tgk.studio.overlay
 
+import com.tgk.studio.core.i18n.TgkI18n
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -539,7 +540,7 @@ private fun FloatingGamingOverlayContent(
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "Chhota karo",
+                text = TgkI18n.t("Minimize", "Chhota karo"),
                 color = Color(0xFF94A3B8),
                 fontSize = 11.sp,
                 modifier = Modifier.clickable { onToggleExpanded() },
@@ -593,7 +594,7 @@ private fun FloatingGamingOverlayContent(
                             containerColor = if (state.isRecording) Color(0xFFEF4444) else Color(0xFF1F2737),
                         ),
                     ) {
-                        Text(if (state.isRecording) "REC band" else "REC shuru", fontSize = 11.sp)
+                        Text(if (state.isRecording) "REC band" else TgkI18n.t("Start REC", "REC shuru"), fontSize = 11.sp)
                     }
                     Button(
                         onClick = onToggleMicMute,
@@ -602,7 +603,7 @@ private fun FloatingGamingOverlayContent(
                             containerColor = if (state.isMicEffectivelyMuted) Color(0xFFF59E0B) else Color(0xFF1F2737),
                         ),
                     ) {
-                        Text(if (state.isMicEffectivelyMuted) "Mic band" else "Mic chalu", fontSize = 11.sp)
+                        Text(if (state.isMicEffectivelyMuted) "Mic band" else TgkI18n.t("Mic on", "Mic chalu"), fontSize = 11.sp)
                     }
                 }
                 Button(
@@ -614,9 +615,9 @@ private fun FloatingGamingOverlayContent(
                 ) {
                     Text(
                         text = if (state.privacyScreen.enabled) {
-                            "Screen saver hatao"
+                            TgkI18n.t("Remove screen saver", "Screen saver hatao")
                         } else {
-                            "Screen saver lagao (privacy)"
+                            TgkI18n.t("Show screen saver (privacy)", "Screen saver lagao (privacy)")
                         },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -630,7 +631,7 @@ private fun FloatingGamingOverlayContent(
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
                     ) {
                         Text(
-                            text = if (confirmStop) "Pakka? Live band karo" else "Live band karo",
+                            text = if (confirmStop) TgkI18n.t("Sure? End live", "Pakka? Live band karo") else TgkI18n.t("End live", "Live band karo"),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                         )
@@ -709,7 +710,7 @@ private fun FloatingGamingOverlayContent(
                 )
                 if (chatLines.isEmpty()) {
                     Text(
-                        text = chatStatus ?: if (liveSinceMs != null) "Abhi koi message nahi." else "Live hone ke baad chat yahan aayegi.",
+                        text = chatStatus ?: if (liveSinceMs != null) TgkI18n.t("No messages yet.", "Abhi koi message nahi.") else "Live hone ke baad chat yahan aayegi.",
                         color = Color(0xFF94A3B8),
                         fontSize = 10.sp,
                     )
@@ -727,7 +728,7 @@ private fun FloatingGamingOverlayContent(
 
             FloatingPanelTab.OVERLAYS -> {
                 Text(
-                    text = "Overlay (stream me dikhte hain)",
+                    text = TgkI18n.t("Overlays (shown in the stream)", "Overlay (stream me dikhte hain)"),
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,

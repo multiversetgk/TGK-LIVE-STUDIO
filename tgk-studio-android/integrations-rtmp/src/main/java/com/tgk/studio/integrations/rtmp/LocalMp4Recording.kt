@@ -1,5 +1,6 @@
 package com.tgk.studio.integrations.rtmp
 
+import com.tgk.studio.core.i18n.TgkI18n
 import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaFormat
@@ -167,7 +168,7 @@ class Mp4FileTransport : OutputTransportHandle {
     override suspend fun connect(target: ResolvedIngestTarget): TgkResult<Unit> {
         return try {
             val dir = File(target.platformMetadata[RecordingPaths.META_OUTPUT_DIR] ?: return fail("Recording folder unknown."))
-            if (!dir.exists() && !dir.mkdirs()) return fail("Recording folder nahi ban paya.")
+            if (!dir.exists() && !dir.mkdirs()) return fail(TgkI18n.t("Could not create the recording folder.", "Recording folder nahi ban paya."))
             width = target.platformMetadata[RecordingPaths.META_WIDTH]?.toIntOrNull() ?: 1280
             height = target.platformMetadata[RecordingPaths.META_HEIGHT]?.toIntOrNull() ?: 720
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
@@ -189,7 +190,7 @@ class Mp4FileTransport : OutputTransportHandle {
     }
 
     override suspend fun sendPacket(packet: EncodedMediaPacket): TgkResult<Int> {
-        val m = muxer ?: return fail("Recording start nahi hui.")
+        val m = muxer ?: return fail(TgkI18n.t("Recording did not start.", "Recording start nahi hui."))
         return try {
             if (packet.isCodecConfig) {
                 handleConfig(packet)

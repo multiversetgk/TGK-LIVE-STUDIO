@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.livestudio
 
+import com.tgk.studio.core.i18n.TgkI18n
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -299,7 +300,7 @@ fun OverlayToolbar(
     val pad = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            if (selected == null) "Overlay edit: preview par kisi overlay ko tap karo. Drag = hilao, 2 ungli = bada/chhota + ghumao."
+            if (selected == null) TgkI18n.t("Overlay edit: tap an overlay on the preview. Drag = move, two fingers = resize + rotate.", "Overlay edit: preview par kisi overlay ko tap karo. Drag = hilao, 2 ungli = bada/chhota + ghumao.")
             else "Selected: ${selected.title}",
             style = MaterialTheme.typography.labelSmall,
             color = if (selected == null) TgkPalette.TextSecondary else TgkPalette.NeonCyan,
@@ -355,7 +356,7 @@ fun OverlayToolbar(
                     OutlinedTextField(
                         value = selected.subtext,
                         onValueChange = { v -> onUpdateBoth(selected.id) { it.copy(subtext = v.take(30)) } },
-                        label = { Text(if (style == com.tgk.studio.domain.creator.AnimatedTextStyle.STREAM_TITLE) "Chhota label (PLAYING)" else "Neeche ki line (channel)") },
+                        label = { Text(if (style == com.tgk.studio.domain.creator.AnimatedTextStyle.STREAM_TITLE) "Chhota label (PLAYING)" else TgkI18n.t("Bottom line (channel)", "Neeche ki line (channel)")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -371,7 +372,7 @@ fun OverlayToolbar(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    "HTML overlay stream me ~1 baar/second refresh hota hai (clock/alert/widget ke liye; video ke liye nahi).",
+                    TgkI18n.t("The HTML overlay refreshes about once per second in the stream (for clock/alert/widget; not for video).", "HTML overlay stream me ~1 baar/second refresh hota hai (clock/alert/widget ke liye; video ke liye nahi)."),
                     style = MaterialTheme.typography.labelSmall,
                     color = TgkPalette.TextSecondary,
                 )
@@ -381,7 +382,7 @@ fun OverlayToolbar(
                 LabeledSlider("Rotation", selected.rotationDegrees, -180f..180f) { v -> onUpdate(selected.id) { it.copy(rotationDegrees = v) } }
             } else {
                 Text(
-                    "Game screen: unlock karke drag karo, 2 ungli se bada/chhota. Rotate nahi hota. 16:9 aur 9:16 ka alag set hota hai.",
+                    TgkI18n.t("Game screen: unlock to drag, use two fingers to resize. It cannot be rotated. 16:9 and 9:16 are set separately.", "Game screen: unlock karke drag karo, 2 ungli se bada/chhota. Rotate nahi hota. 16:9 aur 9:16 ka alag set hota hai."),
                     style = MaterialTheme.typography.labelSmall,
                     color = TgkPalette.TextSecondary,
                 )
@@ -433,7 +434,7 @@ private fun webTemplates(accent: String): List<WebTemplate> {
             50f, 10f,
         ),
         WebTemplate(
-            "Custom (apna URL/HTML)",
+            TgkI18n.t("Custom (your own URL/HTML)", "Custom (apna URL/HTML)"),
             "<html><body style=\"$CARD_CSS\"><div style=\"$b;font-size:16vh\">Apna HTML yahan</div></body></html>",
             30f, 14f,
         ),
@@ -448,15 +449,15 @@ fun WebOverlayDialog(
 ) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("HTML overlay add karo") },
+        title = { Text(TgkI18n.t("Add HTML overlay", "HTML overlay add karo")) },
         text = {
             var accent by remember { mutableStateOf(DEFAULT_ACCENT) }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    "Template chuno. Add hone ke baad 'URL ya HTML' box me apna URL/HTML daal sakte ho.",
+                    TgkI18n.t("Choose a template. After adding, you can enter your own URL/HTML in the 'URL or HTML' box.", "Template chuno. Add hone ke baad 'URL ya HTML' box me apna URL/HTML daal sakte ho."),
                     style = MaterialTheme.typography.labelSmall,
                 )
-                Text("Rang chuno", style = MaterialTheme.typography.labelSmall)
+                Text(TgkI18n.t("Choose colour", "Rang chuno"), style = MaterialTheme.typography.labelSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     accentChoices.forEach { (name, hex) ->
                         val chosen = hex == accent

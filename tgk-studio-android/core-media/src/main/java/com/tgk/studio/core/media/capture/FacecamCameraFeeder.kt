@@ -1,5 +1,6 @@
 package com.tgk.studio.core.media.capture
 
+import com.tgk.studio.core.i18n.TgkI18n
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -54,7 +55,7 @@ class FacecamCameraFeeder(private val context: Context) {
             return TgkResult.Failure(
                 TgkError.Authentication(
                     code = "CAMERA_PERMISSION_DENIED",
-                    userMessage = "Facecam ke liye Camera permission allow karo.",
+                    userMessage = TgkI18n.t("Allow the Camera permission for Facecam.", "Facecam ke liye Camera permission allow karo."),
                 ),
             )
         }
@@ -65,7 +66,7 @@ class FacecamCameraFeeder(private val context: Context) {
                 .build()
             if (!cameraProvider.hasCamera(selector)) {
                 return TgkResult.Failure(
-                    TgkError.Hardware(code = "FACECAM_LENS_UNAVAILABLE", userMessage = "Ye camera is phone par nahi mila."),
+                    TgkError.Hardware(code = "FACECAM_LENS_UNAVAILABLE", userMessage = TgkI18n.t("This camera was not found on this phone.", "Ye camera is phone par nahi mila.")),
                 )
             }
             val resolution = ResolutionSelector.Builder()
@@ -100,7 +101,7 @@ class FacecamCameraFeeder(private val context: Context) {
             TgkResult.Failure(
                 TgkError.Hardware(
                     code = "FACECAM_BIND_FAILED",
-                    userMessage = "Facecam start nahi hua (camera busy ho sakta hai).",
+                    userMessage = TgkI18n.t("Facecam did not start (the camera may be busy).", "Facecam start nahi hua (camera busy ho sakta hai)."),
                 ),
             )
         }
