@@ -1243,6 +1243,13 @@ export default function App() {
           <UnifiedLiveStudio
             onBack={() => setStreamFlowStep('destinations')}
             onEndStream={() => setStreamFlowStep('stream-ended')}
+            overlays={overlays}
+            activeStream={activeStream}
+            onAddOverlay={(layer) => setOverlays((prev) => [...prev, layer])}
+            onUpdateOverlay={handleUpdateOverlay}
+            onRemoveOverlay={handleRemoveOverlay}
+            onMoveLayer={handleMoveOverlay}
+            onReplaceOverlays={setOverlays}
           />
         )}
         {streamFlowStep === 'stream-ended' && (

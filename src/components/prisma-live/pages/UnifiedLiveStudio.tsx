@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { TGKLogo } from '../ui/TGKLogo';
 import {
   Mic,
@@ -48,10 +48,19 @@ import { Toggle } from '../ui/Toggle';
 import { Input } from '../ui/Input';
 import { Slider } from '../ui/Slider';
 import { TGK_COLORS } from '../theme';
+import { OverlayEditorView } from '../../../components/studio/OverlayEditorView';
+import { OverlayLayer } from '../../../studio/studioEngine';
 
 interface UnifiedLiveStudioProps {
   onBack: () => void;
   onEndStream: () => void;
+  overlays: OverlayLayer[];
+  activeStream: MediaStream | null;
+  onAddOverlay: (layer: OverlayLayer) => void;
+  onUpdateOverlay: (id: string, patch: Partial<OverlayLayer>) => void;
+  onRemoveOverlay: (id: string) => void;
+  onMoveLayer: (id: string, direction: 'UP' | 'DOWN') => void;
+  onReplaceOverlays: (layers: OverlayLayer[]) => void;
 }
 
 export function UnifiedLiveStudio({ onBack, onEndStream }: UnifiedLiveStudioProps) {
@@ -223,7 +232,18 @@ export function UnifiedLiveStudio({ onBack, onEndStream }: UnifiedLiveStudioProp
 
           <div className="flex-1 overflow-hidden">
             {activeTab === 'AUDIO' && <AudioMixerTab />}
-            {activeTab === 'OVERLAYS' && <OverlaysTab />}
+            {activeTab === 'OVERLAYS' && (
+              <OverlayEditorView
+                overlays={overlays}
+                activeStream={activeStream}
+                onAddOverlay={onAddOverlay}
+                onUpdateOverlay={onUpdateOverlay}
+                onRemoveOverlay={onRemoveOverlay}
+                onMoveLayer={onMoveLayer}
+                onReplaceOverlays={onReplaceOverlays}
+                onNavigate={() => {}}
+              />
+            )}
             {activeTab === 'SCENES' && <ScenesTab />}
             {activeTab === 'DUAL' && <DualLayoutTab />}
             {activeTab === 'HEALTH' && <StreamHealthTab />}
