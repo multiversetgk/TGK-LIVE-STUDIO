@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.chat.navigation
 
+import com.tgk.studio.core.i18n.TgkI18n
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -206,7 +207,7 @@ fun ChatStudioScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Chat Overlay Customization", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
+                                Text(TgkI18n.t("Chat Overlay Customization", "Chat overlay customize karo"), style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
                                 Text(
                                     text = "Message Opacity: ${(style.messageOpacity * 100).toInt()}% · Font: ${style.fontFamily} ${style.fontSizeSp}sp",
                                     style = MaterialTheme.typography.bodySmall,
@@ -271,7 +272,7 @@ fun ChatStudioScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Avatar Mode", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
+                                Text(TgkI18n.t("Avatar Mode", "Avatar mode"), style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     VtuberAvatarMode.entries.forEach { mode ->
                                         FilterChip(
@@ -283,7 +284,7 @@ fun ChatStudioScreen(
                                 }
                                 Text(vt.threeDAdapterNotice, style = MaterialTheme.typography.bodySmall, color = TgkPalette.TextSecondary)
 
-                                Text("Avatar Expressions", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
+                                Text(TgkI18n.t("Avatar Expressions", "Avatar expressions"), style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     AvatarExpression.entries.forEach { expr ->
                                         FilterChip(
@@ -294,7 +295,7 @@ fun ChatStudioScreen(
                                     }
                                 }
 
-                                Text("Custom Background", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
+                                Text(TgkI18n.t("Custom Background", "Custom background"), style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     VtuberBackgroundMode.entries.forEach { bg ->
                                         FilterChip(
