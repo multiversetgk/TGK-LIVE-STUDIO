@@ -416,7 +416,7 @@ export const ChatStudioView: React.FC<{
               Waiting for Authorized Live Broadcast Chat
             </h2>
             <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#94A3B8]">
-              TGK STUDIO never invents synthetic viewer messages. Live chat populates automatically
+              TGK LIVE never invents synthetic viewer messages. Live chat populates automatically
               on Android once a YouTube Live broadcast (`liveChatId`) or App-Review-approved
               Facebook Live video session is live.
             </p>

@@ -759,7 +759,7 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
                         compact ? 'text-[9px]' : 'text-[11px]'
                       }`}
                     >
-                      {layer.content || 'TGK STUDIO'}
+                      {layer.content || 'TGK LIVE'}
                     </div>
                     {layer.subtext && (
                       <div

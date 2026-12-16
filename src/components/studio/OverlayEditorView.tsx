@@ -342,7 +342,7 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
     const headline =
       newContent.trim() ||
       (sourceType === 'TEXT' || sourceType === 'LOGO'
-        ? presetText?.defaultHeadline ?? 'TGK STUDIO'
+        ? presetText?.defaultHeadline ?? 'TGK LIVE'
         : descriptor?.label ?? sourceType);
     const title = newTitle.trim() || `${descriptor?.shortLabel ?? sourceType} Layer`;
 
@@ -412,7 +412,7 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
       licenseAttribution:
         sourceType === 'AUDIO_ASSET'
           ? 'Public Domain Studio Synth Stingers'
-          : 'TGK STUDIO Creator Asset',
+          : 'TGK LIVE Creator Asset',
       commercialPermitted: true,
       estimatedWidthPx: sourceType === 'GIF' ? 960 : sourceType === 'LOCAL_VIDEO' ? 1920 : 512,
       estimatedHeightPx: sourceType === 'GIF' ? 960 : sourceType === 'LOCAL_VIDEO' ? 1080 : 512,
@@ -563,7 +563,7 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
       zIndex: nextZ,
       locked: false,
       licenseId: 'TGK-Widget-1.0',
-      licenseAttribution: 'TGK STUDIO Widget Store',
+      licenseAttribution: 'TGK LIVE Widget Store',
       commercialPermitted: true,
       estimatedWidthPx: 512,
       estimatedHeightPx: 512,
@@ -871,7 +871,7 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
                     aria-hidden="true"
                     className="pointer-events-none absolute right-2.5 bottom-2 z-20 font-mono text-[9px] font-bold tracking-widest text-white/45"
                   >
-                    TGK STUDIO 5.0
+                    TGK LIVE
                   </div>
                 )}
 

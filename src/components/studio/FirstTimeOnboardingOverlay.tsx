@@ -170,7 +170,7 @@ export const FirstTimeOnboardingView: React.FC<FirstTimeOnboardingViewProps> = (
             </div>
             <div>
               <div className="font-mono text-xs font-bold tracking-wider text-white">
-                TGK STUDIO
+                TGK LIVE
               </div>
               <div className="text-[11px] text-[#94A3B8]">
                 Quick Start Guide · Step {stepNum} of 10
@@ -696,7 +696,7 @@ export const FirstTimeOnboardingView: React.FC<FirstTimeOnboardingViewProps> = (
                     </div>
                     <p className="text-[#94A3B8] leading-relaxed">
                       Tap the blue <strong className="text-white">Start Live</strong> button once.
-                      TGK STUDIO checks your microphone and connection, then starts your broadcast
+                      TGK LIVE checks your microphone and connection, then starts your broadcast
                       smoothly.
                     </p>
                   </div>
@@ -707,7 +707,7 @@ export const FirstTimeOnboardingView: React.FC<FirstTimeOnboardingViewProps> = (
                     </div>
                     <p className="text-[#94A3B8] leading-relaxed">
                       When finished, tap <strong className="text-white">End Stream</strong> once.
-                      TGK STUDIO stops the broadcast cleanly, frees battery/encoders, and keeps any
+                      TGK LIVE stops the broadcast cleanly, frees battery/encoders, and keeps any
                       local recording in your Media tab.
                     </p>
                   </div>
@@ -810,7 +810,7 @@ export const BeginnerHelpDrawer: React.FC<{
         <div className="flex items-center justify-between border-b border-[#232B3D] pb-3">
           <div className="flex items-center gap-2">
             <HelpCircle className="h-4 w-4 text-[#00E5FF]" />
-            <h2 className="text-sm font-semibold text-white">TGK STUDIO Quick Help</h2>
+            <h2 className="text-sm font-semibold text-white">TGK LIVE Quick Help</h2>
           </div>
           <button
             type="button"

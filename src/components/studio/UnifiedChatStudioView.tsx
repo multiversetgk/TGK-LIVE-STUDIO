@@ -222,7 +222,7 @@ export const UnifiedChatStudioView: React.FC<{
                 Waiting for Authorized Live Broadcast Chat
               </h2>
               <p className="mt-1.5 max-w-lg text-xs leading-relaxed text-[#94A3B8]">
-                TGK STUDIO never fabricates viewer chat or simulates platform interactions. Real
+                TGK LIVE never fabricates viewer chat or simulates platform interactions. Real
                 viewer messages stream in chronologically here on Android once an OAuth-authorized
                 YouTube Live broadcast (`liveChatId`) or App-Review-approved Facebook Live Video is
                 active, with one-tap Pin / Highlight onto the stream overlay.

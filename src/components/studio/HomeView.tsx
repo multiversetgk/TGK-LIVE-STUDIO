@@ -291,14 +291,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
 
             <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-              TGK STUDIO{' '}
-              <span className="text-[#22D3EE] drop-shadow-[0_0_12px_rgba(34,211,238,0.55)]">
+              TGK LIVE{' '}
+              <span className="text-[#00E5FF] drop-shadow-[0_0_12px_rgba(0,229,255,0.55)]">
                 X
               </span>
             </h1>
 
             <p className="font-mono text-[10px] font-semibold tracking-[0.1em] text-[#F472B6] sm:text-xs sm:tracking-[0.18em]">
-              ULTIMATE EDITION · POWERED BY TGK LIVE
+              PROFESSIONAL EDITION · POWERED BY TGK LIVE
             </p>
           </div>
 

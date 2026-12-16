@@ -344,7 +344,7 @@ export const GamingScreencastView: React.FC<GamingScreencastViewProps> = ({
             <EyeOff className="h-5 w-5" />
           </div>
           <div className="text-[10px] font-mono font-bold tracking-widest text-[#00E5FF]">
-            TGK STUDIO · OPENGL ES PRIVACY GATE
+            TGK LIVE · OPENGL ES PRIVACY GATE
           </div>
           <h3 className="mt-1.5 text-base font-bold text-white">{privacyScreen.title}</h3>
           <p className="mt-1 max-w-sm text-xs text-[#94A3B8]">{privacyScreen.subtitle}</p>
@@ -371,7 +371,7 @@ export const GamingScreencastView: React.FC<GamingScreencastViewProps> = ({
             Protected App Window Hidden by OS
           </h3>
           <p className="mt-1 max-w-sm text-xs text-[#94A3B8]">
-            TGK STUDIO honors Android capture restrictions and replaces protected windows with a
+            TGK LIVE honors Android capture restrictions and replaces protected windows with a
             safe slate without dropping your live stream.
           </p>
         </div>

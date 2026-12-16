@@ -466,7 +466,7 @@ export const AccountLoginModal: React.FC<AccountLoginModalProps> = ({
       data-testid="account-login-modal"
       role="dialog"
       aria-modal="true"
-      aria-label="Sign in to TGK STUDIO"
+      aria-label="Sign in to TGK LIVE"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
     >
       <div className="w-full max-w-xl rounded-2xl border border-[#342A5E] bg-[#11131E] p-5 sm:p-6 shadow-[0_24px_64px_rgba(0,0,0,0.65)] space-y-4 max-h-[90vh] overflow-y-auto">
@@ -477,7 +477,7 @@ export const AccountLoginModal: React.FC<AccountLoginModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-extrabold text-white">
-                Sign in to TGK STUDIO 5.0
+                Sign in to TGK LIVE
               </h2>
               <p className="text-xs text-[#94A3B8]">
                 Connect your Google / YouTube channel or Facebook account to stream live.
