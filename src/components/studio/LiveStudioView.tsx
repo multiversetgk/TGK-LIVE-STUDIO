@@ -30,6 +30,7 @@ import {
 } from '../../studio/studioEngine';
 import { StudioExperienceMode } from '../../studio/easyProUx';
 import { OverlayCanvasRenderer } from './OverlayCanvasRenderer';
+import { SceneTransition } from './SceneTransition';
 
 type PreviewMode = 'DUAL' | 'LANDSCAPE' | 'PORTRAIT';
 
@@ -161,6 +162,35 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
     isPro ? 'DUAL' : orientation === 'PORTRAIT_9_16' ? 'PORTRAIT' : 'LANDSCAPE',
   );
   const [network, setNetwork] = useState<NetworkTelemetry>(readNetworkTelemetry);
+
+  // Scene Transition State
+  const [prevScene, setPrevScene] = useState<StudioScene | null>(null);
+  const [transitioning, setTransitioning] = useState(false);
+  const [transitionComplete, setTransitionComplete] = useState(true);
+
+  // Handle scene selection with transition
+  const handleSelectScene = (sceneId: string) => {
+    const targetScene = scenes.find((s) => s.id === sceneId);
+    if (!targetScene || targetScene.id === activeScene.id) return;
+
+    if (targetScene.transition && targetScene.transition !== 'CUT') {
+      setPrevScene(activeScene);
+      setTransitioning(true);
+      setTransitionComplete(false);
+      // Allow transition to complete before actually switching
+      setTimeout(() => {
+        onSelectScene(sceneId);
+      }, (targetScene.transitionDurationMs ?? 350) + 50);
+    } else {
+      onSelectScene(sceneId);
+    }
+  };
+
+  const onTransitionComplete = () => {
+    setTransitioning(false);
+    setPrevScene(null);
+    setTransitionComplete(true);
+  };
 
   const landscapeVideoRef = useRef<HTMLVideoElement | null>(null);
   const portraitVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -359,7 +389,16 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                       ) : (
                         <EmptyPreviewSurface compact={false} />
                       )}
-                      <OverlayCanvasRenderer overlays={overlays} />
+                      {transitioning && prevScene ? (
+                        <SceneTransition
+                          fromScene={prevScene}
+                          toScene={activeScene}
+                          overlays={<OverlayCanvasRenderer overlays={overlays} />}
+                          onComplete={onTransitionComplete}
+                        />
+                      ) : (
+                        <OverlayCanvasRenderer overlays={overlays} />
+                      )}
                     </div>
                   </div>
                 )}
@@ -579,14 +618,23 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                   <button
                     key={scene.id}
                     type="button"
-                    onClick={() => onSelectScene(scene.id)}
+                    onClick={() => handleSelectScene(scene.id)}
                     className={`rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer ${
                       active
                         ? 'border-[#00E5FF] bg-[#00E5FF]/10 text-white'
                         : 'border-[#232B3D] bg-[#11151E] text-[#CBD5E1] hover:border-[#3A4660]'
                     }`}
+                    disabled={transitioning}
+                    style={{ opacity: transitioning && !active ? 0.6 : 1 }}
                   >
-                    <div className="truncate text-xs font-semibold">{scene.name}</div>
+                    <div className="flex items-center justify-between">
+                      <span className="truncate text-xs font-semibold">{scene.name}</span>
+                      {scene.transition && scene.transition !== 'CUT' && (
+                        <span className="ml-2 px-1.5 py-0.5 rounded text-[9px] font-mono bg-[#8B5CF6]/20 text-[#E9D5FF]">
+                          {scene.transition}
+                        </span>
+                      )}
+                    </div>
                     <div className="mt-0.5 text-[11px] text-[#94A3B8]">
                       {scene.orientation === 'LANDSCAPE_16_9' ? 'Wide 16:9' : 'Vertical 9:16'}
                     </div>

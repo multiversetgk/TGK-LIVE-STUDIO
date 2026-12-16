@@ -8,9 +8,7 @@ import {
   Download,
   Eye,
   EyeOff,
-  Globe,
   Grid3X3,
-  Heart,
   Layers,
   Lock,
   MessageSquare,
@@ -20,17 +18,13 @@ import {
   RotateCcw,
   RotateCw,
   Settings2,
-  Shield,
   ShieldCheck,
   Sliders,
   Smartphone,
   Sparkles,
-  Star,
   Trash2,
   Unlock,
   Upload,
-  User,
-  Zap,
 } from 'lucide-react';
 import {
   AlertAnimationType,
@@ -38,7 +32,7 @@ import {
   AlertType,
   AnimatedTextStyle,
   CreatorMediaSourceType,
-  INITIAL_ALERT_CONFIGS,
+  DEFAULT_ALERT_CONFIGS,
   ExitAnimationType,
   LoopAnimationType,
   OutputOrientation,
@@ -76,6 +70,14 @@ import {
   saveOverlayScreenSettings,
 } from '../../studio/overlayScreenSettings';
 import { OverlayCanvasRenderer } from './OverlayCanvasRenderer';
+import {
+  PremiumButton,
+  PremiumCard,
+  PremiumInput,
+  PremiumSlider,
+  PremiumToggle,
+  PremiumEmptyState,
+} from '../prisma-live/ui/PremiumComponents';
 
 interface OverlayEditorViewProps {
   overlays: OverlayLayer[];
@@ -145,20 +147,9 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
   const [showAdvancedCompat, setShowAdvancedCompat] = useState<boolean>(false);
 
   // Alert System State
-  const [alertConfigs, setAlertConfigs] = useState<AlertConfig[]>(INITIAL_ALERT_CONFIGS);
-  const [editingAlertId, setEditingAlertId] = useState<string | null>(null);
+  const [alertConfigs, setAlertConfigs] = useState<AlertConfig[]>(DEFAULT_ALERT_CONFIGS);
   const [maxQueue, setMaxQueue] = useState<number>(5);
   const [testMode, setTestMode] = useState<boolean>(false);
-
-  const testAlert = (alert: AlertConfig) => {
-    const preview = alert.template
-      .replace('{{name}', 'TestUser')
-      .replace('{{amount}', '100')
-      .replace('{{tier}', 'Tier 1')
-      .replace('{{message}', 'Thanks!');
-    setStatusNotice(`Test alert fired: ${alert.type} - "${preview}"`);
-    setAnimationEpoch((n) => n + 1);
-  };
 
   const handleUpdateAlertConfig = (id: string, patch: Partial<AlertConfig>) => {
     setAlertConfigs((prev) =>
@@ -167,20 +158,14 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
     setStatusNotice(`Updated ${patch.type ?? 'alert'} configuration`);
   };
 
-  const handleAddCustomAlert = () => {
-    // Handled by AlertManagerPanel internal state
-  };
-
   const handleTestAlert = (alert: AlertConfig) => {
-    testAlert(alert);
-  };
-
-  const toggleAlert = (id: string, enabled: boolean) => {
-    setAlertConfigs((prev) => {
-      const alert = prev.find((a) => a.id === id);
-      setStatusNotice(`${enabled ? 'Enabled' : 'Disabled'} ${alert?.type} alert`);
-      return prev.map((a) => (a.id === id ? { ...a, enabled } : a));
-    });
+    const preview = alert.template
+      .replace('{{name}', 'TestUser')
+      .replace('{{amount}', '100')
+      .replace('{{tier}', 'Tier 1')
+      .replace('{{message}', 'Thanks!');
+    setStatusNotice(`Test alert fired: ${alert.type} - "${preview}"`);
+    setAnimationEpoch((n) => n + 1);
   };
 
   // Add Source Form State
@@ -1835,101 +1820,7 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
             </div>
           )}
 
-          {/* TAB 5: ALERTS (Alert System Manager) */}
-          {deckTab === 'alerts' && (
-            <section data-testid="overlay-deck-alerts" className="space-y-3">
-              <div className="flex items-center justify-between gap-2 border-b border-[#1E2235] pb-2.5">
-                <div>
-                  <h2 className="text-sm font-bold text-white">Alert Manager</h2>
-                  <p className="text-[11px] text-[#94A3B8]">
-                    Configure follower, sub, donation, cheer, raid &amp; custom alerts.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => { setEditingAlertId('new'); setDeckTab('layer-edit'); }}
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-gradient-to-r from-[#EC4899] to-[#F97316] px-3 py-1.5 text-xs font-bold text-white hover:opacity-95 cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Add Custom</span>
-                </button>
-              </div>
-
-              <div className="space-y-2 max-h-[500px] overflow-y-auto pr-0.5">
-                {alertConfigs.map((alert) => (
-                  <div
-                    key={alert.id}
-                    className="flex items-center justify-between gap-2.5 rounded-xl border border-[#202438] bg-[#0B0D16] px-3 py-2.5 hover:border-[#343A59] transition-colors"
-                  >
-                    <div className="min-w-0 flex-1 flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-lg border border-[#262A40] bg-[#121524] flex items-center justify-center shrink-0" style={{ borderColor: `${alert.color}50`, backgroundColor: `${alert.color}15` }}>
-                        {alert.type === 'FOLLOW' && <User className="h-5 w-5" style={{ color: alert.color }} />}
-                        {alert.type === 'SUBSCRIBE' && <Star className="h-5 w-5" style={{ color: alert.color }} />}
-                        {alert.type === 'DONATION' && <Heart className="h-5 w-5" style={{ color: alert.color }} />}
-                        {alert.type === 'CHEER' && <Zap className="h-5 w-5" style={{ color: alert.color }} />}
-                        {alert.type === 'RAID' && <Shield className="h-5 w-5" style={{ color: alert.color }} />}
-                        {alert.type === 'HOST' && <Globe className="h-5 w-5" style={{ color: alert.color }} />}
-                        {alert.type === 'CUSTOM' && <Sparkles className="h-5 w-5" style={{ color: alert.color }} />}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-white truncate">{alert.type}</span>
-                          <span className="font-mono text-[10px] text-[#94A3B8] px-1.5 py-0.5 rounded bg-[#1E2238]" style={{ color: alert.color }}>
-                            {alert.animation}
-                          </span>
-                        </div>
-                        <div className="text-[10px] text-[#64748B] truncate">{alert.template}</div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        disabled={!alert.enabled}
-                        onClick={() => testAlert(alert)}
-                        className="min-h-[32px] rounded-lg border border-[#262A40] bg-[#181B2E] px-2.5 py-1 text-[10px] font-bold text-[#22D3EE] hover:border-[#22D3EE]/50 hover:text-white disabled:opacity-40 cursor-pointer"
-                      >
-                        Test
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => editAlert(alert)}
-                        className="min-h-[32px] rounded-lg border border-[#7C3AED]/45 bg-[#1B1433] px-2.5 py-1 text-[10px] font-bold text-[#E9D5FF] hover:bg-[#251B47] cursor-pointer"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => toggleAlert(alert.id, !alert.enabled)}
-                        className={`min-h-[32px] rounded-lg px-2.5 text-[10px] font-extrabold transition-colors cursor-pointer ${
-                          alert.enabled
-                            ? 'bg-[#10B981]/20 text-[#34D399] border border-[#10B981]/40'
-                            : 'bg-[#171A29] text-[#64748B] border border-[#262A40]'
-                        }`}
-                      >
-                        {alert.enabled ? 'ON' : 'OFF'}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="rounded-xl border border-[#262A40] bg-[#0B0D16] p-3 text-[11px] text-[#94A3B8]">
-                <div className="font-bold text-white mb-1">Alert Queue Settings</div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[#64748B] block mb-1">Max Queue</label>
-                    <input type="number" min={1} max={20} value={5} onChange={(e) => setMaxQueue(Number(e.target.value))} className="w-full rounded-lg border border-[#262A40] bg-[#121524] px-2 py-1.5 text-xs text-white" />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input type="checkbox" id="test-mode" className="w-4 h-4 accent-[#EC4899]" />
-                    <label htmlFor="test-mode" className="text-white">Test Mode (no queue, instant fire)</label>
-                  </div>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* TAB 6: SCREEN SETTINGS (Mobile Broadcast Overlay Screen Settings) */}
+          {/* TAB: SCREEN SETTINGS (Mobile Broadcast Overlay Screen Settings) */}
           {deckTab === 'screen-settings' && (
             <div data-testid="overlay-deck-screen-settings" className="space-y-3 text-xs">
               {/* 1. Floating Overlay Control Widget (Screen Live HUD) */}

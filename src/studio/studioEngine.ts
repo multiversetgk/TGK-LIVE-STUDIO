@@ -18,329 +18,160 @@ export type StudioNavId =
 
 export type AlertType =
   | 'FOLLOW'
-  | 'SUBSCRIBE'
+  | 'SUBSCRIPTION'
   | 'DONATION'
   | 'CHEER'
   | 'RAID'
   | 'HOST'
   | 'CUSTOM';
 
-export type AlertAnimation = 'fade' | 'slide' | 'pop' | 'shake' | 'custom';
-
-export type AlertPosition =
-  | 'top-left'
-  | 'top-center'
-  | 'top-right'
-  | 'center'
-  | 'bottom-left'
-  | 'bottom-center'
-  | 'bottom-right';
-
-export interface AlertFilter {
-  minAmount?: number;
-  tier?: '1' | '2' | '3' | 'prime';
-}
+export type AlertAnimationType = 'FADE' | 'SLIDE' | 'POP' | 'SHAKE';
 
 export interface AlertConfig {
   id: string;
   type: AlertType;
+  label: string;
   enabled: boolean;
-  imageUrl?: string;
-  soundUrl?: string;
-  volume: number;
-  animation: AlertAnimation;
+  imageUrl: string | null;
+  imageFileName: string | null;
+  soundUrl: string | null;
+  soundFileName: string | null;
+  animation: AlertAnimationType;
   durationMs: number;
-  holdMs: number;
-  font?: string;
-  fontSize?: number;
-  color?: string;
-  strokeColor?: string;
-  shadowColor?: string;
-  position: AlertPosition;
+  holdTimeMs: number;
+  fontFamily: string;
+  fontSize: number;
+  fontColor: string;
+  position: OverlayAnchorPoint;
   template: string;
-  filter?: AlertFilter;
+  filterMinAmount?: number;
+  filterSubTier?: '1' | '2' | '3' | 'prime';
 }
 
-export interface AlertData {
-  name: string;
-  amount?: number;
-  message?: string;
-  tier?: '1' | '2' | '3' | 'prime';
-  avatarUrl?: string;
-}
-
-export interface AlertQueueItem {
-  id: string;
-  alertConfigId: string;
-  data: AlertData;
-  timestamp: number;
-  priority: number;
-}
-
-export interface AlertSettings {
-  enabled: boolean;
-  maxQueue: number;
-  testMode: boolean;
-}
-
-export interface AlertState {
-  queue: AlertQueueItem[];
-  history: AlertQueueItem[];
-  settings: AlertSettings;
-}
-
-/* ───────────────────── ALERT SYSTEM REDUCERS ───────────────────── */
-
-export function createAlertConfig(
-  configs: ReadonlyArray<AlertConfig>,
-  params: {
-    id: string;
-    type: AlertType;
-    enabled?: boolean;
-    imageUrl?: string;
-    soundUrl?: string;
-    volume?: number;
-    animation?: AlertAnimation;
-    durationMs?: number;
-    holdMs?: number;
-    font?: string;
-    fontSize?: number;
-    color?: string;
-    strokeColor?: string;
-    shadowColor?: string;
-    position?: AlertPosition;
-    template: string;
-    filter?: AlertFilter;
-  },
-): AlertConfig[] {
-  const created: AlertConfig = {
-    id: params.id,
-    type: params.type,
-    enabled: params.enabled ?? true,
-    imageUrl: params.imageUrl,
-    soundUrl: params.soundUrl,
-    volume: Math.max(0, Math.min(1, params.volume ?? 0.8)),
-    animation: params.animation ?? 'pop',
-    durationMs: Math.max(500, params.durationMs ?? 3000),
-    holdMs: Math.max(0, params.holdMs ?? 1000),
-    font: params.font,
-    fontSize: params.fontSize,
-    color: params.color,
-    strokeColor: params.strokeColor,
-    shadowColor: params.shadowColor,
-    position: params.position ?? 'top-center',
-    template: params.template,
-    filter: params.filter,
-  };
-  return [...configs, created];
-}
-
-export function updateAlertConfig(
-  configs: ReadonlyArray<AlertConfig>,
-  id: string,
-  patch: Partial<Omit<AlertConfig, 'id'>>,
-): AlertConfig[] {
-  const idx = configs.findIndex((c) => c.id === id);
-  if (idx === -1) return [...configs];
-  const current = configs[idx];
-  const updated: AlertConfig = {
-    ...current,
-    ...patch,
-    volume: patch.volume !== undefined ? Math.max(0, Math.min(1, patch.volume)) : current.volume,
-    durationMs: patch.durationMs !== undefined ? Math.max(500, patch.durationMs) : current.durationMs,
-    holdMs: patch.holdMs !== undefined ? Math.max(0, patch.holdMs) : current.holdMs,
-  };
-  return configs.map((c, i) => (i === idx ? updated : c));
-}
-
-export function deleteAlertConfig(
-  configs: ReadonlyArray<AlertConfig>,
-  id: string,
-): AlertConfig[] {
-  return configs.filter((c) => c.id !== id);
-}
-
-export function enqueueAlert(
-  state: AlertState,
-  alertConfigId: string,
-  data: AlertData,
-): AlertState {
-  const config = state.settings.enabled ? state.queue.find((q) => q.alertConfigId === alertConfigId) : null;
-  const alertConfig = state.queue.length > 0 ? undefined : undefined;
-  const configs = [] as AlertConfig[];
-
-  const newItem: AlertQueueItem = {
-    id: `alert-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
-    alertConfigId,
-    data,
-    timestamp: Date.now(),
-    priority: data.amount !== undefined && data.amount > 0 ? 10 : 5,
-  };
-
-  const maxQueue = state.settings.maxQueue ?? 50;
-  const newQueue = [...state.queue, newItem].slice(-maxQueue);
-
-  return {
-    ...state,
-    queue: newQueue,
-  };
-}
-
-export function dequeueAlert(state: AlertState): AlertState {
-  if (state.queue.length === 0) return state;
-  const [next, ...rest] = state.queue;
-  return {
-    ...state,
-    queue: rest,
-    history: [...state.history, next].slice(-200),
-  };
-}
-
-export function getNextAlert(state: AlertState): AlertQueueItem | null {
-  if (state.queue.length === 0) return null;
-  const sorted = [...state.queue].sort((a, b) => b.priority - a.priority || a.timestamp - b.timestamp);
-  return sorted[0] ?? null;
-}
-
-export function acknowledgeAlert(state: AlertState, alertId: string): AlertState {
-  const idx = state.queue.findIndex((a) => a.id === alertId);
-  if (idx === -1) return state;
-  const [acknowledged] = state.queue.splice(idx, 1);
-  return {
-    ...state,
-    queue: [...state.queue],
-    history: [...state.history, acknowledged].slice(-200),
-  };
-}
-
-/* ───────────────────── INITIAL ALERT CONFIGS ───────────────────── */
-
-export const INITIAL_ALERT_CONFIGS: AlertConfig[] = [
+export const DEFAULT_ALERT_CONFIGS: ReadonlyArray<AlertConfig> = [
   {
     id: 'alert-follow',
     type: 'FOLLOW',
+    label: 'Follow',
     enabled: true,
-    imageUrl: undefined,
-    soundUrl: undefined,
-    volume: 0.7,
-    animation: 'slide',
-    durationMs: 4000,
-    holdMs: 1500,
-    font: 'Inter, system-ui, sans-serif',
+    imageUrl: 'bundled://tgk-alerts/follow.gif',
+    imageFileName: 'follow.gif',
+    soundUrl: 'bundled://tgk-cc0-audio/follow-chime.wav',
+    soundFileName: 'follow-chime.wav',
+    animation: 'POP',
+    durationMs: 800,
+    holdTimeMs: 3500,
+    fontFamily: 'Inter, system-ui, sans-serif',
     fontSize: 28,
-    color: '#00ff88',
-    strokeColor: '#003311',
-    shadowColor: '#000000',
-    position: 'top-center',
+    fontColor: '#22D3EE',
+    position: 'TOP_CENTER',
     template: '{{name}} just followed!',
-    filter: undefined,
+    filterMinAmount: undefined,
+    filterSubTier: undefined,
   },
   {
-    id: 'alert-subscribe',
-    type: 'SUBSCRIBE',
+    id: 'alert-subscription',
+    type: 'SUBSCRIPTION',
+    label: 'Subscription',
     enabled: true,
-    imageUrl: undefined,
-    soundUrl: undefined,
-    volume: 0.75,
-    animation: 'pop',
-    durationMs: 5000,
-    holdMs: 2000,
-    font: 'Inter, system-ui, sans-serif',
-    fontSize: 30,
-    color: '#ff6b00',
-    strokeColor: '#331a00',
-    shadowColor: '#000000',
-    position: 'top-center',
+    imageUrl: 'bundled://tgk-alerts/sub.gif',
+    imageFileName: 'sub.gif',
+    soundUrl: 'bundled://tgk-cc0-audio/sub-pop.wav',
+    soundFileName: 'sub-pop.wav',
+    animation: 'SLIDE',
+    durationMs: 600,
+    holdTimeMs: 4000,
+    fontFamily: 'Inter, system-ui, sans-serif',
+    fontSize: 28,
+    fontColor: '#A855F7',
+    position: 'TOP_CENTER',
     template: '{{name}} subscribed {{tier}}!',
-    filter: { tier: 'prime' },
+    filterMinAmount: undefined,
+    filterSubTier: undefined,
   },
   {
     id: 'alert-donation',
     type: 'DONATION',
+    label: 'Donation',
     enabled: true,
-    imageUrl: undefined,
-    soundUrl: undefined,
-    volume: 0.85,
-    animation: 'shake',
-    durationMs: 6000,
-    holdMs: 2500,
-    font: 'Inter, system-ui, sans-serif',
-    fontSize: 32,
-    color: '#ffd700',
-    strokeColor: '#332a00',
-    shadowColor: '#000000',
-    position: 'center',
-    template: '{{name}} donated ${{amount}}! {{message}}',
-    filter: { minAmount: 1 },
+    imageUrl: 'bundled://tgk-alerts/donation.gif',
+    imageFileName: 'donation.gif',
+    soundUrl: 'bundled://tgk-cc0-audio/donation-ding.wav',
+    soundFileName: 'donation-ding.wav',
+    animation: 'SHAKE',
+    durationMs: 700,
+    holdTimeMs: 4500,
+    fontFamily: 'Inter, system-ui, sans-serif',
+    fontSize: 28,
+    fontColor: '#10B981',
+    position: 'TOP_CENTER',
+    template: '{{name}} donated {{amount}}! {{message}}',
+    filterMinAmount: 1,
+    filterSubTier: undefined,
   },
   {
     id: 'alert-cheer',
     type: 'CHEER',
+    label: 'Cheer / Bits',
     enabled: true,
-    imageUrl: undefined,
-    soundUrl: undefined,
-    volume: 0.7,
-    animation: 'pop',
-    durationMs: 4000,
-    holdMs: 1500,
-    font: 'Inter, system-ui, sans-serif',
-    fontSize: 28,
-    color: '#8b5cf6',
-    strokeColor: '#1e103a',
-    shadowColor: '#000000',
-    position: 'top-right',
+    imageUrl: 'bundled://tgk-alerts/cheer.gif',
+    imageFileName: 'cheer.gif',
+    soundUrl: 'bundled://tgk-cc0-audio/cheer-sparkle.wav',
+    soundFileName: 'cheer-sparkle.wav',
+    animation: 'POP',
+    durationMs: 500,
+    holdTimeMs: 3500,
+    fontFamily: 'Inter, system-ui, sans-serif',
+    fontSize: 26,
+    fontColor: '#F59E0B',
+    position: 'TOP_CENTER',
     template: '{{name}} cheered {{amount}} bits!',
-    filter: { minAmount: 100 },
+    filterMinAmount: 100,
+    filterSubTier: undefined,
   },
   {
     id: 'alert-raid',
     type: 'RAID',
+    label: 'Raid',
     enabled: true,
-    imageUrl: undefined,
-    soundUrl: undefined,
-    volume: 0.9,
-    animation: 'fade',
-    durationMs: 8000,
-    holdMs: 3000,
-    font: 'Inter, system-ui, sans-serif',
-    fontSize: 36,
-    color: '#ec4899',
-    strokeColor: '#3a0f1f',
-    shadowColor: '#000000',
-    position: 'center',
-    template: '🛡️ {{name}} is raiding with {{amount}} viewers!',
-    filter: { minAmount: 1 },
+    imageUrl: 'bundled://tgk-alerts/raid.gif',
+    imageFileName: 'raid.gif',
+    soundUrl: 'bundled://tgk-cc0-audio/raid-horn.wav',
+    soundFileName: 'raid-horn.wav',
+    animation: 'SLIDE',
+    durationMs: 1000,
+    holdTimeMs: 5000,
+    fontFamily: 'Inter, system-ui, sans-serif',
+    fontSize: 32,
+    fontColor: '#EC4899',
+    position: 'CENTER',
+    template: '{{name}} is raiding with {{amount}} viewers!',
+    filterMinAmount: 1,
+    filterSubTier: undefined,
   },
   {
     id: 'alert-host',
     type: 'HOST',
+    label: 'Host',
     enabled: true,
-    imageUrl: undefined,
-    soundUrl: undefined,
-    volume: 0.75,
-    animation: 'slide',
-    durationMs: 5000,
-    holdMs: 2000,
-    font: 'Inter, system-ui, sans-serif',
-    fontSize: 30,
-    color: '#06b6d4',
-    strokeColor: '#0e2a3a',
-    shadowColor: '#000000',
-    position: 'top-center',
-    template: '👋 {{name}} is hosting with {{amount}} viewers!',
-    filter: { minAmount: 1 },
+    imageUrl: 'bundled://tgk-alerts/host.gif',
+    imageFileName: 'host.gif',
+    soundUrl: 'bundled://tgk-cc0-audio/host-tone.wav',
+    soundFileName: 'host-tone.wav',
+    animation: 'FADE',
+    durationMs: 600,
+    holdTimeMs: 4000,
+    fontFamily: 'Inter, system-ui, sans-serif',
+    fontSize: 26,
+    fontColor: '#C084FC',
+    position: 'TOP_CENTER',
+    template: '{{name}} is hosting with {{amount}} viewers!',
+    filterMinAmount: 1,
+    filterSubTier: undefined,
   },
 ];
 
-export const INITIAL_ALERT_STATE: AlertState = {
-  queue: [],
-  history: [],
-  settings: {
-    enabled: true,
-    maxQueue: 50,
-    testMode: false,
-  },
-};
+/* ───────────────────── CREATOR STUDIO PRESETS ───────────────────── */
 
 export type DestinationPlatform =
   | 'YOUTUBE'
@@ -482,7 +313,21 @@ export type AnimatedTextStyle =
 
 export type ExitAnimationType = 'NONE' | 'FADE_OUT' | 'SLIDE_RIGHT' | 'SLIDE_DOWN' | 'ZOOM_OUT';
 export type LoopAnimationType = 'NONE' | 'SCROLL_MARQUEE' | 'PULSE_GLOW';
-export type SceneTransitionType = 'CUT' | 'CROSSFADE' | 'SLIDE_LEFT' | 'WIPE_RIGHT' | 'STINGER_FLASH';
+export type SceneTransitionType = 
+  | 'CUT' 
+  | 'CROSSFADE' 
+  | 'SLIDE_LEFT' 
+  | 'SLIDE_RIGHT' 
+  | 'SLIDE_UP' 
+  | 'SLIDE_DOWN' 
+  | 'WIPE_LEFT' 
+  | 'WIPE_RIGHT' 
+  | 'WIPE_UP' 
+  | 'WIPE_DOWN' 
+  | 'ZOOM' 
+  | 'DIP_TO_COLOR' 
+  | 'STINGER_FLASH' 
+  | 'STINGER_CUSTOM';
 export type CreatorStudioPresetId =
   | 'GAMING'
   | 'JUST_CHATTING'
@@ -560,6 +405,9 @@ export interface StudioScene {
   overlayIds: string[];
   transition?: SceneTransitionType;
   transitionDurationMs?: number;
+  stingerVideoUrl?: string;      // WebM/MP4 with alpha for custom stingers
+  stingerAudioUrl?: string;      // Optional separate audio
+  stingerOffsetMs?: number;      // When to cut (ms from stinger start)
   sourceGroups?: SceneSourceGroup[];
   presetOrigin?: CreatorStudioPresetId;
 }

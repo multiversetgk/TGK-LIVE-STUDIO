@@ -11,11 +11,13 @@ import {
   Layers,
   LayoutGrid,
   Monitor,
+  Music,
   Plus,
   Radio,
   Save,
   Sparkles,
   Trash2,
+  Video,
   X,
 } from 'lucide-react';
 import {
@@ -715,6 +717,75 @@ export const SceneEditorView: React.FC<SceneEditorViewProps> = ({
                       className="w-full accent-[#8B5CF6]"
                     />
                   </div>
+
+                  {/* Stinger Video Upload (for STINGER_CUSTOM) */}
+                  {(inspectedScene.transition === 'STINGER_CUSTOM' || inspectedScene.transition === 'STINGER_FLASH') && (
+                    <div className="space-y-2 p-3 rounded-lg border border-[#8B5CF6]/30 bg-[#1B1433]/50">
+                      <div className="flex items-center gap-1.5 text-[#E9D5FF] text-xs font-medium">
+                        <Video className="h-3.5 w-3.5" />
+                        <span>Stinger Video</span>
+                      </div>
+                      <input
+                        type="file"
+                        accept="video/webm,video/mp4"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            const url = URL.createObjectURL(file);
+                            onUpdateScene(inspectedScene.id, { stingerVideoUrl: url });
+                            setStatusNotice(`Stinger video loaded: ${file.name}`);
+                          }
+                        }}
+                        className="w-full rounded-lg border border-[#2B354B] bg-[#11151E] px-3 py-2 text-[11px] text-[#94A3B8] file:mr-4 file:rounded-md file:border-0 file:bg-[#8B5CF6]/20 file:text-white file:px-3 file:py-1 cursor-pointer hover:border-[#8B5CF6]/50"
+                      />
+                      {(inspectedScene.stingerVideoUrl || inspectedScene.stingerAudioUrl) && (
+                        <div className="flex items-center gap-2 text-[10px] text-[#94A3B8]">
+                          {inspectedScene.stingerVideoUrl && <span className="flex items-center gap-1 bg-[#8B5CF6]/20 px-2 py-0.5 rounded text-[#E9D5FF]"><Video className="h-2.5 w-2.5" />Video ready</span>}
+                          {inspectedScene.stingerAudioUrl && <span className="flex items-center gap-1 bg-[#EC4899]/20 px-2 py-0.5 rounded text-[#F9A8D4]"><Music className="h-2.5 w-2.5" />Audio ready</span>}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between">
+                        <label className="flex items-center gap-2 text-xs text-[#94A3B8]">
+                          <input type="checkbox" checked={!!inspectedScene.stingerOffsetMs} onChange={(e) => onUpdateScene(inspectedScene.id, { stingerOffsetMs: e.target.checked ? 500 : 0 })} className="w-4 h-4 accent-[#8B5CF6]" />
+                          <span>Cut Point Offset: {inspectedScene.stingerOffsetMs ?? 0}ms</span>
+                        </label>
+                        {inspectedScene.stingerOffsetMs && (
+                          <input
+                            type="range"
+                            min={0}
+                            max={2000}
+                            step={50}
+                            value={inspectedScene.stingerOffsetMs}
+                            onChange={(e) => onUpdateScene(inspectedScene.id, { stingerOffsetMs: Number(e.target.value) })}
+                            className="w-48 accent-[#8B5CF6]"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Stinger Audio Upload */}
+                  {(inspectedScene.transition === 'STINGER_CUSTOM' || inspectedScene.transition === 'STINGER_FLASH') && (
+                    <div className="space-y-2 p-3 rounded-lg border border-[#EC4899]/30 bg-[#25122D]/50">
+                      <div className="flex items-center gap-1.5 text-[#F9A8D4] text-xs font-medium">
+                        <Music className="h-3.5 w-3.5" />
+                        <span>Stinger Audio (optional)</span>
+                      </div>
+                      <input
+                        type="file"
+                        accept="audio/mp3,audio/wav,audio/ogg"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            const url = URL.createObjectURL(file);
+                            onUpdateScene(inspectedScene.id, { stingerAudioUrl: url });
+                            setStatusNotice(`Stinger audio loaded: ${file.name}`);
+                          }
+                        }}
+                        className="w-full rounded-lg border border-[#2B354B] bg-[#11151E] px-3 py-2 text-[11px] text-[#94A3B8] file:mr-4 file:rounded-md file:border-0 file:bg-[#EC4899]/20 file:text-white file:px-3 file:py-1 cursor-pointer hover:border-[#EC4899]/50"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 

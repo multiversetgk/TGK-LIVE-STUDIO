@@ -61,12 +61,21 @@ export const LOOP_ANIMATIONS: ReadonlyArray<{ value: LoopAnimationType; label: s
   { value: 'PULSE_GLOW', label: 'Pulse Glow' },
 ];
 
-export const SCENE_TRANSITIONS: ReadonlyArray<{ value: SceneTransitionType; label: string }> = [
-  { value: 'CUT', label: 'Cut' },
-  { value: 'CROSSFADE', label: 'Crossfade' },
-  { value: 'SLIDE_LEFT', label: 'Slide Left' },
-  { value: 'WIPE_RIGHT', label: 'Wipe Right' },
-  { value: 'STINGER_FLASH', label: 'Stinger Flash' },
+export const SCENE_TRANSITIONS: ReadonlyArray<{ value: SceneTransitionType; label: string; category: string }> = [
+  { value: 'CUT', label: 'Cut', category: 'Basic' },
+  { value: 'CROSSFADE', label: 'Crossfade', category: 'Blend' },
+  { value: 'DIP_TO_COLOR', label: 'Dip to Color', category: 'Blend' },
+  { value: 'SLIDE_LEFT', label: 'Slide Left', category: 'Slide' },
+  { value: 'SLIDE_RIGHT', label: 'Slide Right', category: 'Slide' },
+  { value: 'SLIDE_UP', label: 'Slide Up', category: 'Slide' },
+  { value: 'SLIDE_DOWN', label: 'Slide Down', category: 'Slide' },
+  { value: 'WIPE_LEFT', label: 'Wipe Left', category: 'Wipe' },
+  { value: 'WIPE_RIGHT', label: 'Wipe Right', category: 'Wipe' },
+  { value: 'WIPE_UP', label: 'Wipe Up', category: 'Wipe' },
+  { value: 'WIPE_DOWN', label: 'Wipe Down', category: 'Wipe' },
+  { value: 'ZOOM', label: 'Zoom', category: '3D' },
+  { value: 'STINGER_FLASH', label: 'Stinger: Flash', category: 'Stinger' },
+  { value: 'STINGER_CUSTOM', label: 'Stinger: Custom Video', category: 'Stinger' },
 ];
 
 export interface LicensedAssetEntry {
