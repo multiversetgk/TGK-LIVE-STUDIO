@@ -109,6 +109,10 @@ class AccountLiveController @Inject constructor(
     @Volatile private var peakTotalViewers = 0L
     @Volatile private var viewersSeen = false
 
+    private val _viewers = MutableStateFlow<Map<String, Long>>(emptyMap())
+    /** Latest concurrent viewers per live session key (only what the platform reported). */
+    val viewers: StateFlow<Map<String, Long>> = _viewers
+
     fun markSummaryShown() = _summary.update { it?.copy(shown = true) }
     fun clearSummary() { _summary.value = null }
     val state: StateFlow<AccountLiveUiState> = _state
@@ -148,6 +152,7 @@ class AccountLiveController @Inject constructor(
         liveFps = fps
         liveShortHeight = minOf(width, height)
         lastViewers.clear(); peakPerSession.clear(); peakTotalViewers = 0L; viewersSeen = false
+        _viewers.value = emptyMap()
         _summary.value = null
         _state.update { it.copy(working = true, sessions = emptyList(), notice = TgkI18n.t("Creating the broadcast…", "Broadcast ban raha hai…")) }
 
@@ -324,6 +329,7 @@ class AccountLiveController @Inject constructor(
                 if (v != null) {
                     viewersSeen = true
                     lastViewers[s.key] = v
+                    _viewers.value = lastViewers.toMap()
                     peakPerSession.merge(s.key, v) { a, c -> maxOf(a, c) }
                     val total = lastViewers.values.sum()
                     if (total > peakTotalViewers) peakTotalViewers = total

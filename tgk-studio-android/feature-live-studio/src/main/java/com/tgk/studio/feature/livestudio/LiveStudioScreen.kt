@@ -103,6 +103,20 @@ fun LiveStudioScreen(
     val liveCount = state.liveStreamOutputCount
     val micActivityFraction = ((state.micLevelDbfs + 60f) / 60f).coerceIn(0f, 1f)
     val visibleOverlays = state.overlayLayers.filter { it.visible }
+    var showHealth by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (showHealth) {
+        StreamHealthSheet(
+            ui = state,
+            acct = viewModel.accountLiveState.collectAsStateWithLifecycle().value,
+            viewers = viewModel.liveViewers.collectAsStateWithLifecycle().value,
+            sample = viewModel.healthSample.collectAsStateWithLifecycle().value,
+            chat = viewModel.chatMessages.collectAsStateWithLifecycle().value,
+            onPin = viewModel::toggleChatPin,
+            onHide = viewModel::hideChatMessage,
+            onChatOnVideo = viewModel::setChatOnVideo,
+            onDismiss = { showHealth = false },
+        )
+    }
     var showMixer by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     if (showMixer) {
         AudioMixerSheet(
@@ -813,6 +827,9 @@ fun LiveStudioScreen(
             val acct by viewModel.accountLiveState.collectAsStateWithLifecycle()
             val chat by viewModel.chatMessages.collectAsStateWithLifecycle()
             if (acct.sessions.isNotEmpty()) {
+                OutlinedButton(onClick = { showHealth = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(TgkI18n.t("Stream Health & Chat", "Stream Health aur Chat"), color = TgkPalette.NeonCyan)
+                }
                 Surface(
                     color = TgkPalette.SurfacePanel,
                     border = BorderStroke(1.dp, TgkPalette.BorderHairline),
