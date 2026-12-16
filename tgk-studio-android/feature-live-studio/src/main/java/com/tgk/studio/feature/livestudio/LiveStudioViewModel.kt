@@ -733,6 +733,7 @@ class LiveStudioViewModel @Inject constructor(
 
     // ---- Login se Go Live (no stream key) ----
     val accountLiveState: StateFlow<AccountLiveUiState> = accountLive.state
+    val liveSummary: StateFlow<LiveSummary?> = accountLive.summary
 
     // Prism-like: the Go Live choices (channel, title, privacy, 9:16) are remembered for the next live.
     private fun loadLiveForm(): GoLiveForm = GoLiveForm(

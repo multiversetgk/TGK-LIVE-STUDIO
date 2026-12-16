@@ -56,17 +56,39 @@ fun LiveStudioScreen(
         hostView.keepScreenOn = com.tgk.studio.core.ui.settings.TgkSettings.keepScreenOn(screenContext)
         onDispose { hostView.keepScreenOn = false }
     }
+    // After a login-based live ends, show the Stream Ended summary once.
+    val endedSummary by viewModel.liveSummary.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(endedSummary) {
+        if (endedSummary?.shown == false) onNavigate(TgkRoute.StreamEnded)
+    }
+    val activeChannels = viewModel.accountLiveState.collectAsStateWithLifecycle().value.sessions.count { it.phase != SessionPhase.FAILED }
     var confirmEnd by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<(() -> Unit)?>(null) }
     confirmEnd?.let { doEnd ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmEnd = null },
-            title = { Text("Live band karein?") },
-            text = { Text(TgkI18n.t("The stream will end now.", "Stream abhi band ho jayegi.")) },
+            containerColor = com.tgk.studio.core.ui.theme.Prism.GraphiteCard,
+            title = {
+                Text(
+                    if (activeChannels > 1) TgkI18n.t("End Multi-Stream?", "Multi-Stream band karein?") else TgkI18n.t("End the live?", "Live band karein?"),
+                    color = com.tgk.studio.core.ui.theme.Prism.TextPrimary,
+                )
+            },
+            text = {
+                Text(
+                    if (activeChannels > 0) TgkI18n.t("This stops the live on $activeChannels active channel(s).", "$activeChannels active channel par live band ho jayegi.")
+                    else TgkI18n.t("The stream will end now.", "Stream abhi band ho jayegi."),
+                    color = com.tgk.studio.core.ui.theme.Prism.TextSecondary,
+                )
+            },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmEnd = null; doEnd() }) { Text(TgkI18n.t("Yes, end it", "Haan, band karo")) }
+                androidx.compose.material3.TextButton(onClick = { confirmEnd = null; doEnd() }) {
+                    Text(TgkI18n.t("End Live", "Live band karo"), color = com.tgk.studio.core.ui.theme.Prism.BroadcastCrimson)
+                }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmEnd = null }) { Text("Nahi") }
+                androidx.compose.material3.TextButton(onClick = { confirmEnd = null }) {
+                    Text(TgkI18n.t("Cancel", "Nahi"), color = com.tgk.studio.core.ui.theme.Prism.TextSecondary)
+                }
             },
         )
     }

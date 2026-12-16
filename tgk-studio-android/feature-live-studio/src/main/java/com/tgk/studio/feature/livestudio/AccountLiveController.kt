@@ -42,6 +42,22 @@ data class LiveAccountOption(
     val name: String,
 )
 
+/** What happened during one login-based live; shown on the "Stream Ended" screen. */
+data class LiveSummary(
+    val startedAtMs: Long,
+    val endedAtMs: Long,
+    val peakViewers: Long,
+    val viewersKnown: Boolean,
+    val targetBitrateKbps: Int,
+    val fps: Int,
+    val shortHeight: Int,
+    val channels: List<ChannelSummary>,
+    /** Set once the summary screen has been opened, so it is not opened again. */
+    val shown: Boolean = false,
+)
+
+data class ChannelSummary(val label: String, val platform: DestinationPlatform, val peakViewers: Long?)
+
 enum class SessionPhase { CREATING, CONNECTING, WAITING_PLATFORM, LIVE, FAILED }
 
 data class AccountLiveSession(
@@ -82,6 +98,19 @@ class AccountLiveController @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow(AccountLiveUiState())
+    private val _summary = MutableStateFlow<LiveSummary?>(null)
+    val summary: StateFlow<LiveSummary?> = _summary
+    private var liveStartedAtMs = 0L
+    private var liveBitrateKbps = 0
+    private var liveFps = 30
+    private var liveShortHeight = 720
+    private val lastViewers = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val peakPerSession = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    @Volatile private var peakTotalViewers = 0L
+    @Volatile private var viewersSeen = false
+
+    fun markSummaryShown() = _summary.update { it?.copy(shown = true) }
+    fun clearSummary() { _summary.value = null }
     val state: StateFlow<AccountLiveUiState> = _state
 
     private fun adapter(platform: DestinationPlatform): PlatformAdapter? =
@@ -114,6 +143,12 @@ class AccountLiveController @Inject constructor(
         if (selected.isEmpty()) return fail(TgkI18n.t("Choose at least one account (log in in Settings > Accounts).", "Kam se kam ek account chuno (Settings > Accounts me login karo)."))
         val cleanTitle = title.trim().ifBlank { "TGK Live" }.take(95)
         interaction.clearChatMessages()
+        liveStartedAtMs = System.currentTimeMillis()
+        liveBitrateKbps = bitrateKbps
+        liveFps = fps
+        liveShortHeight = minOf(width, height)
+        lastViewers.clear(); peakPerSession.clear(); peakTotalViewers = 0L; viewersSeen = false
+        _summary.value = null
         _state.update { it.copy(working = true, sessions = emptyList(), notice = TgkI18n.t("Creating the broadcast…", "Broadcast ban raha hai…")) }
 
         val orientations = buildList {
@@ -214,6 +249,7 @@ class AccountLiveController @Inject constructor(
                     is TgkResult.Success -> {
                         scope.launch { promoteToLive(ad, session, created) }
                         scope.launch { pollChat(ad, session, created) }
+                        scope.launch { sampleViewers(ad, session, created) }
                     }
                 }
             }
@@ -278,6 +314,25 @@ class AccountLiveController @Inject constructor(
         }
     }
 
+    /** Every 20 s while this session lives: asks the platform for the real concurrent viewers and keeps the peak. */
+    private suspend fun sampleViewers(ad: PlatformAdapter, s: AccountLiveSession, b: PlatformBroadcast) {
+        while (true) {
+            val cur = _state.value.sessions.firstOrNull { it.key == s.key } ?: return
+            if (cur.phase == SessionPhase.FAILED) return
+            if (cur.phase == SessionPhase.LIVE) {
+                val v = (ad.getBroadcastStatus(s.accountId, b.broadcastId) as? TgkResult.Success)?.data?.concurrentViewers
+                if (v != null) {
+                    viewersSeen = true
+                    lastViewers[s.key] = v
+                    peakPerSession.merge(s.key, v) { a, c -> maxOf(a, c) }
+                    val total = lastViewers.values.sum()
+                    if (total > peakTotalViewers) peakTotalViewers = total
+                }
+            }
+            delay(20_000L)
+        }
+    }
+
     /** Reads real viewer chat (official API only) once the broadcast is LIVE and feeds it to the chat list. */
     private suspend fun pollChat(ad: PlatformAdapter, s: AccountLiveSession, b: PlatformBroadcast) {
         val source = if (s.platform == DestinationPlatform.YOUTUBE) ChatPlatformSource.YOUTUBE else ChatPlatformSource.FACEBOOK_LIVE
@@ -330,6 +385,19 @@ class AccountLiveController @Inject constructor(
     /** Stops the encoder outputs we created, ends the broadcasts and forgets their (one-time) destinations. */
     suspend fun finish() {
         val sessions = _state.value.sessions
+        if (sessions.any { it.phase != SessionPhase.FAILED }) {
+            _summary.value = LiveSummary(
+                startedAtMs = liveStartedAtMs,
+                endedAtMs = System.currentTimeMillis(),
+                peakViewers = peakTotalViewers,
+                viewersKnown = viewersSeen,
+                targetBitrateKbps = liveBitrateKbps,
+                fps = liveFps,
+                shortHeight = liveShortHeight,
+                channels = sessions.filter { it.phase != SessionPhase.FAILED }
+                    .map { ChannelSummary(it.label, it.platform, peakPerSession[it.key]) },
+            )
+        }
         _state.update { it.copy(sessions = emptyList(), working = false, chatStatus = null) }
         for (s in sessions) {
             runCatching { engine.stopOutput(s.destinationId, "user_stopped_from_live_studio") }

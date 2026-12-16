@@ -41,6 +41,7 @@ import com.tgk.studio.feature.livestudio.navigation.gamingScreencastScreen
 import com.tgk.studio.feature.livestudio.navigation.livePreparationScreen
 import com.tgk.studio.feature.livestudio.navigation.liveStudioScreen
 import com.tgk.studio.feature.livestudio.navigation.streamSetupScreen
+import com.tgk.studio.feature.livestudio.navigation.streamEndedScreen
 import com.tgk.studio.feature.multistream.navigation.multistreamScreen
 import com.tgk.studio.feature.overlays.navigation.overlaysScreen
 import com.tgk.studio.feature.recordings.navigation.recordingsScreen
@@ -75,7 +76,7 @@ private val StudioNavigationItems = listOf(
 
 private fun resolvePrimaryTabRoute(route: TgkRoute): TgkRoute = when (route) {
     TgkRoute.Home -> TgkRoute.Home
-    TgkRoute.LivePreparation, TgkRoute.StreamSetup, TgkRoute.LiveStudio, TgkRoute.GamingScreencast -> TgkRoute.LivePreparation
+    TgkRoute.LivePreparation, TgkRoute.StreamSetup, TgkRoute.StreamEnded, TgkRoute.LiveStudio, TgkRoute.GamingScreencast -> TgkRoute.LivePreparation
     TgkRoute.StudioHub,
     TgkRoute.Multistream,
     TgkRoute.Audio,
@@ -150,6 +151,7 @@ fun TgkNavHost(
         homeScreen(layoutMode = layoutMode, onNavigate = onNavigate)
         livePreparationScreen(layoutMode = layoutMode, onNavigate = onNavigate)
         streamSetupScreen(layoutMode = layoutMode, onNavigate = onNavigate)
+        streamEndedScreen(onNavigate = onNavigate)
         liveStudioScreen(layoutMode = layoutMode, onNavigate = onNavigate)
         gamingScreencastScreen(layoutMode = layoutMode, onNavigate = onNavigate)
         studioHubScreen(layoutMode = layoutMode, onNavigate = onNavigate)
