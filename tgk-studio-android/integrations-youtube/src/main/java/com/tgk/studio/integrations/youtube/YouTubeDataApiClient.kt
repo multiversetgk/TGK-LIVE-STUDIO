@@ -119,7 +119,7 @@ class YouTubeDataApiClient @Inject constructor(
                 "status",
                 JSONObject().apply {
                     put("privacyStatus", request.privacy.toYouTubePrivacy())
-                    put("selfDeclaredMadeForKids", false)
+                    put("selfDeclaredMadeForKids", request.madeForKids)
                 },
             )
             put(

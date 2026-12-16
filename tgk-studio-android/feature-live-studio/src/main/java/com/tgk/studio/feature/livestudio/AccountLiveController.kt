@@ -143,6 +143,9 @@ class AccountLiveController @Inject constructor(
         description: String = "",
         thumbnailPath: String? = null,
         portraitOnly: Boolean = false,
+        madeForKids: Boolean = false,
+        lowLatency: Boolean = true,
+        enableDvr: Boolean = true,
     ): TgkResult<Unit> {
         if (selected.isEmpty()) return fail(TgkI18n.t("Choose at least one account (log in in Settings > Accounts).", "Kam se kam ek account chuno (Settings > Accounts me login karo)."))
         val cleanTitle = title.trim().ifBlank { "TGK Live" }.take(95)
@@ -180,6 +183,9 @@ class AccountLiveController @Inject constructor(
                     description = description.trim().take(4900),
                     thumbnailPath = if (vertical) null else thumbnailPath,
                     privacy = privacy,
+                    madeForKids = madeForKids,
+                    lowLatency = lowLatency,
+                    enableDvr = enableDvr,
                     resolutionLabel = if (minOf(w, h) >= 1080) "1080p" else "720p",
                     frameRateLabel = if (fps >= 60) "60fps" else "30fps",
                 )

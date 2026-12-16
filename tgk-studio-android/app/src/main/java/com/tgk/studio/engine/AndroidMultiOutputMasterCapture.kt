@@ -114,6 +114,8 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         gameMuted = muted
     }
 
+    override fun setTorch(on: Boolean): Boolean = videoCaptureSource?.setTorch(on) ?: false
+
     override fun setMicMuted(muted: Boolean) {
         micMuted = muted
         if (muted) _micLevelDbfs.value = -96f

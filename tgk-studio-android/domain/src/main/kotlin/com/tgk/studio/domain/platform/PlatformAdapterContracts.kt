@@ -131,6 +131,8 @@ data class BroadcastCreateRequest(
     val frameRateLabel: String = "60fps",
     val lowLatency: Boolean = true,
     val enableDvr: Boolean = true,
+    /** YouTube "Made for kids" audience declaration. */
+    val madeForKids: Boolean = false,
     val existingStreamId: String? = null,
     /** Local image file used as the live thumbnail (YouTube); optional, uploaded best-effort after creation. */
     val thumbnailPath: String? = null,

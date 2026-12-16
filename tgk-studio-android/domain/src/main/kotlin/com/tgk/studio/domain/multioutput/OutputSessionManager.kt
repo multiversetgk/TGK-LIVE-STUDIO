@@ -49,6 +49,9 @@ interface MasterCaptureController {
     /** Silences the microphone in the master mix (game audio keeps playing). */
     fun setMicMuted(muted: Boolean) {}
 
+    /** Camera flash on/off; false when the active source has no flash. */
+    fun setTorch(on: Boolean): Boolean = false
+
     /** Turns the facecam (second video source) on or off. Fails with a user message if the camera cannot start. */
     suspend fun setFacecamEnabled(enabled: Boolean): TgkResult<Unit> = TgkResult.Success(Unit)
 

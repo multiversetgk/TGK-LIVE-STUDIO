@@ -60,6 +60,7 @@ enum class PreviewLayoutMode {
 data class LiveStudioControlsState(
     val selectedVideoSource: VideoSourceKind = VideoSourceKind.CAMERA_BACK,
     val cameraEnabled: Boolean = true,
+    val torchOn: Boolean = false,
     val showChatPanel: Boolean = true,
     val orientation: OutputOrientation = OutputOrientation.LANDSCAPE_16_9,
     val previewLayoutMode: PreviewLayoutMode = PreviewLayoutMode.DUAL_LANDSCAPE_AND_PORTRAIT,
@@ -100,6 +101,9 @@ data class GoLiveForm(
     val alsoVertical: Boolean = false,
     /** Only the 9:16 output goes live (no 16:9). Chosen on the Stream Setup screen. */
     val portraitOnly: Boolean = false,
+    val madeForKids: Boolean = false,
+    val lowLatency: Boolean = true,
+    val dvr: Boolean = true,
     val description: String = "",
     /** Local copy of the picked thumbnail (null = YouTube picks a frame). */
     val thumbnailPath: String? = null,
@@ -423,6 +427,7 @@ class LiveStudioViewModel @Inject constructor(
         } else {
             VideoSourceKind.CAMERA_FRONT
         }
+        controls.update { it.copy(torchOn = false) }
         selectVideoSource(next)
     }
 
@@ -565,6 +570,17 @@ class LiveStudioViewModel @Inject constructor(
     fun setMonitoring(on: Boolean) {
         val res = audioMixerEngine.setMonitoringEnabled(on)
         if (res is TgkResult.Failure) controls.update { it.copy(statusNotice = res.error.userMessage) }
+    }
+
+    fun toggleTorch() {
+        val want = !controls.value.torchOn
+        val ok = masterCapture.setTorch(want)
+        controls.update {
+            it.copy(
+                torchOn = ok && want,
+                statusNotice = if (!ok) TgkI18n.t("Flash is only available on the back camera.", "Flash sirf back camera par chalta hai.") else it.statusNotice,
+            )
+        }
     }
 
     fun toggleMicMute() {
@@ -752,6 +768,9 @@ class LiveStudioViewModel @Inject constructor(
         }.getOrDefault(com.tgk.studio.domain.platform.BroadcastPrivacy.PUBLIC),
         alsoVertical = gamePrefs.getBoolean("lf_vertical", false),
         portraitOnly = gamePrefs.getBoolean("lf_portrait_only", false),
+        madeForKids = gamePrefs.getBoolean("lf_kids", false),
+        lowLatency = gamePrefs.getBoolean("lf_lowlat", true),
+        dvr = gamePrefs.getBoolean("lf_dvr", true),
         description = gamePrefs.getString("lf_desc", "").orEmpty(),
         thumbnailPath = gamePrefs.getString("lf_thumb", null)?.takeIf { java.io.File(it).exists() },
     )
@@ -763,6 +782,9 @@ class LiveStudioViewModel @Inject constructor(
             .putString("lf_privacy", f.privacy.name)
             .putBoolean("lf_vertical", f.alsoVertical)
             .putBoolean("lf_portrait_only", f.portraitOnly)
+            .putBoolean("lf_kids", f.madeForKids)
+            .putBoolean("lf_lowlat", f.lowLatency)
+            .putBoolean("lf_dvr", f.dvr)
             .putString("lf_desc", f.description)
             .putString("lf_thumb", f.thumbnailPath)
             .apply()
@@ -798,6 +820,9 @@ class LiveStudioViewModel @Inject constructor(
 
     fun setLiveTitle(title: String) = updateLiveForm { it.copy(title = title.take(95)) }
 
+    fun setLiveMadeForKids(on: Boolean) = updateLiveForm { it.copy(madeForKids = on) }
+    fun setLiveLowLatency(on: Boolean) = updateLiveForm { it.copy(lowLatency = on) }
+    fun setLiveDvr(on: Boolean) = updateLiveForm { it.copy(dvr = on) }
     fun setLiveDescription(text: String) = updateLiveForm { it.copy(description = text.take(1000)) }
 
     fun clearLiveThumbnail() = updateLiveForm { it.copy(thumbnailPath = null) }
@@ -877,6 +902,9 @@ class LiveStudioViewModel @Inject constructor(
                 privacy = form.privacy,
                 alsoVertical = alsoVertical,
                 portraitOnly = portraitOnly,
+                madeForKids = form.madeForKids,
+                lowLatency = form.lowLatency,
+                enableDvr = form.dvr,
                 width = maxOf(c.resolution.width, c.resolution.height),
                 height = minOf(c.resolution.width, c.resolution.height),
                 fps = c.fps,

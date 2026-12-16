@@ -294,6 +294,9 @@ fun LiveStudioScreen(
                             onTitle = viewModel::setLiveTitle,
                             onDescription = viewModel::setLiveDescription,
                             onPrivacy = viewModel::setLivePrivacy,
+                            onMadeForKids = viewModel::setLiveMadeForKids,
+                            onLowLatency = viewModel::setLiveLowLatency,
+                            onDvr = viewModel::setLiveDvr,
                             onAddRtmp = { showDest = false; onNavigate(TgkRoute.Multistream) },
                             onDismiss = { showDest = false },
                             onPickThumbnail = { pickThumb.launch("image/*") },
@@ -775,6 +778,16 @@ fun LiveStudioScreen(
                                     text = if (state.controls.cameraEnabled) "Cam On" else "Cam Off",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (state.controls.cameraEnabled) TgkPalette.NeonCyan else TgkPalette.SignalWarning,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = viewModel::toggleTorch,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = if (state.controls.torchOn) "Flash On" else "Flash",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (state.controls.torchOn) TgkPalette.SignalWarning else TgkPalette.TextPrimary,
                                 )
                             }
                             OutlinedButton(
