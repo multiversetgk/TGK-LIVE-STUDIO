@@ -349,12 +349,7 @@ class LiveStudioViewModel @Inject constructor(
                         else -> Unit
                     }
                     // Stream Setup writes the output choice (16:9 / 9:16 / dual) into the same prefs.
-                    _liveForm.update {
-                        it.copy(
-                            alsoVertical = gamePrefs.getBoolean("lf_vertical", false),
-                            portraitOnly = gamePrefs.getBoolean("lf_portrait_only", false),
-                        )
-                    }
+                    _liveForm.value = loadLiveForm()
                 }
             }
         }

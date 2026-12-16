@@ -230,14 +230,14 @@ private fun MetricTile(label: String, value: String, accent: Color, modifier: Mo
 }
 
 @Composable
-private fun PlatformBadge(platform: DestinationPlatform) {
+internal fun PlatformBadge(platform: DestinationPlatform, size: androidx.compose.ui.unit.Dp = 28.dp) {
     val (bg, text) = when (platform) {
         DestinationPlatform.YOUTUBE -> Color(0xFFFF0000) to "▶"
         DestinationPlatform.FACEBOOK_LIVE -> Color(0xFF1877F2) to "f"
         else -> Prism.GraphiteCard to "•"
     }
-    Box(Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)).background(bg), contentAlignment = Alignment.Center) {
-        Text(text, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+    Box(Modifier.size(size).clip(RoundedCornerShape(size / 4)).background(bg), contentAlignment = Alignment.Center) {
+        Text(text, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = (size.value / 2).sp)
     }
 }
 

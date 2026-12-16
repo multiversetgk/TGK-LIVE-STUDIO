@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.ScreenShare
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -76,6 +77,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -140,6 +142,44 @@ class StreamSetupViewModel @Inject constructor(
     val orientation: StateFlow<SetupOrientation> = _orientation
 
     private val kick = MutableStateFlow(0)
+
+    // Go Live form (channels, title, privacy) shared with the Live screen through the same prefs.
+    private val _form = MutableStateFlow(
+        GoLiveForm(
+            selectedKeys = prefs.getStringSet("lf_keys", emptySet()).orEmpty().toSet(),
+            title = prefs.getString("lf_title", "").orEmpty(),
+            privacy = runCatching { com.tgk.studio.domain.platform.BroadcastPrivacy.valueOf(prefs.getString("lf_privacy", "PUBLIC").orEmpty()) }
+                .getOrDefault(com.tgk.studio.domain.platform.BroadcastPrivacy.PUBLIC),
+            description = prefs.getString("lf_desc", "").orEmpty(),
+        ),
+    )
+    val form: StateFlow<GoLiveForm> = _form
+    val accounts: StateFlow<List<LiveAccountOption>> = accountLive.state
+        .map { it.accounts }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val qualityLabel: String? = QualityPreset.values()
+        .firstOrNull { it.name == prefs.getString("quality_preset", null) }
+        ?.let { "${it.shortHeight}p${it.fps}" }
+
+    private fun editForm(change: (GoLiveForm) -> GoLiveForm) {
+        _form.update(change)
+        val f = _form.value
+        prefs.edit()
+            .putStringSet("lf_keys", f.selectedKeys)
+            .putString("lf_title", f.title)
+            .putString("lf_desc", f.description)
+            .putString("lf_privacy", f.privacy.name)
+            .apply()
+    }
+
+    fun toggleAccount(o: LiveAccountOption) = editForm {
+        val k = o.formKey()
+        it.copy(selectedKeys = if (k in it.selectedKeys) it.selectedKeys - k else it.selectedKeys + k)
+    }
+    fun setTitle(t: String) = editForm { it.copy(title = t.take(95)) }
+    fun setDescription(t: String) = editForm { it.copy(description = t.take(1000)) }
+    fun setPrivacy(p: com.tgk.studio.domain.platform.BroadcastPrivacy) = editForm { it.copy(privacy = p) }
 
     init {
         viewModelScope.launch { runCatching { accountLive.refreshAccounts() } }
@@ -257,7 +297,8 @@ class StreamSetupViewModel @Inject constructor(
             )
             active == 0 -> HealthItem(
                 TgkI18n.t("${connectedKeys.size} connected", "${connectedKeys.size} connected"), CheckLevel.WARN,
-                TgkI18n.t("Choose channels on the Live screen", "Live screen par channel chuno"),
+                TgkI18n.t("Tap to choose channels", "Channel chunne ke liye tap karo"),
+                CheckAction.DESTINATIONS,
             )
             else -> HealthItem(
                 if (active == 1) TgkI18n.t("1 Channel Active", "1 Channel Active") else TgkI18n.t("$active Channels Active", "$active Channels Active"),
@@ -299,15 +340,32 @@ fun StreamSetupScreen(
     val source by viewModel.source.collectAsStateWithLifecycle()
     val orientation by viewModel.orientation.collectAsStateWithLifecycle()
     val health by viewModel.health.collectAsStateWithLifecycle()
+    val form by viewModel.form.collectAsStateWithLifecycle()
+    val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    var showDest by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.refresh() }
     val onRowTap: (CheckAction) -> Unit = { action ->
         when (action) {
             CheckAction.MIC_PERMISSION -> micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            CheckAction.DESTINATIONS -> onNavigate(TgkRoute.Settings)
+            CheckAction.DESTINATIONS -> showDest = true
             CheckAction.NONE -> Unit
         }
     }
 
+    if (showDest) {
+        DestinationsSheet(
+            accounts = accounts,
+            form = form,
+            qualityLabel = viewModel.qualityLabel,
+            locked = false,
+            onToggle = viewModel::toggleAccount,
+            onTitle = viewModel::setTitle,
+            onDescription = viewModel::setDescription,
+            onPrivacy = viewModel::setPrivacy,
+            onAddRtmp = { showDest = false; onNavigate(TgkRoute.Multistream) },
+            onDismiss = { showDest = false; viewModel.refresh() },
+        )
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
