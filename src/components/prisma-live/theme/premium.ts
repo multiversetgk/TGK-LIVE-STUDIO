@@ -4,13 +4,13 @@
  */
 
 export const premiumColors = {
-  // Core brand
+  // Core brand - Professional Streaming App Palette
   brand: {
-    primary: '#CCFF00',      // Prism lime
-    primaryDim: '#B3E600',
-    secondary: '#22D3EE',    // Cyan
-    accent: '#A855F7',       // Purple
-    pink: '#EC4899',         // Pink
+    primary: '#00E5FF',      // Cyan - Live indicator, primary actions
+    primaryDim: '#00B8CC',
+    secondary: '#CCFF00',    // Lime - Accent, highlights
+    accent: '#A855F7',       // Purple - Premium, creative
+    pink: '#EC4899',         // Pink - Alerts, donations
   },
 
   // Semantic
@@ -23,13 +23,13 @@ export const premiumColors = {
 
   // Surface layers (elevated depth)
   surface: {
-    base: '#08090F',           // Deepest
-    elevated: '#0E1018',       // Cards
+    base: '#08090F',           // Deepest background
+    elevated: '#0E1018',       // Cards, panels
     overlay: '#14161F',        // Modals, dropdowns
     interactive: '#1A1D2E',    // Hover states
-    border: '#23263A',         // Default borders
+    border: '#1E2136',         // Default borders
     borderBright: '#2D314A',   // Hover borders
-    borderFocus: '#CCFF00',    // Focus rings
+    borderFocus: '#00E5FF',    // Focus rings (cyan)
   },
 
   // Text hierarchy
@@ -39,14 +39,15 @@ export const premiumColors = {
     muted: '#94A3B8',          // Labels, hints
     disabled: '#5E6A85',       // Disabled
     inverse: '#08090F',        // On brand colors
-    onBrand: '#08090F',        // On lime/cyan
+    onBrand: '#08090F',        // On cyan/lime
   },
 
-  // Glow system
+  // Glow system - Cyan primary glow
   glow: {
-    brand: 'rgba(204, 255, 0, 0.35)',
-    brandStrong: 'rgba(204, 255, 0, 0.55)',
+    brand: 'rgba(0, 229, 255, 0.35)',
+    brandStrong: 'rgba(0, 229, 255, 0.55)',
     cyan: 'rgba(34, 211, 238, 0.3)',
+    lime: 'rgba(204, 255, 0, 0.3)',
     purple: 'rgba(168, 85, 247, 0.25)',
     red: 'rgba(239, 68, 68, 0.3)',
     green: 'rgba(16, 185, 129, 0.3)',
@@ -55,7 +56,7 @@ export const premiumColors = {
 
   // Chart/visualization
   chart: {
-    grid: 'rgba(35, 38, 58, 0.5)',
+    grid: 'rgba(30, 33, 54, 0.5)',
     axis: 'rgba(148, 163, 184, 0.3)',
     tooltip: '#0E1018',
   },
