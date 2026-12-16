@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Camera,
   Check,
+  ChevronDown,
   Copy,
   Edit3,
   Eye,
@@ -22,6 +23,7 @@ import {
   OutputOrientation,
   OverlayLayer,
   SavedSceneProfile,
+  SceneCollection,
   SceneSource,
   SceneSourceKind,
   SceneTransitionType,
@@ -43,6 +45,8 @@ interface SceneEditorViewProps {
   activePortraitSceneId?: string;
   activePresetId?: CreatorStudioPresetId | null;
   savedProfiles: SavedSceneProfile[];
+  sceneCollections: SceneCollection[];
+  activeCollectionId: string;
   onSelectSceneLive: (sceneId: string) => void;
   onCreateScene: (params: {
     name: string;
@@ -59,6 +63,9 @@ interface SceneEditorViewProps {
   onSaveProfile: (profileName: string) => void;
   onLoadProfile: (profileId: string) => void;
   onDeleteProfile: (profileId: string) => void;
+  onSwitchCollection: (collectionId: string) => void;
+  onCreateCollection: (name: string) => void;
+  onDeleteCollection: (collectionId: string) => void;
   onNavigate: (nav: StudioNavId) => void;
 }
 
@@ -81,6 +88,8 @@ export const SceneEditorView: React.FC<SceneEditorViewProps> = ({
   activePortraitSceneId,
   activePresetId = null,
   savedProfiles,
+  sceneCollections = [],
+  activeCollectionId,
   onSelectSceneLive,
   onCreateScene,
   onDuplicateScene,
@@ -93,6 +102,9 @@ export const SceneEditorView: React.FC<SceneEditorViewProps> = ({
   onSaveProfile,
   onLoadProfile,
   onDeleteProfile,
+  onSwitchCollection,
+  onCreateCollection,
+  onDeleteCollection,
   onNavigate,
 }) => {
   const [selectedSceneId, setSelectedSceneId] = useState<string>(activeSceneId);
@@ -108,6 +120,9 @@ export const SceneEditorView: React.FC<SceneEditorViewProps> = ({
   const [newGroupName, setNewGroupName] = useState('');
 
   const [profileName, setProfileName] = useState('');
+
+  const [collectionsOpen, setCollectionsOpen] = useState(false);
+  const [newCollectionName, setNewCollectionName] = useState('');
   const prevSceneCountRef = useRef<number>(scenes.length);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -230,14 +245,86 @@ export const SceneEditorView: React.FC<SceneEditorViewProps> = ({
             source grouping, transitions, duplicate, rename, and saved profiles.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => onNavigate('live-studio')}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[#287BFF] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1E6CE8] cursor-pointer"
-        >
-          <Radio className="h-3.5 w-3.5" />
-          <span>Switch Live in Studio</span>
-        </button>
+        <div className="flex items-center gap-3">
+          {/* Scene Collections Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setCollectionsOpen(!collectionsOpen)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#2B354B] bg-[#181D28] px-3 py-2 text-xs font-semibold text-white hover:border-[#84CC16] hover:bg-[#1E293B] cursor-pointer"
+              aria-haspopup="listbox"
+              aria-expanded={collectionsOpen}
+            >
+              <FolderKanban className="h-3.5 w-3.5 text-[#84CC16]" />
+              <span className="text-[#84CC16]">
+                {sceneCollections.find((c) => c.id === activeCollectionId)?.name ?? 'Select Collection'}
+              </span>
+              <ChevronDown className={`h-3.5 w-3.5 text-[#94A3B8] transition-transform ${collectionsOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {collectionsOpen && (
+              <div className="absolute right-0 mt-1.5 w-56 rounded-xl border border-[#262F42] bg-[#181D28] shadow-xl z-20 overflow-hidden animate-fade-in">
+                <div className="p-2">
+                  {sceneCollections.map((collection) => (
+                    <button
+                      key={collection.id}
+                      type="button"
+                      onClick={() => {
+                        onSwitchCollection(collection.id);
+                        setCollectionsOpen(false);
+                      }}
+                      className={`w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-left transition-colors ${
+                        collection.id === activeCollectionId
+                          ? 'bg-[#84CC16]/20 text-[#84CC16]'
+                          : 'text-[#CBD5E1] hover:bg-[#1E293B] hover:text-white'
+                      }`}
+                    >
+                      <div className="flex-1 truncate">{collection.name}</div>
+                      {collection.isActive && (
+                        <Check className="h-3.5 w-3.5 text-[#84CC16] shrink-0" />
+                      )}
+                    </button>
+                  ))}
+                  <hr className="my-2 border-[#262F42]" />
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (newCollectionName.trim()) {
+                        onCreateCollection(newCollectionName.trim());
+                        setNewCollectionName('');
+                        setCollectionsOpen(false);
+                      }
+                    }}
+                    className="flex gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={newCollectionName}
+                      onChange={(e) => setNewCollectionName(e.target.value)}
+                      placeholder="New collection name"
+                      className="flex-1 rounded-md border border-[#2B354B] bg-[#11151E] px-2.5 py-1.5 text-white text-xs focus:border-[#84CC16] focus:outline-none"
+                      autoFocus
+                    />
+                    <button
+                      type="submit"
+                      className="inline-flex items-center justify-center gap-1 rounded-md bg-[#84CC16] px-2.5 py-1.5 text-xs font-semibold text-[#0B0E14] hover:bg-[#65A30D] cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('live-studio')}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#287BFF] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1E6CE8] cursor-pointer"
+          >
+            <Radio className="h-3.5 w-3.5" />
+            <span>Switch Live in Studio</span>
+          </button>
+        </div>
       </div>
 
       {/* 7 Licensed Creator Studio Presets */}

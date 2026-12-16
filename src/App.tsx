@@ -356,6 +356,14 @@ export default function App() {
 
   // Primary 5-Tab Navigation: HOME, LIVE, STUDIO, MEDIA, PROFILE
   const [activeTab, setActiveTab] = useState<PrimaryTabId>('home');
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 768);
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
   const [liveSubMode, setLiveSubMode] = useState<'wizard' | 'console' | 'screencast'>('wizard');
   const [studioTool, setStudioTool] = useState<StudioSubToolId>('scenes');
   const [profileSection, setProfileSection] = useState<ProfileSubSectionId>('overview');
@@ -1224,7 +1232,7 @@ export default function App() {
       </header>
 
       {/* Main Responsive Content Workspace */}
-      <main className="flex-1 px-4 py-5 pb-24 sm:px-6 md:pb-8">
+      <main className={`flex-1 px-4 py-5 ${isMobile ? 'pb-20' : 'pb-24'} sm:px-6 md:pb-8`}>
         <>
           {/* Unified Stream Flow Pages */}
         {streamFlowStep === 'stream-setup' && (
@@ -1753,37 +1761,42 @@ export default function App() {
         </>
       </main>
 
-      {/* Mobile Fixed 5-Tab Bottom Bar Matching TGK 5.0 Glowing Purple Active Capsule */}
-      <nav
-        className="fixed inset-x-0 bottom-0 z-30 grid h-[68px] grid-cols-5 border-t border-[#1E2136] bg-[#090A12]/95 px-1 backdrop-blur-md md:hidden"
-        aria-label="Mobile bottom studio navigation"
-      >
-        {PRIMARY_TABS.map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex min-h-[48px] flex-col items-center justify-center gap-1 text-[10px] font-bold tracking-wide transition-colors cursor-pointer ${
-                active ? 'text-[#C084FC]' : 'text-[#8B92A9]'
-              }`}
-            >
-              <span
-                className={`flex items-center justify-center rounded-full px-4 py-1 transition-all ${
+      {/* Mobile Fixed 5-Tab Bottom Bar - Prism Live Style */}
+      {isMobile && (
+        <nav
+          className="fixed left-0 right-0 bottom-0 z-40 flex h-18 items-center gap-1 border-t border-[#1E2136] bg-[#08090F] px-2 pb-safe backdrop-blur-md"
+          aria-label="Mobile bottom studio navigation"
+          style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+        >
+          {PRIMARY_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex-1 flex flex-col items-center justify-center gap-1 text-[10px] font-bold tracking-wide transition-colors cursor-pointer ${
                   active
-                    ? 'bg-gradient-to-r from-[#7C3AED] to-[#A855F7] text-white shadow-[0_0_16px_rgba(139,92,246,0.55)]'
-                    : 'text-[#8B92A9]'
+                    ? 'text-white'
+                    : 'text-[#94A3B8] hover:text-white'
                 }`}
               >
-                <Icon className="h-4 w-4" />
-              </span>
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+                <span
+                  className={`flex items-center justify-center rounded-full px-3 py-1.5 transition-all ${
+                    active
+                      ? 'bg-gradient-to-r from-[#8B5CF6] to-[#EC4899] text-white'
+                      : 'text-[#22D3EE]'
+                  }`}
+                >
+                  <Icon className="h-5 w-5" />
+                </span>
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
       <AccountLoginModal
         open={loginModalOpen}
         onClose={() => setLoginModalOpen(false)}

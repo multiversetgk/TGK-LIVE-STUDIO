@@ -10,6 +10,7 @@ import {
   Grid3X3,
   Layers,
   Lock,
+  MessageSquare,
   Monitor,
   Play,
   Plus,
@@ -83,7 +84,7 @@ const TRANSITION_OPTIONS: ReadonlyArray<{ value: OverlayTransition; label: strin
   { value: 'SCALE_POP', label: 'Scale Pop' },
 ];
 
-type StudioDeckTab = 'my-overlays' | 'layer-edit' | 'add-source' | 'screen-settings';
+type StudioDeckTab = 'my-overlays' | 'layer-edit' | 'add-source' | 'widgets' | 'screen-settings';
 type SourceCategoryFilter = 'ALL' | 'TEXT' | 'IMAGE' | 'VIDEO' | 'LIVE_FEED' | 'AUDIO';
 
 const ANCHOR_GRID: ReadonlyArray<{ id: OverlayAnchorPoint; label: string }> = [
@@ -846,6 +847,7 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
                 ['my-overlays', 'My Overlays', Layers],
                 ['layer-edit', 'Edit', Sliders],
                 ['add-source', 'Add', Plus],
+                ['widgets', 'Widgets', MessageSquare],
                 ['screen-settings', 'Screen', Settings2],
               ] as const
             ).map(([id, label, Icon]) => {

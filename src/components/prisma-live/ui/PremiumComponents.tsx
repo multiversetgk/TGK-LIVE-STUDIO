@@ -70,11 +70,11 @@ export const PremiumButton = forwardRef<HTMLButtonElement, PremiumButtonProps>(
     };
 
     const sizeStyles: Record<string, React.CSSProperties> = {
-      xs: { padding: `${spacing.xs}px ${spacing.sm}px`, fontSize: typography.caption.size, borderRadius: radius.sm, minHeight: 28 },
-      sm: { padding: `${spacing.xs}px ${spacing.md}px`, fontSize: typography.labelSmall.size, borderRadius: radius.md, minHeight: 32 },
-      md: { padding: `${spacing.sm}px ${spacing.lg}px`, fontSize: typography.labelMedium.size, borderRadius: radius.md, minHeight: 40 },
-      lg: { padding: `${spacing.md}px ${spacing.xl}px`, fontSize: typography.labelLarge.size, borderRadius: radius.lg, minHeight: 48 },
-      xl: { padding: `${spacing.lg}px ${spacing['2xl']}px`, fontSize: typography.headlineSmall.size, borderRadius: radius.xl, minHeight: 56 },
+      xs: { padding: `${spacing.xs}px ${spacing.sm}px`, fontSize: typography.caption.size, borderRadius: radius.sm, minHeight: 36, minWidth: 36 },
+      sm: { padding: `${spacing.xs}px ${spacing.md}px`, fontSize: typography.labelSmall.size, borderRadius: radius.md, minHeight: 40, minWidth: 40 },
+      md: { padding: `${spacing.sm}px ${spacing.lg}px`, fontSize: typography.labelMedium.size, borderRadius: radius.md, minHeight: 48, minWidth: 48 },
+      lg: { padding: `${spacing.md}px ${spacing.xl}px`, fontSize: typography.labelLarge.size, borderRadius: radius.lg, minHeight: 56, minWidth: 56 },
+      xl: { padding: `${spacing.lg}px ${spacing['2xl']}px`, fontSize: typography.headlineSmall.size, borderRadius: radius.xl, minHeight: 64, minWidth: 64 },
     };
 
     const variantStyles: Record<string, React.CSSProperties> = {
@@ -535,11 +535,12 @@ export function PremiumSlider({
   const trackStyles: React.CSSProperties = {
     position: 'relative',
     width: '100%',
-    height: 4,
+    height: 8,
     borderRadius: radius.full,
     background: premiumColors.surface.border,
     cursor: disabled ? 'not-allowed' : 'pointer',
     overflow: 'visible',
+    touchAction: 'none',
   };
 
   const fillStyles: React.CSSProperties = {
@@ -556,20 +557,21 @@ export function PremiumSlider({
 
   const thumbStyles: React.CSSProperties = {
     position: 'absolute',
-    left: `calc(${percentage}% - 10px)`,
+    left: `calc(${percentage}% - 16px)`,
     top: '50%',
     transform: 'translateY(-50%)',
-    width: 20,
-    height: 20,
+    width: 32,
+    height: 32,
     borderRadius: radius.full,
     background: premiumColors.brand.primary,
-    boxShadow: `0 0 0 4px ${premiumColors.surface.base}, 0 2px 8px rgba(0,0,0,0.3), ${premiumShadows.glowBrand}`,
+    boxShadow: `0 0 0 4px ${premiumColors.surface.base}, 0 4px 16px rgba(0,0,0,0.4), ${premiumShadows.glowBrandStrong}`,
     cursor: disabled ? 'not-allowed' : 'grab',
     transition: `transform ${transitions.fast}, box-shadow ${transitions.fast}`,
     zIndex: 2,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
+    touchAction: 'none',
   };
 
   return (
@@ -637,9 +639,9 @@ interface PremiumToggleProps {
 
 export function PremiumToggle({ checked, onChange, label, description, size = 'md', disabled = false }: PremiumToggleProps) {
   const sizeMap = {
-    sm: { track: { width: 36, height: 20 }, thumb: 16, gap: 8 },
-    md: { track: { width: 48, height: 26 }, thumb: 20, gap: 10 },
-    lg: { track: { width: 56, height: 30 }, thumb: 24, gap: 12 },
+    sm: { track: { width: 44, height: 28 }, thumb: 24, gap: 10 },
+    md: { track: { width: 56, height: 32 }, thumb: 28, gap: 12 },
+    lg: { track: { width: 64, height: 36 }, thumb: 32, gap: 14 },
   };
   const s = sizeMap[size];
 

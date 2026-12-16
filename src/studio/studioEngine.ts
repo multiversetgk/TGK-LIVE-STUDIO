@@ -10,7 +10,8 @@ export type StudioNavId =
   | 'recordings'
   | 'analytics'
   | 'creator-hub'
-  | 'settings';
+  | 'settings'
+  | 'scene-collections';
 
 export type DestinationPlatform =
   | 'YOUTUBE'
@@ -240,6 +241,85 @@ export interface SavedSceneProfile {
   savedAtIso: string;
   activeSceneId: string;
   scenes: StudioScene[];
+}
+
+export interface SceneCollection {
+  id: string;
+  name: string;
+  sceneIds: string[];
+  createdAt: string;
+  isActive: boolean;
+}
+
+export const INITIAL_SCENE_COLLECTIONS: SceneCollection[] = [
+  {
+    id: 'sc-coll-gaming',
+    name: 'Gaming',
+    sceneIds: [],
+    createdAt: new Date().toISOString(),
+    isActive: true,
+  },
+  {
+    id: 'sc-coll-chatting',
+    name: 'Just Chatting',
+    sceneIds: [],
+    createdAt: new Date().toISOString(),
+    isActive: false,
+  },
+  {
+    id: 'sc-coll-irl',
+    name: 'IRL',
+    sceneIds: [],
+    createdAt: new Date().toISOString(),
+    isActive: false,
+  },
+];
+
+export function createSceneCollection(
+  collections: ReadonlyArray<SceneCollection>,
+  params: {
+    id: string;
+    name: string;
+    sceneIds?: string[];
+  },
+): SceneCollection[] {
+  const trimmedName = params.name.trim();
+  if (!trimmedName) return [...collections];
+
+  const created: SceneCollection = {
+    id: params.id,
+    name: trimmedName,
+    sceneIds: params.sceneIds ?? [],
+    createdAt: new Date().toISOString(),
+    isActive: collections.length === 0,
+  };
+  return [...collections, created];
+}
+
+export function deleteSceneCollection(
+  collections: ReadonlyArray<SceneCollection>,
+  collectionId: string,
+): SceneCollection[] {
+  const filtered = collections.filter((c) => c.id !== collectionId);
+  if (filtered.length === collections.length) return [...collections];
+
+  const hasActive = filtered.some((c) => c.isActive);
+  if (!hasActive && filtered.length > 0) {
+    const updated = [...filtered];
+    updated[0] = { ...updated[0], isActive: true };
+    return updated;
+  }
+  return filtered;
+}
+
+export function switchSceneCollection(
+  collections: ReadonlyArray<SceneCollection>,
+  collectionId: string,
+): SceneCollection[] {
+  return collections.map((c) => ({
+    ...c,
+    isActive: c.id === collectionId,
+  }));
 }
 
 export interface VideoStudioConfig {
