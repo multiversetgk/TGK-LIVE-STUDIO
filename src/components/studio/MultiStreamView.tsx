@@ -954,6 +954,113 @@ export const MultiStreamView: React.FC<MultiStreamViewProps> = ({
                     </div>
                   </div>
 
+                  {/* Per-destination Custom Encoding Overrides */}
+                  <details className="group space-y-2 border-t border-[#232B3D] pt-3">
+                    <summary className="flex items-center justify-between cursor-pointer text-xs font-medium text-[#94A3B8] hover:text-white">
+                      <span>Custom Encoding Override</span>
+                      <span className="text-[#8B5CF6]">▼</span>
+                    </summary>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div>
+                        <label className="mb-1 block text-[11px] text-[#64748B]">Custom Bitrate (kbps)</label>
+                        <input
+                          type="number"
+                          min={500}
+                          max={20000}
+                          step={500}
+                          placeholder={String(dest.bitrateKbps)}
+                          value={dest.customBitrateKbps ?? ''}
+                          onChange={(e) => {
+                            const v = e.target.value === '' ? undefined : Number(e.target.value);
+                            onUpdateDestination(dest.id, { customBitrateKbps: v });
+                          }}
+                          className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white placeholder:text-[#64748B]"
+                        />
+                        <span className="text-[10px] text-[#64748B]">Global: {dest.bitrateKbps} kbps</span>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] text-[#64748B]">Custom FPS</label>
+                        <select
+                          value={dest.customFps ?? ''}
+                          onChange={(e) => {
+                            const v = e.target.value === '' ? undefined : Number(e.target.value);
+                            onUpdateDestination(dest.id, { customFps: v });
+                          }}
+                          className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white"
+                        >
+                          <option value="">Use Global ({dest.fps})</option>
+                          <option value={30}>30 fps</option>
+                          <option value={60}>60 fps</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] text-[#64748B]">Custom Width</label>
+                        <input
+                          type="number"
+                          min={320}
+                          max={1920}
+                          step={16}
+                          placeholder={String(dest.width)}
+                          value={dest.customWidth ?? ''}
+                          onChange={(e) => {
+                            const v = e.target.value === '' ? undefined : Number(e.target.value);
+                            onUpdateDestination(dest.id, { customWidth: v });
+                          }}
+                          className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white placeholder:text-[#64748B]"
+                        />
+                        <span className="text-[10px] text-[#64748B]">Global: {dest.width}</span>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] text-[#64748B]">Custom Height</label>
+                        <input
+                          type="number"
+                          min={320}
+                          max={1920}
+                          step={16}
+                          placeholder={String(dest.height)}
+                          value={dest.customHeight ?? ''}
+                          onChange={(e) => {
+                            const v = e.target.value === '' ? undefined : Number(e.target.value);
+                            onUpdateDestination(dest.id, { customHeight: v });
+                          }}
+                          className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white placeholder:text-[#64748B]"
+                        />
+                        <span className="text-[10px] text-[#64748B]">Global: {dest.height}</span>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] text-[#64748B]">Keyframe Interval</label>
+                        <select
+                          value={dest.customKeyframeIntervalSec ?? ''}
+                          onChange={(e) => {
+                            const v = e.target.value === '' ? undefined : Number(e.target.value);
+                            onUpdateDestination(dest.id, { customKeyframeIntervalSec: v });
+                          }}
+                          className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white"
+                        >
+                          <option value="">Use Global</option>
+                          <option value={1}>1 sec</option>
+                          <option value={2}>2 sec</option>
+                          <option value={4}>4 sec</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] text-[#64748B]">Rate Control</label>
+                        <select
+                          value={dest.customRateControl ?? ''}
+                          onChange={(e) => {
+                            const v = e.target.value === '' ? undefined : e.target.value as 'CBR' | 'VBR';
+                            onUpdateDestination(dest.id, { customRateControl: v });
+                          }}
+                          className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white"
+                        >
+                          <option value="">Use Global</option>
+                          <option value="CBR">CBR (Constant)</option>
+                          <option value="VBR">VBR (Variable)</option>
+                        </select>
+                      </div>
+                    </div>
+                  </details>
+
                   {/* Per-destination telemetry & error reporting footer */}
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#232B3D] bg-[#11151E] px-3 py-2 text-[11px] text-[#94A3B8]">
                     <span className="truncate">{dest.statusDetail}</span>

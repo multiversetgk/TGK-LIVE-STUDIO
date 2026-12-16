@@ -205,6 +205,13 @@ export interface StreamDestination {
   height: number;
   fps: number;
   bitrateKbps: number;
+  // Per-destination encoding overrides (optional - uses global if not set)
+  customBitrateKbps?: number;
+  customFps?: number;
+  customWidth?: number;
+  customHeight?: number;
+  customKeyframeIntervalSec?: 1 | 2 | 4;
+  customRateControl?: 'CBR' | 'VBR';
   selected: boolean;
   status: DestinationConnectionState;
   statusDetail: string;
@@ -1075,7 +1082,13 @@ export function evaluateOutputCapacity(
   const grouped = new Map<string, PipelineAllocation>();
 
   for (const dest of active) {
-    const key = `${dest.orientation}:${dest.width}x${dest.height}@${dest.fps}:${dest.bitrateKbps}`;
+    // Use custom per-destination settings if provided, otherwise fall back to global
+    const width = dest.customWidth ?? dest.width;
+    const height = dest.customHeight ?? dest.height;
+    const fps = dest.customFps ?? dest.fps;
+    const bitrateKbps = dest.customBitrateKbps ?? dest.bitrateKbps;
+    
+    const key = `${dest.orientation}:${width}x${height}@${fps}:${bitrateKbps}`;
     const existing = grouped.get(key);
     if (existing) {
       existing.destinationIds.push(dest.id);
@@ -1084,10 +1097,10 @@ export function evaluateOutputCapacity(
       grouped.set(key, {
         profileKey: key,
         orientation: dest.orientation,
-        width: dest.width,
-        height: dest.height,
-        fps: dest.fps,
-        bitrateKbps: dest.bitrateKbps,
+        width,
+        height,
+        fps,
+        bitrateKbps,
         destinationIds: [dest.id],
         shared: false,
       });
@@ -1097,7 +1110,7 @@ export function evaluateOutputCapacity(
   const pipelines = Array.from(grouped.values());
   const requiredEncoders = pipelines.length;
   const withinLimit = requiredEncoders <= maxHardwareEncoders;
-  const totalBandwidthKbps = active.reduce((sum, d) => sum + d.bitrateKbps + 128, 0);
+  const totalBandwidthKbps = active.reduce((sum, d) => sum + (d.customBitrateKbps ?? d.bitrateKbps) + 128, 0);
 
   let advisory: string | null = null;
   if (!withinLimit) {
