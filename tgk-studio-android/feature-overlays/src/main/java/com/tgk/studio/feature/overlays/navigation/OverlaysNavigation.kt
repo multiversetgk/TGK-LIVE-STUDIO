@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.overlays.navigation
 
+import com.tgk.studio.core.i18n.TgkI18n
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -286,11 +287,11 @@ fun OverlaysScreen(
                         Button(
                             onClick = { viewModel.saveLayoutSnapshot() },
                             colors = ButtonDefaults.buttonColors(containerColor = TgkPalette.ElectricBlue),
-                        ) { Text("Save Snapshot") }
+                        ) { Text(TgkI18n.t("Save Snapshot", "Snapshot save karo")) }
                         OutlinedButton(
                             onClick = { viewModel.restoreLayoutSnapshot() },
                             enabled = savedSnapshot != null,
-                        ) { Text("Restore Snapshot", color = TgkPalette.NeonCyan) }
+                        ) { Text(TgkI18n.t("Restore Snapshot", "Snapshot wapas lao"), color = TgkPalette.NeonCyan) }
                     }
                     statusBanner?.let { msg ->
                         Text(msg, style = MaterialTheme.typography.bodySmall, color = TgkPalette.AccentPurple)
@@ -335,21 +336,21 @@ fun OverlaysScreen(
                     OutlinedTextField(
                         value = newTitle,
                         onValueChange = { newTitle = it },
-                        label = { Text("Layer Title") },
+                        label = { Text(TgkI18n.t("Layer Title", "Layer ka title")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = newContent,
                         onValueChange = { newContent = it },
-                        label = { Text("Headline / Text / Media Label") },
+                        label = { Text(TgkI18n.t("Headline / Text / Media Label", "Headline / Text / Media label")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = newSubtext,
                         onValueChange = { newSubtext = it },
-                        label = { Text("Subtext / Handle") },
+                        label = { Text(TgkI18n.t("Subtext / Handle", "Subtext / Handle")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -510,13 +511,13 @@ fun OverlaysScreen(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled = !layer.locked, onClick = { viewModel.moveLayer(layer.id, 1) }) {
-                            Text("Layer Up", color = TgkPalette.NeonCyan)
+                            Text(TgkI18n.t("Layer Up", "Layer upar"), color = TgkPalette.NeonCyan)
                         }
                         OutlinedButton(enabled = !layer.locked, onClick = { viewModel.moveLayer(layer.id, -1) }) {
-                            Text("Layer Down", color = TgkPalette.TextPrimary)
+                            Text(TgkI18n.t("Layer Down", "Layer neeche"), color = TgkPalette.TextPrimary)
                         }
                         OutlinedButton(enabled = !layer.locked, onClick = { viewModel.removeLayer(layer.id) }) {
-                            Text("Remove", color = TgkPalette.TextSecondary)
+                            Text(TgkI18n.t("Remove", "Hatao"), color = TgkPalette.TextSecondary)
                         }
                     }
                 }

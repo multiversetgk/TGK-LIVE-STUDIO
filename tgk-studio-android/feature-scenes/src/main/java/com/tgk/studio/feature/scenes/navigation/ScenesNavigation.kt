@@ -1,5 +1,6 @@
 package com.tgk.studio.feature.scenes.navigation
 
+import com.tgk.studio.core.i18n.TgkI18n
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -157,7 +158,7 @@ fun ScenesScreen(
     ) {
         item {
             Text(
-                text = "Creator Studio · Scene Manager",
+                text = TgkI18n.t("Creator Studio · Scene Manager", "Creator Studio · Scene Manager"),
                 style = MaterialTheme.typography.titleLarge,
                 color = TgkPalette.TextPrimary,
                 fontWeight = FontWeight.Bold,
@@ -241,7 +242,7 @@ fun ScenesScreen(
                     OutlinedTextField(
                         value = newSceneName,
                         onValueChange = { newSceneName = it },
-                        label = { Text("New Scene Name") },
+                        label = { Text(TgkI18n.t("New Scene Name", "Naye scene ka naam")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -265,7 +266,7 @@ fun ScenesScreen(
                                 newSceneName = ""
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = TgkPalette.ElectricBlue),
-                        ) { Text("Create 16:9") }
+                        ) { Text(TgkI18n.t("Create 16:9", "16:9 banao")) }
                         OutlinedButton(
                             onClick = {
                                 viewModel.createScene(
@@ -275,12 +276,12 @@ fun ScenesScreen(
                                 )
                                 newSceneName = ""
                             },
-                        ) { Text("Create 9:16", color = TgkPalette.AccentPurple) }
+                        ) { Text(TgkI18n.t("Create 9:16", "9:16 banao"), color = TgkPalette.AccentPurple) }
                     }
                     OutlinedTextField(
                         value = profileName,
                         onValueChange = { profileName = it },
-                        label = { Text("Save Scene Profile Name") },
+                        label = { Text(TgkI18n.t("Save Scene Profile Name", "Scene profile ka naam save karo")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -321,7 +322,7 @@ fun ScenesScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(onClick = { viewModel.duplicateScene(scene.id) }) {
-                                Text("Duplicate", color = TgkPalette.TextPrimary)
+                                Text(TgkI18n.t("Duplicate", "Copy banao"), color = TgkPalette.TextPrimary)
                             }
                             Button(
                                 onClick = { viewModel.switchScene(scene.id) },
@@ -337,20 +338,20 @@ fun ScenesScreen(
                             OutlinedTextField(
                                 value = renameDraft,
                                 onValueChange = { renameDraft = it },
-                                label = { Text("Rename Scene") },
+                                label = { Text(TgkI18n.t("Rename Scene", "Scene ka naam badlo")) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
                             )
                             Button(onClick = {
                                 viewModel.renameScene(scene.id, renameDraft)
                                 renamingSceneId = null
-                            }) { Text("Save") }
+                            }) { Text(TgkI18n.t("Save", "Save karo")) }
                         }
                     } else {
                         OutlinedButton(onClick = {
                             renamingSceneId = scene.id
                             renameDraft = scene.name
-                        }) { Text("Rename", color = TgkPalette.TextSecondary) }
+                        }) { Text(TgkI18n.t("Rename", "Naam badlo"), color = TgkPalette.TextSecondary) }
                     }
 
                     // Transition Selector per scene
@@ -386,7 +387,7 @@ fun ScenesScreen(
                         OutlinedTextField(
                             value = newGroupName,
                             onValueChange = { newGroupName = it },
-                            label = { Text("New Source Group") },
+                            label = { Text(TgkI18n.t("New Source Group", "Naya source group")) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
