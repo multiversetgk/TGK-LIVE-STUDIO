@@ -53,6 +53,9 @@ fun DestinationsSheet(
     onTitle: (String) -> Unit,
     onDescription: (String) -> Unit,
     onPrivacy: (BroadcastPrivacy) -> Unit,
+    onMadeForKids: (Boolean) -> Unit,
+    onLowLatency: (Boolean) -> Unit,
+    onDvr: (Boolean) -> Unit,
     onAddRtmp: () -> Unit,
     onDismiss: () -> Unit,
     onPickThumbnail: (() -> Unit)? = null,
@@ -132,6 +135,15 @@ fun DestinationsSheet(
                         }
                         if (qualityLabel != null) InfoChip(Icons.Outlined.Videocam, qualityLabel, Modifier)
                     }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        InfoChip(Icons.Outlined.Lock, if (form.madeForKids) TgkI18n.t("Made for kids", "Bachon ke liye") else TgkI18n.t("Not for kids", "Bachon ke liye nahi"), Modifier.clickable(enabled = !locked) { onMadeForKids(!form.madeForKids) })
+                        InfoChip(Icons.Outlined.Videocam, if (form.dvr) "DVR on" else "DVR off", Modifier.clickable(enabled = !locked) { onDvr(!form.dvr) })
+                        InfoChip(Icons.Outlined.Videocam, if (form.lowLatency) TgkI18n.t("Low latency", "Low latency") else TgkI18n.t("Normal latency", "Normal latency"), Modifier.clickable(enabled = !locked) { onLowLatency(!form.lowLatency) })
+                    }
+                    Text(
+                        TgkI18n.t("YouTube settings: tap a chip to change it. Applies to the next live.", "YouTube settings: chip tap karke badlo. Agli live par lagega."),
+                        color = Prism.TextSecondary, fontSize = 11.sp,
+                    )
                 }
             }
             PrismPrimaryButton(text = "Apply Channels  →", onClick = onDismiss)

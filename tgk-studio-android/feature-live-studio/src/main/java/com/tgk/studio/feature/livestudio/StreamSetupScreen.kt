@@ -151,6 +151,9 @@ class StreamSetupViewModel @Inject constructor(
             privacy = runCatching { com.tgk.studio.domain.platform.BroadcastPrivacy.valueOf(prefs.getString("lf_privacy", "PUBLIC").orEmpty()) }
                 .getOrDefault(com.tgk.studio.domain.platform.BroadcastPrivacy.PUBLIC),
             description = prefs.getString("lf_desc", "").orEmpty(),
+            madeForKids = prefs.getBoolean("lf_kids", false),
+            lowLatency = prefs.getBoolean("lf_lowlat", true),
+            dvr = prefs.getBoolean("lf_dvr", true),
         ),
     )
     val form: StateFlow<GoLiveForm> = _form
@@ -170,6 +173,9 @@ class StreamSetupViewModel @Inject constructor(
             .putString("lf_title", f.title)
             .putString("lf_desc", f.description)
             .putString("lf_privacy", f.privacy.name)
+            .putBoolean("lf_kids", f.madeForKids)
+            .putBoolean("lf_lowlat", f.lowLatency)
+            .putBoolean("lf_dvr", f.dvr)
             .apply()
     }
 
@@ -179,6 +185,9 @@ class StreamSetupViewModel @Inject constructor(
     }
     fun setTitle(t: String) = editForm { it.copy(title = t.take(95)) }
     fun setDescription(t: String) = editForm { it.copy(description = t.take(1000)) }
+    fun setMadeForKids(on: Boolean) = editForm { it.copy(madeForKids = on) }
+    fun setLowLatency(on: Boolean) = editForm { it.copy(lowLatency = on) }
+    fun setDvr(on: Boolean) = editForm { it.copy(dvr = on) }
     fun setPrivacy(p: com.tgk.studio.domain.platform.BroadcastPrivacy) = editForm { it.copy(privacy = p) }
 
     init {
@@ -362,6 +371,9 @@ fun StreamSetupScreen(
             onTitle = viewModel::setTitle,
             onDescription = viewModel::setDescription,
             onPrivacy = viewModel::setPrivacy,
+            onMadeForKids = viewModel::setMadeForKids,
+            onLowLatency = viewModel::setLowLatency,
+            onDvr = viewModel::setDvr,
             onAddRtmp = { showDest = false; onNavigate(TgkRoute.Multistream) },
             onDismiss = { showDest = false; viewModel.refresh() },
         )
