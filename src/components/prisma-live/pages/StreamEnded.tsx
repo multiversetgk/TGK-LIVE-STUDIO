@@ -2,6 +2,7 @@ import React from 'react';
 import { CheckCircle2, Clock, Users, TrendingUp, Wifi, Play, Youtube, Facebook, ArrowRight } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { TGKLogo } from '../ui/TGKLogo';
 import { TGK_COLORS } from '../theme';
 
 interface StreamEndedProps {}
@@ -16,7 +17,10 @@ export function StreamEnded({}: StreamEndedProps) {
             <CheckCircle2 size={32} className="text-[#10B981]" />
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight mb-2">Stream Ended</h1>
-          <p className="text-[#94A3B8] text-sm">TGK STUDIO • Multi-Stream Completed</p>
+          <p className="text-[#94A3B8] text-sm flex items-center justify-center gap-2">
+            <TGKLogo variant="wordmark" size="xs" />
+            <span>• Multi-Stream Completed</span>
+          </p>
           <p className="text-[#94A3B8] text-xs mt-1">Streamed on Dec 15, 2026 • 20:15 - 22:00</p>
         </div>
 

@@ -3,6 +3,7 @@ import { Play, Trash2, Eye, Lock, Maximize2, ArrowRight } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Input } from '../ui/Input';
+import { TGKLogo } from '../ui/TGKLogo';
 import { TGK_COLORS } from '../theme';
 
 interface OverlayItem {
@@ -38,7 +39,7 @@ export function OverlaysScenes({ onBack }: OverlaysScenesProps) {
           </button>
           <h1 className="text-2xl font-extrabold tracking-tight">Overlays & Scenes</h1>
           <div className="px-3 py-1 rounded-full border border-[#7C3AED]/40 bg-[#1A162C] text-[#CCFF00] text-xs font-bold">
-            TGK STUDIO
+            <TGKLogo variant="badge" size="xs" />
           </div>
         </div>
 
@@ -51,7 +52,7 @@ export function OverlaysScenes({ onBack }: OverlaysScenesProps) {
           </div>
           {/* Overlay Preview */}
           <div className="absolute top-4 left-1/4 -translate-x-1/2 w-48 h-12 border-2 border-[#CCFF00] bg-gradient-to-r from-[#8B5CF6] to-[#EC4899] flex items-center justify-center text-[16px] font-extrabold tracking-tight text-[#08090F] shadow-[0_0_20px_rgba(204,255,0,0.5)]">
-            TKG LIVE
+            TGK LIVE
           </div>
           {/* Facecam Preview */}
           <div className="absolute top-4 right-4 w-24 h-16 rounded-xl border border-[#262940] bg-[#08090F] overflow-hidden">

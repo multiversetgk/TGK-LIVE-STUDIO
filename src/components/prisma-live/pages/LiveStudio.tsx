@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Mic, Layers, Layout, Grid2x2, StopCircle, Play, ArrowRight } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { TGKLogo } from '../ui/TGKLogo';
 import { TGK_COLORS } from '../theme';
 
 interface LiveStudioProps {
@@ -28,7 +29,7 @@ export function LiveStudio({ onBack }: LiveStudioProps) {
           <span className="ml-4 text-[#94A3B8] text-sm font-mono">00:42:18</span>
         </div>
         <div className="flex items-center gap-2 text-xs font-mono text-[#94A3B8]">
-          <span className="flex items-center gap-1">TGK STUDIO</span>
+          <TGKLogo variant="wordmark" size="xs" />
           <span className="px-2 py-0.5 rounded border border-[#1A1D2E]">1080p 60fps</span>
           <span className="px-2 py-0.5 rounded border border-[#1A1D2E]">5.8 Mbps</span>
         </div>
@@ -112,7 +113,10 @@ export function LiveStudio({ onBack }: LiveStudioProps) {
 
           {/* Bottom Action Bar */}
           <div className="mt-6 flex items-center justify-between">
-            <div className="text-xs text-[#94A3B8]">TGK STUDIO • Multi-stream Active</div>
+            <div className="text-xs text-[#94A3B8] flex items-center gap-2">
+              <TGKLogo variant="wordmark" size="xs" />
+              <span className="px-2 py-0.5 rounded bg-[#CCFF00]/20 text-[#CCFF00] font-bold">Multi-stream Ready</span>
+            </div>
             <Button variant="primary" size="lg" onClick={() => setIsLive(!isLive)}>
               {isLive ? <Play size={20} /> : <StopCircle size={20} className="text-[#08090F]" />}
               {isLive ? 'Stop Stream' : 'Start Stream'}

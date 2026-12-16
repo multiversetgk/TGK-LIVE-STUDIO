@@ -11,10 +11,7 @@ import {
   animations,
   zIndex,
 } from '../theme/premium';
-
-// ============================================
-// STYLED HELPER - inline styles with design tokens
-// ============================================
+import { TGKLogo } from './TGKLogo';
 
 const style = (obj: React.CSSProperties) => obj;
 
@@ -72,7 +69,6 @@ export const PremiumButton = forwardRef<HTMLButtonElement, PremiumButtonProps>(
       ...userStyle,
     };
 
-    // Size variants
     const sizeStyles: Record<string, React.CSSProperties> = {
       xs: { padding: `${spacing.xs}px ${spacing.sm}px`, fontSize: typography.caption.size, borderRadius: radius.sm, minHeight: 28 },
       sm: { padding: `${spacing.xs}px ${spacing.md}px`, fontSize: typography.labelSmall.size, borderRadius: radius.md, minHeight: 32 },
@@ -81,42 +77,13 @@ export const PremiumButton = forwardRef<HTMLButtonElement, PremiumButtonProps>(
       xl: { padding: `${spacing.lg}px ${spacing['2xl']}px`, fontSize: typography.headlineSmall.size, borderRadius: radius.xl, minHeight: 56 },
     };
 
-    // Variant styles
     const variantStyles: Record<string, React.CSSProperties> = {
-      primary: {
-        background: premiumGradients.brand,
-        color: premiumColors.text.onBrand,
-        boxShadow: glow ? premiumShadows.glowBrand : premiumShadows.card,
-      },
-      secondary: {
-        background: premiumColors.surface.overlay,
-        color: premiumColors.text.primary,
-        border: `1px solid ${premiumColors.surface.borderBright}`,
-        boxShadow: premiumShadows.card,
-      },
-      ghost: {
-        background: 'transparent',
-        color: premiumColors.text.secondary,
-        boxShadow: 'none',
-      },
-      danger: {
-        background: premiumGradients.danger,
-        color: '#FFFFFF',
-        boxShadow: glow ? premiumShadows.glowRed : premiumShadows.card,
-      },
-      outline: {
-        background: 'transparent',
-        color: premiumColors.text.primary,
-        border: `1px solid ${premiumColors.surface.border}`,
-        boxShadow: 'none',
-      },
-      glass: {
-        background: 'rgba(255,255,255,0.04)',
-        color: premiumColors.text.primary,
-        border: `1px solid ${premiumColors.surface.border}`,
-        backdropFilter: 'blur(12px)',
-        boxShadow: premiumShadows.inner,
-      },
+      primary: { background: premiumGradients.brand, color: premiumColors.text.onBrand, boxShadow: glow ? premiumShadows.glowBrand : premiumShadows.card },
+      secondary: { background: premiumColors.surface.overlay, color: premiumColors.text.primary, border: `1px solid ${premiumColors.surface.borderBright}`, boxShadow: premiumShadows.card },
+      ghost: { background: 'transparent', color: premiumColors.text.secondary, boxShadow: 'none' },
+      danger: { background: premiumGradients.danger, color: '#FFFFFF', boxShadow: glow ? premiumShadows.glowRed : premiumShadows.card },
+      outline: { background: 'transparent', color: premiumColors.text.primary, border: `1px solid ${premiumColors.surface.border}`, boxShadow: 'none' },
+      glass: { background: 'rgba(255,255,255,0.04)', color: premiumColors.text.primary, border: `1px solid ${premiumColors.surface.border}`, backdropFilter: 'blur(12px)', boxShadow: premiumShadows.inner },
     };
 
     const hoverStyles: React.CSSProperties = isHovered && !disabled && !loading
@@ -134,7 +101,6 @@ export const PremiumButton = forwardRef<HTMLButtonElement, PremiumButtonProps>(
       ? { transform: 'scale(0.98)' }
       : {};
 
-    // Ripple effect
     const [ripples, setRipples] = useState<Array<{ x: number; y: number; key: number }>>([]);
     const rippleRef = useRef(0);
 
@@ -168,6 +134,7 @@ export const PremiumButton = forwardRef<HTMLButtonElement, PremiumButtonProps>(
           ...variantStyles[variant],
           ...hoverStyles,
           ...pressStyles,
+          ...userStyle,
         }}
         className={className}
       >
@@ -407,8 +374,6 @@ export const PremiumInput = forwardRef<HTMLInputElement, PremiumInputProps>(
             htmlFor={inputId}
             style={{
               ...typography.labelMedium,
-              color: premiumColors.text.secondary,
-              transition: `color ${transitions.fast}`,
               color: isFocused ? premiumColors.brand.primary : error ? premiumColors.semantic.danger : premiumColors.text.secondary,
             }}
           >
@@ -607,6 +572,78 @@ export function PremiumSlider({
     justifyContent: 'center',
   };
 
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (disabled) return;
+    setIsDragging(true);
+    updateValue(e.clientX);
+  };
+
+  const handleMouseMove = (e: MouseEvent) => {
+    if (!isDragging || !trackRef.current) return;
+    updateValue(e.clientX);
+  };
+
+  const handleMouseUp = () => setIsDragging(false);
+
+  const updateValue = (clientX: number) => {
+    if (!trackRef.current) return;
+    const rect = trackRef.current.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const newValue = Math.round((min + pct * (max - min)) / step) * step;
+    onChange(Math.max(min, Math.min(max, newValue)));
+  };
+
+  useEffect(() => {
+    if (isDragging) {
+      window.addEventListener('mousemove', handleMouseMove);
+      window.addEventListener('mouseup', handleMouseUp);
+    }
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isDragging]);
+
+  const trackStyles: React.CSSProperties = {
+    position: 'relative',
+    width: '100%',
+    height: 4,
+    borderRadius: radius.full,
+    background: premiumColors.surface.border,
+    cursor: disabled ? 'not-allowed' : 'pointer',
+    overflow: 'visible',
+  };
+
+  const fillStyles: React.CSSProperties = {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    height: '100%',
+    width: `${percentage}%`,
+    borderRadius: radius.full,
+    background: premiumGradients.brand,
+    boxShadow: premiumShadows.glowBrand,
+    transition: `width ${transitions.fast}`,
+  };
+
+  const thumbStyles: React.CSSProperties = {
+    position: 'absolute',
+    left: `calc(${percentage}% - 10px)`,
+    top: '50%',
+    transform: 'translateY(-50%)',
+    width: 20,
+    height: 20,
+    borderRadius: radius.full,
+    background: premiumColors.brand.primary,
+    boxShadow: `0 0 0 4px ${premiumColors.surface.base}, 0 2px 8px rgba(0,0,0,0.3), ${premiumShadows.glowBrand}`,
+    cursor: disabled ? 'not-allowed' : 'grab',
+    transition: `transform ${transitions.fast}, box-shadow ${transitions.fast}`,
+    zIndex: 2,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+  };
+
   return (
     <div style={{ width: '100%', ...(disabled ? { opacity: 0.5 } : {}) }}>
       {(label || valueLabel !== undefined) && (
@@ -654,8 +691,6 @@ export function PremiumSlider({
         )}
       </div>
     );
-  );
-};
 
 // ============================================
 // PREMIUM TOGGLE
@@ -851,7 +886,7 @@ export function PremiumTabBar({ tabs, activeTab, onChange, variant = 'default' }
 }
 
 // ============================================
-// PREMIUM BADGE / STATUS INDICATOR
+// PREMIUM BADGE
 // ============================================
 
 interface PremiumBadgeProps {
@@ -1091,7 +1126,7 @@ export function PremiumTooltip({ children, content, position = 'top', delay = 20
 }
 
 // ============================================
-// PREMIUM DROPDOWN MENU
+// PREMIUM DROPDOWN
 // ============================================
 
 interface PremiumDropdownProps {
@@ -1176,7 +1211,7 @@ export function PremiumDropdown({ trigger, items, align = 'right' }: PremiumDrop
 // ============================================
 
 interface PremiumProgressRingProps {
-  progress: number; // 0-1
+  progress: number;
   size?: number;
   strokeWidth?: number;
   showValue?: boolean;
@@ -1241,9 +1276,22 @@ export function PremiumProgressRing({ progress = 0, size = 64, strokeWidth = 4, 
 // EXPORTS
 // ============================================
 
-export type { PremiumButtonProps, PremiumCardProps, PremiumInputProps, PremiumSliderProps, PremiumToggleProps, PremiumTabBarProps, PremiumBadgeProps, PremiumMetricCardProps, PremiumSectionHeaderProps, PremiumEmptyStateProps, PremiumTooltipProps, PremiumDropdownProps, PremiumProgressRingProps };
+export type {
+  PremiumButtonProps,
+  PremiumCardProps,
+  PremiumInputProps,
+  PremiumSliderProps,
+  PremiumToggleProps,
+  PremiumTabBarProps,
+  PremiumBadgeProps,
+  PremiumMetricCardProps,
+  PremiumSectionHeaderProps,
+  PremiumEmptyStateProps,
+  PremiumTooltipProps,
+  PremiumDropdownProps,
+  PremiumProgressRingProps,
+};
 
-// Re-export design tokens for external use
 export {
   premiumColors,
   premiumGradients,
@@ -1257,4 +1305,7 @@ export {
   premiumColors as colors,
   premiumGradients as gradients,
   premiumShadows as shadows,
+  TGKLogo,
 };
+}
+}

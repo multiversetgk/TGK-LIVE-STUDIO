@@ -14,6 +14,7 @@ import {
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Toggle } from '../ui/Toggle';
+import { TGKLogo } from '../ui/TGKLogo';
 import { TGK_COLORS } from '../theme';
 
 interface StreamSetupProps {
@@ -46,7 +47,7 @@ export function StreamSetup({ onLaunch, onBack }: StreamSetupProps) {
           </button>
           <h1 className="text-2xl font-extrabold tracking-tight">Stream Setup</h1>
           <div className="flex items-center gap-2 px-3 py-1 rounded-full border border-[#7C3AED]/40 bg-[#1A162C] text-[#CCFF00] text-xs font-bold">
-            TGK STUDIO
+            <TGKLogo variant="badge" size="xs" />
             <span className="w-2 h-2 rounded-full bg-[#CCFF00] animate-pulse" />
           </div>
         </div>

@@ -8,6 +8,7 @@ import {
   User,
   Video,
 } from 'lucide-react';
+import { TGKLogo } from './components/prisma-live/ui/PremiumComponents';
 import {
   AudioBusConfig,
   AudioInputDevice,
@@ -1132,13 +1133,8 @@ export default function App() {
           onClick={() => setActiveTab('home')}
           className="inline-flex items-center gap-2 sm:gap-2.5 whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#A855F7]/60 bg-gradient-to-br from-[#2B174D] via-[#171230] to-[#0C2534] text-[#22D3EE] shadow-[0_0_16px_rgba(168,85,247,0.3)]">
-            <Radio className="h-4 w-4" />
-          </span>
-          <span className="flex items-center gap-1.5 text-sm sm:text-base font-extrabold tracking-tight text-white">
-            <span>TGK STUDIO</span>
-            <span className="text-[#A855F7]">5.0</span>
-          </span>
+          <TGKLogo variant="full" size="md" animated />
+          <span className="text-[#A855F7] text-sm sm:text-base font-extrabold tracking-tight">5.0</span>
           <span className="hidden xs:inline-flex sm:inline-flex items-center rounded-full bg-gradient-to-r from-[#9333EA] to-[#EC4899] px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-white">
             TGK LIVE
           </span>

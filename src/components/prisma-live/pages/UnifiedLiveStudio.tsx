@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { TGKLogo } from '../ui/TGKLogo';
 import {
   Mic,
   Layers,
@@ -136,7 +137,7 @@ export function UnifiedLiveStudio({ onBack, onEndStream }: UnifiedLiveStudioProp
           </div>
         </div>
         <div className="flex items-center gap-2 text-xs font-mono text-[#94A3B8]">
-          <span className="flex items-center gap-1">TGK STUDIO</span>
+          <TGKLogo variant="wordmark" size="sm" />
           <span className="px-2 py-0.5 rounded border border-[#1A1D2E]">1080p 60fps</span>
           <span className="px-2 py-0.5 rounded border border-[#1A1D2E]">5.8 Mbps</span>
         </div>
@@ -230,7 +231,7 @@ export function UnifiedLiveStudio({ onBack, onEndStream }: UnifiedLiveStudioProp
 
           <div className="mt-4 flex items-center justify-between pt-4 border-t border-[#1A1D2E]">
             <div className="text-xs text-[#94A3B8] flex items-center gap-2">
-              <span>TGK STUDIO</span>
+              <TGKLogo variant="wordmark" size="xs" />
               <span className="px-2 py-0.5 rounded bg-[#CCFF00]/20 text-[#CCFF00] font-bold">Multi-stream Ready</span>
             </div>
             <div className="flex items-center gap-2">

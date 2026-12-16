@@ -16,6 +16,7 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Toggle } from '../ui/Toggle';
 import { Input } from '../ui/Input';
+import { TGKLogo } from '../ui/TGKLogo';
 import { TGK_COLORS } from '../theme';
 
 interface Destination {
@@ -39,7 +40,7 @@ export function Destinations({ onApply, onBack }: DestinationsProps) {
     { id: '3', name: 'Facebook Live', handle: 'TGK Gaming Page', platform: 'FACEBOOK', connected: true, selected: true },
     { id: '4', name: 'Custom RTMP', handle: 'Render Netplay Relay', platform: 'RTMP', connected: true, selected: false },
   ]);
-  const [streamTitle, setStreamTitle] = useState('TGK STUDIO LIVE | Shadow of the Ninja NES No-Death Run');
+  const [streamTitle, setStreamTitle] = useState('TGK LIVE | Shadow of the Ninja NES No-Death Run');
   const [description, setDescription] = useState('Speedrunning classic NES games live! 1.5x speed run...');
   const [category, setCategory] = useState('Gaming');
   const [privacy, setPrivacy] = useState('Public');

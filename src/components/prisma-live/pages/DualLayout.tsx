@@ -2,6 +2,7 @@ import React from 'react';
 import { Save, ArrowRight } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
+import { TGKLogo } from '../ui/TGKLogo';
 import { TGK_COLORS } from '../theme';
 
 interface DualLayoutProps {
@@ -22,7 +23,7 @@ export function DualLayout({ onBack }: DualLayoutProps) {
           </button>
           <div className="flex flex-col">
             <h1 className="text-2xl font-extrabold tracking-tight">Dual Layout Editor</h1>
-            <span className="text-[#CCFF00] text-sm font-bold">TGK STUDIO</span>
+            <TGKLogo variant="wordmark" size="xs" />
           </div>
           <Button variant="primary" size="sm" className="shadow-[0_0_20px_rgba(204,255,0,0.4)]">
             <Save size={16} /> Save
