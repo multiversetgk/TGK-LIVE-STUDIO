@@ -49,7 +49,7 @@ import com.tgk.studio.core.ui.components.PrismGlassCard
 import com.tgk.studio.core.ui.components.PrismPrimaryButton
 import com.tgk.studio.core.ui.navigation.TgkRoute
 import com.tgk.studio.core.ui.theme.Prism
-import com.tgk.studio.domain.platform.DestinationPlatform
+import com.tgk.studio.domain.multioutput.DestinationPlatform
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.StateFlow
