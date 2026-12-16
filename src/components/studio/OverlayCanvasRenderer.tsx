@@ -42,6 +42,12 @@ interface OverlayCanvasRendererProps {
   onDragMoveLayer?: (id: string, xPercent: number, yPercent: number) => void;
   onResizeLayer?: (id: string, widthPercent: number, heightPercent: number) => void;
   onRotateLayer?: (id: string, rotationDeg: number) => void;
+  onMoveLayer?: (id: string, direction: 'UP' | 'DOWN') => void;
+  onToggleVisibility?: (id: string, visible: boolean) => void;
+  onToggleLock?: (id: string, locked: boolean) => void;
+  onDuplicateLayer?: (id: string) => void;
+  onDeleteLayer?: (id: string) => void;
+  showLayerStack?: boolean;
   showSafeGuides?: boolean;
   safeMarginPercent?: number;
   snapToGrid?: boolean;
@@ -291,6 +297,173 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
 
   const isPortrait = previewOrientation === 'PORTRAIT_9_16';
 
+  // All layers sorted by zIndex (bottom to top)
+  const allLayers = [...overlays].sort((a, b) => a.zIndex - b.zIndex);
+
+  const LayerStackPanel = () => (
+    <div className="absolute left-0 top-0 bottom-0 w-48 bg-[#08090F]/95 border-r border-[#1E2136] flex flex-col z-20">
+      <div className="flex items-center justify-between p-2 border-b border-[#1E2136]">
+        <span className="text-xs font-bold text-[#CCFF00] flex items-center gap-1">
+          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 3h18v18H3z"/><path d="M3 9h18"/></svg>
+          Layers
+        </span>
+        <span className="text-[10px] text-[#64748B] font-mono">{overlays.length}</span>
+      </div>
+      <div className="flex-1 overflow-y-auto p-1 space-y-1">
+        {allLayers.slice().reverse().map((layer, index) => {
+          const isSelected = selectedLayerId === layer.id;
+          const sourceType = resolveLayerSourceType(layer);
+          const zIndex = layer.zIndex;
+          return (
+            <div
+              key={layer.id}
+              onClick={() => onSelectLayer?.(layer.id)}
+              onMouseDown={(e) => {
+                e.stopPropagation();
+                onSelectLayer?.(layer.id);
+              }}
+              className={`group relative flex items-center gap-2 p-2 rounded-lg transition-colors cursor-pointer ${
+                layer.visible
+                  ? isSelected
+                    ? 'bg-[#102030] border border-[#22D3EE]'
+                    : 'bg-[#0B0D16] hover:bg-[#161329]'
+                  : 'bg-[#0B0D16] opacity-50 hover:bg-[#161329]'
+              } border`}
+              style={{ borderColor: layer.visible ? (isSelected ? '#22D3EE' : '#262A40') : '#262A40' }}
+            >
+              {/* Drag handle for reordering */}
+              <div
+                className="absolute left-1 top-1/2 -translate-y-1/2 w-5 h-5 cursor-grab opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-[#64748B]"
+                onMouseDown={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                }}
+              >
+                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+              </div>
+
+              {/* Visibility toggle */}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleVisibility?.(layer.id, !layer.visible);
+                }}
+                className={`relative flex-shrink-0 w-6 h-6 rounded flex items-center justify-center transition-colors ${
+                  layer.visible
+                    ? 'bg-[#10B981]/20 text-[#34D399] border border-[#10B981]/40'
+                    : 'bg-[#171A29] text-[#64748B] border border-[#262A40]'
+                }`}
+                aria-label={layer.visible ? 'Hide layer' : 'Show layer'}
+              >
+                {layer.visible ? (
+                  <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                ) : (
+                  <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-4.47 0-8.26-3.62-9.94-8.06"/><path d="M9.9 4.24A9.12 9.12 0 0 0 12 4c4.47 0 8.26 3.62 9.94 8.06"/></svg>
+                )}
+              </button>
+
+              {/* Layer thumbnail/icon */}
+              <div className="relative flex-shrink-0 w-8 h-8 rounded border border-[#262A40] bg-[#08090F] flex items-center justify-center overflow-hidden">
+                {layer.locked && (
+                  <span className="absolute top-0 right-0 w-5 h-5 bg-[#8B5CF6]/20 text-[#A855F7] flex items-center justify-center text-[9px]">
+                    <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="6" width="16" height="12" rx="2"/><path d="M10 6V4a2 2 0 0 1 4 0v2"/></svg>
+                  </span>
+                )}
+                {sourceType === 'GIF' ? (
+                  <svg className="h-4 w-4 text-[#EC4899]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="2" width="20" height="20" rx="2"/><path d="M8 14a2 2 0 0 0 0 4h8a2 2 0 0 0 0-4"/><path d="M10 10h4"/></svg>
+                ) : sourceType === 'VIDEO_PLAYLIST' || sourceType === 'LOCAL_VIDEO' ? (
+                  <svg className="h-4 w-4 text-[#22D3EE]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+                ) : sourceType === 'IMAGE_PLAYLIST' ? (
+                  <svg className="h-4 w-4 text-[#A855F7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="2" width="20" height="20" rx="2"/><path d="M16 2v20"/><path d="M8 14l4-4 4 4 4-4 4 4"/></svg>
+                ) : layer.kind === 'TICKER' ? (
+                  <svg className="h-4 w-4 text-[#F59E0B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 12h16"/><path d="M12 8l4 4-4 4"/></svg>
+                ) : layer.kind === 'WATERMARK' || layer.animatedTextStyle === 'CHANNEL_BRANDING' ? (
+                  <svg className="h-4 w-4 text-[#22D3EE]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+                ) : (
+                  <span className="text-[9px] font-bold text-[#22D3EE] font-mono">{layer.title.slice(0, 2).toUpperCase()}</span>
+                )}
+              </div>
+
+              {/* Layer info */}
+              <div className="flex-1 min-w-0 ml-2">
+                <div className="flex items-center gap-1 truncate">
+                  <span className="text-xs font-bold text-white truncate">{layer.title}</span>
+                  <span className="font-mono text-[9px] text-[#C084FC]">L{zIndex + 1}</span>
+                </div>
+                <div className="text-[10px] text-[#64748B] truncate">{sourceType}</div>
+              </div>
+
+              {/* Actions */}
+              <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleLock?.(layer.id, !layer.locked);
+                  }}
+                  className={`p-1.5 rounded transition-colors ${
+                    layer.locked
+                      ? 'bg-[#8B5CF6]/20 text-[#E9D5FF] border border-[#8B5CF6]/40'
+                      : 'bg-[#1E2238] text-[#64748B] border border-[#262A40]'
+                  }`}
+                  aria-label={layer.locked ? 'Unlock' : 'Lock'}
+                >
+                  {layer.locked ? (
+                    <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="6" width="16" height="12" rx="2"/><path d="M10 6V4a2 2 0 0 1 4 0v2"/></svg>
+                  ) : (
+                    <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="6" width="16" height="12" rx="2"/><path d="M10 6V4a2 2 0 0 1 4 0v2"/></svg>
+                  )}
+                </button>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDuplicateLayer?.(layer.id);
+                  }}
+                  className="p-1.5 rounded bg-[#1E2238] text-[#94A3B8] hover:text-white hover:bg-[#2E3950] transition-colors"
+                  aria-label="Duplicate"
+                >
+                  <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                </button>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onMoveLayer?.(layer.id, 'UP');
+                  }}
+                  disabled={layer.zIndex === overlays.length - 1}
+                  className="p-1.5 rounded bg-[#1E2238] text-[#94A3B8] hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                  aria-label="Move up"
+                >
+                  <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 15l-6-6-6 6"/></svg>
+                </button>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onMoveLayer?.(layer.id, 'DOWN');
+                  }}
+                  disabled={layer.zIndex === 0}
+                  className="p-1.5 rounded bg-[#1E2238] text-[#94A3B8] hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                  aria-label="Move down"
+                >
+                  <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6"/></svg>
+                </button>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDeleteLayer?.(layer.id);
+                  }}
+                  className="p-1.5 rounded bg-[#1E2238] text-[#94A3B8] hover:text-[#FCA5A5] hover:bg-[#3E1E2E] transition-colors"
+                  aria-label="Delete"
+                >
+                  <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+
   return (
     <>
       {showSafeGuides && (
@@ -316,8 +489,12 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
         </div>
       )}
 
-      <AnimatePresence>
-        {ordered.map((layer) => {
+      <div className="relative flex h-full w-full">
+        {showLayerStack && <LayerStackPanel />}
+
+        <div className={`flex-1 relative ${isPortrait ? 'ml-48' : 'ml-48'} min-w-0`}>
+          <AnimatePresence>
+            {ordered.map((layer) => {
           const motionCfg = transitionMotionProps(layer.transition, layer.exitTransition);
           const isSelected = selectedLayerId === layer.id;
           const interactive = Boolean(onSelectLayer || onDragMoveLayer);
@@ -732,6 +909,8 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
           <span>Rotating...</span>
         </motion.div>
       )}
+    </div>
+    </div>
     </>
   );
 };
