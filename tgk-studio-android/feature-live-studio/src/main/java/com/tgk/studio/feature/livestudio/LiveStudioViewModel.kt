@@ -132,7 +132,7 @@ data class LiveStudioUiState(
     val prepDraft: BroadcastPreparationDraft = BroadcastPreparationDraft(),
     val micLevelDbfs: Float = -96f,
 ) {
-    private val localRecordingIds: Set<String>
+    val localRecordingIds: Set<String>
         get() = multiOutput.destinations.filter { it.adapterKey == RecordingPaths.ADAPTER_KEY }.map { it.id }.toSet()
 
     /** Real state of the local MP4 output (not a UI flag). */
@@ -220,7 +220,7 @@ class LiveStudioViewModel @Inject constructor(
     /** Latest real viewer chat messages (from the official platform chat APIs). */
     val chatMessages: kotlinx.coroutines.flow.StateFlow<List<com.tgk.studio.domain.interaction.UnifiedChatMessage>> =
         interactionManager.state
-            .map { it.chatMessages.takeLast(30) }
+            .map { st -> st.chatMessages.filter { !it.isRemovedByModeration }.takeLast(30) }
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
@@ -354,6 +354,7 @@ class LiveStudioViewModel @Inject constructor(
             }
         }
         startThermalGuard()
+        startHealthSampler()
         startChatOverlayFeed()
         if (gamePrefs.getBoolean("game_portrait", false)) {
             controls.update { it.copy(gamePortrait = true) }
@@ -740,6 +741,7 @@ class LiveStudioViewModel @Inject constructor(
     // ---- Login se Go Live (no stream key) ----
     val accountLiveState: StateFlow<AccountLiveUiState> = accountLive.state
     val liveSummary: StateFlow<LiveSummary?> = accountLive.summary
+    val liveViewers: StateFlow<Map<String, Long>> = accountLive.viewers
 
     // Prism-like: the Go Live choices (channel, title, privacy, 9:16) are remembered for the next live.
     private fun loadLiveForm(): GoLiveForm = GoLiveForm(
@@ -923,14 +925,14 @@ class LiveStudioViewModel @Inject constructor(
     }
 
     private fun chatOverlayText(): String =
-        interactionManager.state.value.chatMessages.takeLast(6)
+        interactionManager.state.value.chatMessages.filter { !it.isRemovedByModeration }.takeLast(6)
             .joinToString("\n") { it.authorName.take(18).replace('\t', ' ') + "\t" + it.text.take(90).replace('\n', ' ') }
 
     private fun startChatOverlayFeed() {
         controls.update { it.copy(chatOnVideo = gamePrefs.getBoolean("chat_on_video", false)) }
         viewModelScope.launch {
             interactionManager.state
-                .map { st -> st.chatMessages.takeLast(6).joinToString("\n") { it.authorName.take(18).replace('\t', ' ') + "\t" + it.text.take(90).replace('\n', ' ') } }
+                .map { st -> st.chatMessages.filter { !it.isRemovedByModeration }.takeLast(6).joinToString("\n") { it.authorName.take(18).replace('\t', ' ') + "\t" + it.text.take(90).replace('\n', ' ') } }
                 .distinctUntilChanged()
                 .collect { text ->
                     if (controls.value.chatOnVideo) overlayService.updateOnBothCanvases(CHAT_ID) { it.copy(textContent = text) }
@@ -950,6 +952,54 @@ class LiveStudioViewModel @Inject constructor(
     }
 
     /** Checks the phone temperature while live: steps the bitrate down fast when hot, back up slowly when cool. */
+    /** One reading every 2 s while live: total outgoing bitrate (Mbps), measured fps and battery temperature. */
+    data class HealthSample(
+        val bitrateMbps: List<Float> = emptyList(),
+        val targetMbps: Float = 0f,
+        val fps: Int = 0,
+        val tempC: Float? = null,
+    )
+
+    private val _healthSample = kotlinx.coroutines.flow.MutableStateFlow(HealthSample())
+    val healthSample: StateFlow<HealthSample> = _healthSample
+
+    fun toggleChatPin(id: String) = interactionManager.toggleHighlightMessage(id)
+    fun hideChatMessage(id: String) = interactionManager.hideMessageLocally(id)
+
+    private fun startHealthSampler() {
+        viewModelScope.launch {
+            kotlinx.coroutines.yield()
+            var lastFrames = 0L
+            var lastAt = 0L
+            while (true) {
+                val ui = uiState.value
+                if (!ui.isStreamingLive) {
+                    if (_healthSample.value.bitrateMbps.isNotEmpty()) _healthSample.value = HealthSample()
+                    lastFrames = 0L; lastAt = 0L
+                } else {
+                    val live = ui.multiOutput.telemetry.filterKeys { it !in ui.localRecordingIds }.values
+                    val bps = live.sumOf { it.currentBandwidthBps }
+                    val target = live.sumOf { it.targetBitrateBps }
+                    val frames = live.maxOfOrNull { it.framesSent } ?: 0L
+                    val now = System.currentTimeMillis()
+                    val fps = if (lastAt > 0L && now > lastAt && frames >= lastFrames) ((frames - lastFrames) * 1000L / (now - lastAt)).toInt() else 0
+                    lastFrames = frames; lastAt = now
+                    val temp = appContext.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+                        ?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1)?.takeIf { it > 0 }?.let { it / 10f }
+                    _healthSample.update {
+                        it.copy(
+                            bitrateMbps = (it.bitrateMbps + bps / 1_000_000f).takeLast(60),
+                            targetMbps = target / 1_000_000f,
+                            fps = if (fps > 0) fps else it.fps,
+                            tempC = temp,
+                        )
+                    }
+                }
+                kotlinx.coroutines.delay(2_000L)
+            }
+        }
+    }
+
     private fun startThermalGuard() {
         controls.update { it.copy(autoQuality = gamePrefs.getBoolean("auto_quality", true)) }
         viewModelScope.launch {

@@ -543,6 +543,18 @@ class VtuberAndInteractionManager @Inject constructor() {
         }
     }
 
+    /** Hides a message from the on-video chat and the live feed (it is not deleted on the platform). */
+    fun hideMessageLocally(messageId: String) {
+        _state.update { cur ->
+            cur.copy(
+                highlightedMessageId = if (cur.highlightedMessageId == messageId) null else cur.highlightedMessageId,
+                chatMessages = cur.chatMessages.map {
+                    if (it.id == messageId) it.copy(isRemovedByModeration = true, isHighlighted = false) else it
+                },
+            )
+        }
+    }
+
     fun updateChatOverlayStyle(style: ChatOverlayStyle) {
         _state.update { cur ->
             cur.copy(chatOverlayStyle = style.clamped())
