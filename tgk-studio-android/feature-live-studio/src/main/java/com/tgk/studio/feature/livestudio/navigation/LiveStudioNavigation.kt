@@ -7,6 +7,7 @@ import com.tgk.studio.core.ui.navigation.TgkRoute
 import com.tgk.studio.feature.livestudio.BroadcastPrepWizardScreen
 import com.tgk.studio.feature.livestudio.GamingScreencastScreen
 import com.tgk.studio.feature.livestudio.LiveStudioScreen
+import com.tgk.studio.feature.livestudio.StreamSetupScreen
 
 fun NavGraphBuilder.livePreparationScreen(
     layoutMode: StudioLayoutMode,
@@ -17,6 +18,15 @@ fun NavGraphBuilder.livePreparationScreen(
             layoutMode = layoutMode,
             onNavigate = onNavigate,
         )
+    }
+}
+
+fun NavGraphBuilder.streamSetupScreen(
+    layoutMode: StudioLayoutMode,
+    onNavigate: (TgkRoute) -> Unit,
+) {
+    composable<TgkRoute.StreamSetup> {
+        StreamSetupScreen(onNavigate = onNavigate)
     }
 }
 

@@ -98,6 +98,8 @@ data class GoLiveForm(
     val title: String = "",
     val privacy: com.tgk.studio.domain.platform.BroadcastPrivacy = com.tgk.studio.domain.platform.BroadcastPrivacy.PUBLIC,
     val alsoVertical: Boolean = false,
+    /** Only the 9:16 output goes live (no 16:9). Chosen on the Stream Setup screen. */
+    val portraitOnly: Boolean = false,
     val description: String = "",
     /** Local copy of the picked thumbnail (null = YouTube picks a frame). */
     val thumbnailPath: String? = null,
@@ -341,10 +343,17 @@ class LiveStudioViewModel @Inject constructor(
                             selectVideoSource(VideoSourceKind.SCREEN_CAPTURE)
                         com.tgk.studio.domain.studio.BroadcastStreamingMode.CAMERA ->
                             selectVideoSource(
-                                if (controls.value.selectedVideoSource == VideoSourceKind.CAMERA_BACK) VideoSourceKind.CAMERA_BACK
+                                if (gamePrefs.getString("setup_source", "FRONT") == "BACK") VideoSourceKind.CAMERA_BACK
                                 else VideoSourceKind.CAMERA_FRONT,
                             )
                         else -> Unit
+                    }
+                    // Stream Setup writes the output choice (16:9 / 9:16 / dual) into the same prefs.
+                    _liveForm.update {
+                        it.copy(
+                            alsoVertical = gamePrefs.getBoolean("lf_vertical", false),
+                            portraitOnly = gamePrefs.getBoolean("lf_portrait_only", false),
+                        )
                     }
                 }
             }
@@ -733,6 +742,7 @@ class LiveStudioViewModel @Inject constructor(
             com.tgk.studio.domain.platform.BroadcastPrivacy.valueOf(gamePrefs.getString("lf_privacy", "PUBLIC").orEmpty())
         }.getOrDefault(com.tgk.studio.domain.platform.BroadcastPrivacy.PUBLIC),
         alsoVertical = gamePrefs.getBoolean("lf_vertical", false),
+        portraitOnly = gamePrefs.getBoolean("lf_portrait_only", false),
         description = gamePrefs.getString("lf_desc", "").orEmpty(),
         thumbnailPath = gamePrefs.getString("lf_thumb", null)?.takeIf { java.io.File(it).exists() },
     )
@@ -743,6 +753,7 @@ class LiveStudioViewModel @Inject constructor(
             .putString("lf_title", f.title)
             .putString("lf_privacy", f.privacy.name)
             .putBoolean("lf_vertical", f.alsoVertical)
+            .putBoolean("lf_portrait_only", f.portraitOnly)
             .putString("lf_desc", f.description)
             .putString("lf_thumb", f.thumbnailPath)
             .apply()
@@ -815,7 +826,7 @@ class LiveStudioViewModel @Inject constructor(
 
     private var dualEncoderReport: com.tgk.studio.domain.multioutput.ConcurrentEncoderPreflightReport? = null
 
-    fun setLiveAlsoVertical(on: Boolean) = updateLiveForm { it.copy(alsoVertical = on) }
+    fun setLiveAlsoVertical(on: Boolean) = updateLiveForm { it.copy(alsoVertical = on, portraitOnly = false) }
 
     fun goLiveWithAccounts() {
         viewModelScope.launch {
@@ -830,7 +841,8 @@ class LiveStudioViewModel @Inject constructor(
                 return@launch
             }
             // 16:9 + 9:16 together needs two real hardware encoders: test it on this phone first (result is remembered).
-            var alsoVertical = form.alsoVertical
+            val portraitOnly = form.portraitOnly
+            var alsoVertical = form.alsoVertical && !portraitOnly
             var dualNotice: String? = null
             if (alsoVertical) {
                 val report = dualEncoderReport ?: encoderPreflight.testConcurrentHardwareEncoders(2).also { dualEncoderReport = it }
@@ -855,6 +867,7 @@ class LiveStudioViewModel @Inject constructor(
                 thumbnailPath = form.thumbnailPath,
                 privacy = form.privacy,
                 alsoVertical = alsoVertical,
+                portraitOnly = portraitOnly,
                 width = maxOf(c.resolution.width, c.resolution.height),
                 height = minOf(c.resolution.width, c.resolution.height),
                 fps = c.fps,
