@@ -526,7 +526,89 @@ export interface LocalRecordingItem {
   sizeBytes: number;
   mimeType: string;
   blobUrl: string | null;
+  streamMarkers?: StreamMarker[];
 }
+
+export interface StreamMarker {
+  id: string;
+  label: string;
+  description?: string;
+  timestampSec: number;    // seconds from stream start
+  createdAtIso: string;
+  type: 'HIGHLIGHT' | 'FUNNY' | 'CLUTCH' | 'FUNNY_MOMENT' | 'EPIC' | 'CUSTOM';
+  color: string;           // hex color for marker dot
+}
+
+export function createStreamMarker(
+  label: string,
+  timestampSec: number,
+  options?: { description?: string; type?: StreamMarker['type']; color?: string }
+): StreamMarker {
+  const types: StreamMarker['type'][] = ['HIGHLIGHT', 'FUNNY', 'CLUTCH', 'FUNNY_MOMENT', 'EPIC', 'CUSTOM'];
+  const colors: Record<StreamMarker['type'], string> = {
+    HIGHLIGHT: '#F59E0B',
+    FUNNY: '#EC4899',
+    CLUTCH: '#10B981',
+    FUNNY_MOMENT: '#F59E0B',
+    EPIC: '#8B5CF6',
+    CUSTOM: '#22D3EE',
+  };
+  return {
+    id: `marker-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    label,
+    description: options?.description,
+    timestampSec,
+    createdAtIso: new Date().toISOString(),
+    type: options?.type ?? 'HIGHLIGHT',
+    color: options?.color ?? colors[options?.type ?? 'HIGHLIGHT'],
+  };
+}
+
+export function addStreamMarkerToRecording(
+  recordings: LocalRecordingItem[],
+  recordingId: string,
+  marker: StreamMarker
+): LocalRecordingItem[] {
+  return recordings.map((r) =>
+    r.id === recordingId
+      ? { ...r, streamMarkers: [...(r.streamMarkers ?? []), marker].sort((a, b) => a.timestampSec - b.timestampSec) }
+      : r
+  );
+}
+
+export function removeStreamMarkerFromRecording(
+  recordings: LocalRecordingItem[],
+  recordingId: string,
+  markerId: string
+): LocalRecordingItem[] {
+  return recordings.map((r) =>
+    r.id === recordingId
+      ? { ...r, streamMarkers: (r.streamMarkers ?? []).filter((m) => m.id !== markerId) }
+      : r
+  );
+}
+
+export function updateStreamMarkerInRecording(
+  recordings: LocalRecordingItem[],
+  recordingId: string,
+  markerId: string,
+  patch: Partial<StreamMarker>
+): LocalRecordingItem[] {
+  return recordings.map((r) =>
+    r.id === recordingId
+      ? { ...r, streamMarkers: (r.streamMarkers ?? []).map((m) => (m.id === markerId ? { ...m, ...patch } : m)) }
+      : r
+  );
+}
+
+export function formatMarkerTime(sec: number): string {
+  const h = Math.floor(sec / 3600).toString().padStart(2, '0');
+  const m = Math.floor((sec % 3600) / 60).toString().padStart(2, '0');
+  const s = (sec % 60).toString().padStart(2, '0');
+  return `${h}:${m}:${s}`;
+}
+
+export type StreamMarkerType = StreamMarker['type'];
 
 export interface BroadcastPreflightResult {
   valid: boolean;

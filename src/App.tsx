@@ -41,6 +41,7 @@ import {
   removeSceneSource,
   renameStudioScene,
   validateBroadcastPreflight,
+  createStreamMarker,
 } from './studio/studioEngine';
 import {
   BroadcastPrepDraft,
@@ -1462,6 +1463,20 @@ export default function App() {
                   recordingDurationSec={recordingDurationSec}
                   recordingError={recordingError}
                   onToggleRecording={handleToggleRecording}
+                  onAddStreamMarker={(marker) => {
+                    const newMarker = createStreamMarker(
+                      marker.label,
+                      recordingDurationSec,
+                      { type: marker.type, description: marker.description }
+                    );
+                    setRecordings((prev) =>
+                      prev.map((r) =>
+                        r.id === recordings[0]?.id
+                          ? { ...r, streamMarkers: [...(r.streamMarkers ?? []), newMarker] }
+                          : r
+                      )
+                    );
+                  }}
                   overlays={overlays}
                   activeScene={activeScene}
                   scenes={scenes}

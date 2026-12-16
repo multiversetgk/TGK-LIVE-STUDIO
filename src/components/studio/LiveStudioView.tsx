@@ -99,6 +99,7 @@ interface LiveStudioViewProps {
   recordingDurationSec: number;
   recordingError: string | null;
   onToggleRecording: () => void;
+  onAddStreamMarker: (marker: { label: string; type: 'HIGHLIGHT' | 'FUNNY' | 'CLUTCH' | 'FUNNY_MOMENT' | 'EPIC' | 'CUSTOM'; description?: string }) => void;
 
   overlays: OverlayLayer[];
   activeScene: StudioScene;
@@ -529,6 +530,18 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                   )}
                   <span>{isRecording ? 'Stop Rec' : 'Record'}</span>
                 </button>
+
+                {isRecording && (
+                  <button
+                    type="button"
+                    onClick={() => onAddStreamMarker({ label: 'Highlight', type: 'HIGHLIGHT' })}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#F59E0B]/50 bg-[#F59E0B]/15 px-3 py-2 text-xs font-semibold text-[#FDE68A] hover:bg-[#F59E0B]/25 cursor-pointer"
+                    title="Add Highlight Marker"
+                  >
+                    <Star className="h-3.5 w-3.5" />
+                    <span>Marker</span>
+                  </button>
+                )}
               </div>
 
               <div className="flex items-center gap-2">
