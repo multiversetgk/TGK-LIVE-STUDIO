@@ -572,78 +572,6 @@ export function PremiumSlider({
     justifyContent: 'center',
   };
 
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if (disabled) return;
-    setIsDragging(true);
-    updateValue(e.clientX);
-  };
-
-  const handleMouseMove = (e: MouseEvent) => {
-    if (!isDragging || !trackRef.current) return;
-    updateValue(e.clientX);
-  };
-
-  const handleMouseUp = () => setIsDragging(false);
-
-  const updateValue = (clientX: number) => {
-    if (!trackRef.current) return;
-    const rect = trackRef.current.getBoundingClientRect();
-    const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    const newValue = Math.round((min + pct * (max - min)) / step) * step;
-    onChange(Math.max(min, Math.min(max, newValue)));
-  };
-
-  useEffect(() => {
-    if (isDragging) {
-      window.addEventListener('mousemove', handleMouseMove);
-      window.addEventListener('mouseup', handleMouseUp);
-    }
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
-    };
-  }, [isDragging]);
-
-  const trackStyles: React.CSSProperties = {
-    position: 'relative',
-    width: '100%',
-    height: 4,
-    borderRadius: radius.full,
-    background: premiumColors.surface.border,
-    cursor: disabled ? 'not-allowed' : 'pointer',
-    overflow: 'visible',
-  };
-
-  const fillStyles: React.CSSProperties = {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    height: '100%',
-    width: `${percentage}%`,
-    borderRadius: radius.full,
-    background: premiumGradients.brand,
-    boxShadow: premiumShadows.glowBrand,
-    transition: `width ${transitions.fast}`,
-  };
-
-  const thumbStyles: React.CSSProperties = {
-    position: 'absolute',
-    left: `calc(${percentage}% - 10px)`,
-    top: '50%',
-    transform: 'translateY(-50%)',
-    width: 20,
-    height: 20,
-    borderRadius: radius.full,
-    background: premiumColors.brand.primary,
-    boxShadow: `0 0 0 4px ${premiumColors.surface.base}, 0 2px 8px rgba(0,0,0,0.3), ${premiumShadows.glowBrand}`,
-    cursor: disabled ? 'not-allowed' : 'grab',
-    transition: `transform ${transitions.fast}, box-shadow ${transitions.fast}`,
-    zIndex: 2,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-  };
-
   return (
     <div style={{ width: '100%', ...(disabled ? { opacity: 0.5 } : {}) }}>
       {(label || valueLabel !== undefined) && (
@@ -690,7 +618,9 @@ export function PremiumSlider({
           </div>
         )}
       </div>
+    </div>
     );
+  }
 
 // ============================================
 // PREMIUM TOGGLE
@@ -1307,5 +1237,3 @@ export {
   premiumShadows as shadows,
   TGKLogo,
 };
-}
-}

@@ -206,3 +206,7 @@ export type PremiumTypography = typeof typography;
 export type PremiumZIndex = typeof zIndex;
 export type PremiumAnimations = typeof animations;
 export type PremiumGradients = typeof gradients;
+
+// Alias exports for backward compatibility
+export const premiumGradients = gradients;
+export const premiumShadows = shadows;
