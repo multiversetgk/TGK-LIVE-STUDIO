@@ -555,6 +555,17 @@ class LiveStudioViewModel @Inject constructor(
         masterCapture.setGameVolumePercent(volumePercent)
     }
 
+    fun setNoiseSuppression(on: Boolean) {
+        audioMixerEngine.updateBusDsp(AudioStudioState.BUS_MICROPHONE) { it.copy(noiseSuppressionEnabled = on) }
+    }
+
+    fun setAvSync(ms: Int) = audioMixerEngine.setAvSyncOffsetMs(ms)
+
+    fun setMonitoring(on: Boolean) {
+        val res = audioMixerEngine.setMonitoringEnabled(on)
+        if (res is TgkResult.Failure) controls.update { it.copy(statusNotice = res.error.userMessage) }
+    }
+
     fun toggleMicMute() {
         val current = uiState.value.audio.inputBuses
             .firstOrNull { it.busId == AudioStudioState.BUS_MICROPHONE }
