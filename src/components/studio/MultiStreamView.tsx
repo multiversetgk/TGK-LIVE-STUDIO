@@ -13,13 +13,18 @@ import {
   Square,
   Thermometer,
   Trash2,
+  Wifi,
 } from 'lucide-react';
 import {
   CapacityEvaluation,
   DestinationPlatform,
   INITIAL_PLATFORM_ACCOUNTS,
+  LowLatencyConfig,
+  LowLatencyMode,
+  LlHlsConfig,
   OutputOrientation,
   PlatformAccountConnection,
+  SrtConfig,
   StreamDestination,
   StudioScene,
   validateDestinationUrl,
@@ -321,6 +326,11 @@ export const MultiStreamView: React.FC<MultiStreamViewProps> = ({
       height: resPreset.height,
       fps,
       bitrateKbps,
+      lowLatencyConfig: {
+        mode: 'OFF',
+        fallbackToRtmp: true,
+        rtmpUrl: rtmpUrl.trim(),
+      },
       selected: true,
       status: 'DISCONNECTED',
       statusDetail: 'Configured for native Android OutputSessionManager',
@@ -1057,6 +1067,288 @@ export const MultiStreamView: React.FC<MultiStreamViewProps> = ({
                           <option value="CBR">CBR (Constant)</option>
                           <option value="VBR">VBR (Variable)</option>
                         </select>
+                      </div>
+                    </div>
+                  </details>
+
+                  {/* Low Latency Mode Configuration */}
+                  <details className="group space-y-2 border-t border-[#232B3D] pt-3">
+                    <summary className="flex items-center justify-between cursor-pointer text-xs font-medium text-[#94A3B8] hover:text-white">
+                      <span className="flex items-center gap-1.5">
+                        <Wifi className="h-3.5 w-3.5 text-[#00E5FF]" />
+                        Low Latency Mode
+                      </span>
+                      <span className="text-[#8B5CF6]">▼</span>
+                    </summary>
+                    <div className="space-y-3 text-xs">
+                      <div>
+                        <label className="mb-1 block text-[11px] text-[#64748B]">Mode</label>
+                        <select
+                          value={dest.lowLatencyConfig?.mode ?? 'OFF'}
+                          onChange={(e) => {
+                            const mode = e.target.value as LowLatencyMode;
+                            const currentConfig = dest.lowLatencyConfig ?? {
+                              mode: 'OFF' as LowLatencyMode,
+                              fallbackToRtmp: true,
+                              rtmpUrl: dest.rtmpUrl,
+                            };
+                            onUpdateDestination(dest.id, {
+                              lowLatencyConfig: { ...currentConfig, mode },
+                            });
+                          }}
+                          className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 text-xs text-white"
+                        >
+                          <option value="OFF">Standard RTMP (Default)</option>
+                          <option value="LL_HLS">Low-Latency HLS (LL-HLS)</option>
+                          <option value="SRT">SRT (Secure Reliable Transport)</option>
+                        </select>
+                        <p className="mt-1 text-[10px] text-[#64748B]">
+                          {dest.lowLatencyConfig?.mode === 'LL_HLS' && 'LL-HLS: 2-5s latency via HTTP. Requires compatible CDN/origin.'}
+                          {dest.lowLatencyConfig?.mode === 'SRT' && 'SRT: Sub-second latency with error correction. Requires SRT listener.'}
+                          {dest.lowLatencyConfig?.mode === 'OFF' && 'Standard RTMP: 5-30s latency. Broadest compatibility.'}
+                        </p>
+                      </div>
+
+                      {dest.lowLatencyConfig?.mode === 'LL_HLS' && (
+                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#232B3D]">
+                          <div>
+                            <label className="mb-1 block text-[11px] text-[#64748B]">Segment Duration</label>
+                            <select
+                              value={dest.lowLatencyConfig.llHls?.segmentDurationSec ?? 2}
+                              onChange={(e) => {
+                                const currentConfig = dest.lowLatencyConfig!;
+                                onUpdateDestination(dest.id, {
+                                  lowLatencyConfig: {
+                                    ...currentConfig,
+                                    llHls: { ...currentConfig.llHls!, segmentDurationSec: Number(e.target.value) as 1 | 2 | 4 },
+                                  },
+                                });
+                              }}
+                              className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white"
+                            >
+                              <option value={1}>1 sec</option>
+                              <option value={2}>2 sec</option>
+                              <option value={4}>4 sec</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[11px] text-[#64748B]">Target Latency (ms)</label>
+                            <input
+                              type="number"
+                              min={1000}
+                              max={10000}
+                              step={500}
+                              value={dest.lowLatencyConfig.llHls?.targetLatencyMs ?? 3000}
+                              onChange={(e) => {
+                                const currentConfig = dest.lowLatencyConfig!;
+                                onUpdateDestination(dest.id, {
+                                  lowLatencyConfig: {
+                                    ...currentConfig,
+                                    llHls: { ...currentConfig.llHls!, targetLatencyMs: Number(e.target.value) },
+                                  },
+                                });
+                              }}
+                              className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[11px] text-[#64748B]">Part Duration (ms)</label>
+                            <input
+                              type="number"
+                              min={200}
+                              max={1000}
+                              step={100}
+                              value={dest.lowLatencyConfig.llHls?.partDurationMs ?? 200}
+                              onChange={(e) => {
+                                const currentConfig = dest.lowLatencyConfig!;
+                                onUpdateDestination(dest.id, {
+                                  lowLatencyConfig: {
+                                    ...currentConfig,
+                                    llHls: { ...currentConfig.llHls!, partDurationMs: Number(e.target.value) },
+                                  },
+                                });
+                              }}
+                              className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[11px] text-[#64748B]">Playlist Type</label>
+                            <select
+                              value={dest.lowLatencyConfig.llHls?.playlistType ?? 'EVENT'}
+                              onChange={(e) => {
+                                const currentConfig = dest.lowLatencyConfig!;
+                                onUpdateDestination(dest.id, {
+                                  lowLatencyConfig: {
+                                    ...currentConfig,
+                                    llHls: { ...currentConfig.llHls!, playlistType: e.target.value as 'EVENT' | 'VOD' },
+                                  },
+                                });
+                              }}
+                              className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white"
+                            >
+                              <option value="EVENT">EVENT (Live)</option>
+                              <option value="VOD">VOD</option>
+                            </select>
+                          </div>
+                        </div>
+                      )}
+
+                      {dest.lowLatencyConfig?.mode === 'SRT' && (
+                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#232B3D]">
+                          <div>
+                            <label className="mb-1 block text-[11px] text-[#64748B]">SRT Mode</label>
+                            <select
+                              value={dest.lowLatencyConfig.srt?.mode ?? 'CALLER'}
+                              onChange={(e) => {
+                                const currentConfig = dest.lowLatencyConfig!;
+                                onUpdateDestination(dest.id, {
+                                  lowLatencyConfig: {
+                                    ...currentConfig,
+                                    srt: { ...currentConfig.srt!, mode: e.target.value as 'CALLER' | 'LISTENER' | 'RENDEZVOUS' },
+                                  },
+                                });
+                              }}
+                              className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white"
+                            >
+                              <option value="CALLER">Caller (Connect to listener)</option>
+                              <option value="LISTENER">Listener (Accept connections)</option>
+                              <option value="RENDEZVOUS">Rendezvous (Peer-to-peer)</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[11px] text-[#64748B]">Latency (ms)</label>
+                            <input
+                              type="number"
+                              min={20}
+                              max={2000}
+                              step={20}
+                              value={dest.lowLatencyConfig.srt?.latencyMs ?? 120}
+                              onChange={(e) => {
+                                const currentConfig = dest.lowLatencyConfig!;
+                                onUpdateDestination(dest.id, {
+                                  lowLatencyConfig: {
+                                    ...currentConfig,
+                                    srt: { ...currentConfig.srt!, latencyMs: Number(e.target.value) },
+                                  },
+                                });
+                              }}
+                              className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[11px] text-[#64748B]">Host / IP</label>
+                            <input
+                              type="text"
+                              placeholder="e.g. 192.168.1.100 or mysrt.example.com"
+                              value={dest.lowLatencyConfig.srt?.host ?? ''}
+                              onChange={(e) => {
+                                const currentConfig = dest.lowLatencyConfig!;
+                                onUpdateDestination(dest.id, {
+                                  lowLatencyConfig: {
+                                    ...currentConfig,
+                                    srt: { ...currentConfig.srt!, host: e.target.value },
+                                  },
+                                });
+                              }}
+                              className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[11px] text-[#64748B]">Port</label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={65535}
+                              value={dest.lowLatencyConfig.srt?.port ?? 5000}
+                              onChange={(e) => {
+                                const currentConfig = dest.lowLatencyConfig!;
+                                onUpdateDestination(dest.id, {
+                                  lowLatencyConfig: {
+                                    ...currentConfig,
+                                    srt: { ...currentConfig.srt!, port: Number(e.target.value) },
+                                  },
+                                });
+                              }}
+                              className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="mb-1 block text-[11px] text-[#64748B]">Passphrase (Optional · AES-128/256)</label>
+                            <input
+                              type="password"
+                              autoComplete="off"
+                              placeholder="10-79 characters for encryption"
+                              value={dest.lowLatencyConfig.srt?.passphrase ?? ''}
+                              onChange={(e) => {
+                                const currentConfig = dest.lowLatencyConfig!;
+                                onUpdateDestination(dest.id, {
+                                  lowLatencyConfig: {
+                                    ...currentConfig,
+                                    srt: { ...currentConfig.srt!, passphrase: e.target.value || undefined },
+                                  },
+                                });
+                              }}
+                              className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="mb-1 block text-[11px] text-[#64748B]">Stream ID (Optional)</label>
+                            <input
+                              type="text"
+                              placeholder="e.g. #myStream::h=192.168.1.100::p=5000"
+                              value={dest.lowLatencyConfig.srt?.streamId ?? ''}
+                              onChange={(e) => {
+                                const currentConfig = dest.lowLatencyConfig!;
+                                onUpdateDestination(dest.id, {
+                                  lowLatencyConfig: {
+                                    ...currentConfig,
+                                    srt: { ...currentConfig.srt!, streamId: e.target.value || undefined },
+                                  },
+                                });
+                              }}
+                              className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="pt-2 border-t border-[#232B3D]">
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={dest.lowLatencyConfig?.fallbackToRtmp ?? true}
+                            onChange={(e) => {
+                              const currentConfig = dest.lowLatencyConfig ?? {
+                                mode: 'OFF' as LowLatencyMode,
+                                fallbackToRtmp: true,
+                                rtmpUrl: dest.rtmpUrl,
+                              };
+                              onUpdateDestination(dest.id, {
+                                lowLatencyConfig: { ...currentConfig, fallbackToRtmp: e.target.checked },
+                              });
+                            }}
+                            className="rounded border border-[#2B354B] bg-[#11151E] text-[#00E5FF] focus:ring-0"
+                          />
+                          <span className="text-xs text-[#CBD5E1]">Fallback to RTMP if Low Latency mode fails</span>
+                        </label>
+                        <div className="mt-1 flex items-center gap-2">
+                          <label className="text-[11px] text-[#64748B]">Fallback RTMP URL:</label>
+                          <input
+                            type="text"
+                            value={dest.lowLatencyConfig?.rtmpUrl ?? dest.rtmpUrl}
+                            onChange={(e) => {
+                              const currentConfig = dest.lowLatencyConfig ?? {
+                                mode: 'OFF' as LowLatencyMode,
+                                fallbackToRtmp: true,
+                                rtmpUrl: dest.rtmpUrl,
+                              };
+                              onUpdateDestination(dest.id, {
+                                lowLatencyConfig: { ...currentConfig, rtmpUrl: e.target.value },
+                              });
+                            }}
+                            className="flex-1 rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-[10px] text-white"
+                          />
+                        </div>
                       </div>
                     </div>
                   </details>

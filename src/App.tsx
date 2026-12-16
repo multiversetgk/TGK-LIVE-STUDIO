@@ -24,6 +24,7 @@ import {
   OutputOrientation,
   OverlayLayer,
   SavedSceneProfile,
+  SceneCollection,
   SceneSource,
   StreamDestination,
   StudioNavId,
@@ -34,12 +35,15 @@ import {
   classifyBrowserAudioDevice,
   createSavedSceneProfile,
   createStudioScene,
+  createSceneCollection,
+  deleteSceneCollection,
   duplicateStudioScene,
   evaluateMonitoringSafety,
   evaluateOutputCapacity,
   moveOverlayLayer,
   removeSceneSource,
   renameStudioScene,
+  switchSceneCollection,
   validateBroadcastPreflight,
   createStreamMarker,
 } from './studio/studioEngine';
@@ -426,6 +430,26 @@ export default function App() {
   const [savedProfiles, setSavedProfiles] = useState<SavedSceneProfile[]>(
     loadSavedProfilesFromStorage,
   );
+  const [sceneCollections, setSceneCollections] = useState<SceneCollection[]>(() => {
+    if (typeof window === 'undefined') return INITIAL_SCENE_COLLECTIONS;
+    try {
+      const raw = window.localStorage.getItem('tgk_studio_scene_collections_v1');
+      if (!raw) return INITIAL_SCENE_COLLECTIONS;
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : INITIAL_SCENE_COLLECTIONS;
+    } catch {
+      return INITIAL_SCENE_COLLECTIONS;
+    }
+  });
+  const [activeCollectionId, setActiveCollectionId] = useState<string>(() => {
+    if (typeof window === 'undefined') return INITIAL_SCENE_COLLECTIONS[0].id;
+    try {
+      const raw = window.localStorage.getItem('tgk_studio_active_collection_v1');
+      return raw ?? INITIAL_SCENE_COLLECTIONS[0].id;
+    } catch {
+      return INITIAL_SCENE_COLLECTIONS[0].id;
+    }
+  });
   const [recordings, setRecordings] = useState<LocalRecordingItem[]>([]);
   const [isRecording, setIsRecording] = useState<boolean>(false);
   const [recordingDurationSec, setRecordingDurationSec] = useState<number>(0);
@@ -452,6 +476,12 @@ export default function App() {
     [audioInputs, selectedMicId],
   );
 
+  // Filter scenes by active collection
+  const scenesInActiveCollection = useMemo(
+    () => getScenesInCollection(scenes, sceneCollections, activeCollectionId),
+    [scenes, sceneCollections, activeCollectionId],
+  );
+
   // Persist scene profiles & Easy/Pro preference to localStorage
   useEffect(() => {
     try {
@@ -468,6 +498,23 @@ export default function App() {
       /* ignore storage quota limits */
     }
   }, [experienceMode]);
+
+  // Persist scene collections & active collection
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('tgk_studio_scene_collections_v1', JSON.stringify(sceneCollections));
+    } catch {
+      /* ignore storage quota limits */
+    }
+  }, [sceneCollections]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('tgk_studio_active_collection_v1', activeCollectionId);
+    } catch {
+      /* ignore storage quota limits */
+    }
+  }, [activeCollectionId]);
 
   // Enforce feedback loop guard automatically
   useEffect(() => {
@@ -972,7 +1019,9 @@ export default function App() {
     orientation: OutputOrientation;
     captureMode: StudioScene['captureMode'];
   }) => {
-    setScenes((prev) => createStudioScene(prev, { ...params, id: `sc-${Date.now()}` }));
+    const newSceneId = `sc-${Date.now()}`;
+    setScenes((prev) => createStudioScene(prev, { ...params, id: newSceneId }));
+    setSceneCollections((prev) => addSceneToCollection(prev, activeCollectionId, newSceneId));
   };
 
   const handleDuplicateScene = (sceneId: string) => {
@@ -1021,6 +1070,34 @@ export default function App() {
 
   const handleDeleteProfile = (profileId: string) => {
     setSavedProfiles((prev) => prev.filter((p) => p.id !== profileId));
+  };
+
+  const handleSwitchCollection = (collectionId: string) => {
+    setSceneCollections((prev) => switchSceneCollection(prev, collectionId));
+    setActiveCollectionId(collectionId);
+  };
+
+  const handleCreateCollection = (name: string) => {
+    const newCollection = createSceneCollection(sceneCollections, {
+      id: `sc-coll-${Date.now()}`,
+      name: name.trim(),
+    });
+    if (newCollection.length > sceneCollections.length) {
+      setSceneCollections(newCollection);
+      // Auto-switch to newly created collection
+      const newColl = newCollection[newCollection.length - 1];
+      setActiveCollectionId(newColl.id);
+    }
+  };
+
+  const handleDeleteCollection = (collectionId: string) => {
+    if (sceneCollections.length <= 1) return; // Prevent deleting last collection
+    setSceneCollections((prev) => deleteSceneCollection(prev, collectionId));
+    // If deleted was active, switch to first remaining
+    const remaining = sceneCollections.filter((c) => c.id !== collectionId);
+    if (remaining.length > 0 && activeCollectionId === collectionId) {
+      setActiveCollectionId(remaining[0].id);
+    }
   };
 
   const handleUpdateOverlay = (id: string, patch: Partial<OverlayLayer>) => {
@@ -1496,7 +1573,7 @@ export default function App() {
 
               {studioTool === 'scenes' && (
                 <SceneEditorView
-                  scenes={scenes}
+                  scenes={scenesInActiveCollection}
                   overlays={overlays}
                   activeStream={activeStream}
                   activeSceneId={activeSceneId}
@@ -1504,6 +1581,8 @@ export default function App() {
                   activePortraitSceneId={activePortraitSceneId}
                   activePresetId={activePresetId}
                   savedProfiles={savedProfiles}
+                  sceneCollections={sceneCollections}
+                  activeCollectionId={activeCollectionId}
                   onSelectSceneLive={handleSelectScene}
                   onCreateScene={handleCreateScene}
                   onDuplicateScene={handleDuplicateScene}
@@ -1516,6 +1595,9 @@ export default function App() {
                   onSaveProfile={handleSaveProfile}
                   onLoadProfile={handleLoadProfile}
                   onDeleteProfile={handleDeleteProfile}
+                  onSwitchCollection={handleSwitchCollection}
+                  onCreateCollection={handleCreateCollection}
+                  onDeleteCollection={handleDeleteCollection}
                   onNavigate={navigateByStudioId}
                 />
               )}

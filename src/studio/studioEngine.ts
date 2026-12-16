@@ -193,6 +193,38 @@ export type DestinationConnectionState =
   | 'UNSUPPORTED_IN_BROWSER'
   | 'ERROR';
 
+/* ───────────────────── LOW LATENCY MODE TYPES ───────────────────── */
+
+export type LowLatencyMode = 'OFF' | 'LL_HLS' | 'SRT';
+
+export interface SrtConfig {
+  mode: 'CALLER' | 'LISTENER' | 'RENDEZVOUS';
+  host: string;
+  port: number;
+  latencyMs: number; // 20-2000ms
+  passphrase?: string; // AES-128/256 encryption
+  streamId?: string;
+}
+
+export interface LlHlsConfig {
+  segmentDurationSec: 1 | 2 | 4;
+  targetLatencyMs: number; // 2000-10000ms
+  partDurationMs: number; // 200-1000ms
+  playlistType: 'EVENT' | 'VOD';
+  hlsVersion: 7 | 8;
+}
+
+export interface LowLatencyConfig {
+  mode: LowLatencyMode;
+  srt?: SrtConfig;
+  llHls?: LlHlsConfig;
+  // Fallback to standard RTMP if LL fails
+  fallbackToRtmp: boolean;
+  rtmpUrl: string;
+}
+
+/* ───────────────────── STREAM DESTINATION ───────────────────── */
+
 export interface StreamDestination {
   id: string;
   platform: DestinationPlatform;
@@ -212,6 +244,8 @@ export interface StreamDestination {
   customHeight?: number;
   customKeyframeIntervalSec?: 1 | 2 | 4;
   customRateControl?: 'CBR' | 'VBR';
+  // Low Latency Mode
+  lowLatencyConfig?: LowLatencyConfig;
   selected: boolean;
   status: DestinationConnectionState;
   statusDetail: string;
@@ -506,6 +540,58 @@ export function switchSceneCollection(
   }));
 }
 
+export function addSceneToCollection(
+  collections: ReadonlyArray<SceneCollection>,
+  collectionId: string,
+  sceneId: string,
+): SceneCollection[] {
+  return collections.map((c) =>
+    c.id === collectionId && !c.sceneIds.includes(sceneId)
+      ? { ...c, sceneIds: [...c.sceneIds, sceneId] }
+      : c,
+  );
+}
+
+export function removeSceneFromCollection(
+  collections: ReadonlyArray<SceneCollection>,
+  collectionId: string,
+  sceneId: string,
+): SceneCollection[] {
+  return collections.map((c) =>
+    c.id === collectionId
+      ? { ...c, sceneIds: c.sceneIds.filter((id) => id !== sceneId) }
+      : c,
+  );
+}
+
+export function getScenesInCollection(
+  scenes: ReadonlyArray<StudioScene>,
+  collections: ReadonlyArray<SceneCollection>,
+  collectionId: string,
+): StudioScene[] {
+  const collection = collections.find((c) => c.id === collectionId);
+  if (!collection) return [];
+  return scenes.filter((s) => collection.sceneIds.includes(s.id));
+}
+
+export function getActiveCollection(
+  collections: ReadonlyArray<SceneCollection>,
+): SceneCollection | undefined {
+  return collections.find((c) => c.isActive);
+}
+
+export function renameSceneCollection(
+  collections: ReadonlyArray<SceneCollection>,
+  collectionId: string,
+  newName: string,
+): SceneCollection[] {
+  const trimmed = newName.trim();
+  if (!trimmed) return [...collections];
+  return collections.map((c) =>
+    c.id === collectionId ? { ...c, name: trimmed } : c,
+  );
+}
+
 export interface VideoStudioConfig {
   colorSpace: 'BT709_SDR' | 'BT2020_HLG';
   keyframeIntervalSec: 1 | 2 | 4;
@@ -752,6 +838,11 @@ export const INITIAL_DESTINATIONS: StreamDestination[] = [
     height: 1080,
     fps: 60,
     bitrateKbps: 6000,
+    lowLatencyConfig: {
+      mode: 'OFF',
+      fallbackToRtmp: true,
+      rtmpUrl: 'rtmps://a.rtmp.youtube.com/live2',
+    },
     selected: true,
     status: 'IDLE',
     statusDetail: 'Ready for native Android RTMP transport',
@@ -770,6 +861,11 @@ export const INITIAL_DESTINATIONS: StreamDestination[] = [
     height: 1920,
     fps: 30,
     bitrateKbps: 4200,
+    lowLatencyConfig: {
+      mode: 'OFF',
+      fallbackToRtmp: true,
+      rtmpUrl: 'rtmps://a.rtmp.youtube.com/live2',
+    },
     selected: true,
     status: 'IDLE',
     statusDetail: 'Ready (dedicated portrait encoder)',
@@ -788,6 +884,11 @@ export const INITIAL_DESTINATIONS: StreamDestination[] = [
     height: 1080,
     fps: 60,
     bitrateKbps: 6000,
+    lowLatencyConfig: {
+      mode: 'OFF',
+      fallbackToRtmp: true,
+      rtmpUrl: 'rtmps://live-api-s.facebook.com:443/rtmp/',
+    },
     selected: false,
     status: 'IDLE',
     statusDetail: 'Shares 1080p60 landscape encoder when enabled',
@@ -806,6 +907,11 @@ export const INITIAL_DESTINATIONS: StreamDestination[] = [
     height: 720,
     fps: 30,
     bitrateKbps: 3200,
+    lowLatencyConfig: {
+      mode: 'OFF',
+      fallbackToRtmp: true,
+      rtmpUrl: 'rtmp://ingest.example.net/live',
+    },
     selected: false,
     status: 'IDLE',
     statusDetail: 'Stream key required in Android Keystore',

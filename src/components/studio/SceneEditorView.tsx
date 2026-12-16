@@ -12,6 +12,7 @@ import {
   LayoutGrid,
   Monitor,
   Music,
+  Minus,
   Plus,
   Radio,
   Save,
@@ -68,6 +69,8 @@ interface SceneEditorViewProps {
   onSwitchCollection: (collectionId: string) => void;
   onCreateCollection: (name: string) => void;
   onDeleteCollection: (collectionId: string) => void;
+  onAddSceneToCollection: (collectionId: string, sceneId: string) => void;
+  onRemoveSceneFromCollection: (collectionId: string, sceneId: string) => void;
   onNavigate: (nav: StudioNavId) => void;
 }
 
@@ -107,6 +110,8 @@ export const SceneEditorView: React.FC<SceneEditorViewProps> = ({
   onSwitchCollection,
   onCreateCollection,
   onDeleteCollection,
+  onAddSceneToCollection,
+  onRemoveSceneFromCollection,
   onNavigate,
 }) => {
   const [selectedSceneId, setSelectedSceneId] = useState<string>(activeSceneId);
@@ -128,6 +133,11 @@ export const SceneEditorView: React.FC<SceneEditorViewProps> = ({
   const prevSceneCountRef = useRef<number>(scenes.length);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const collectionsDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Get active collection and check scene membership
+  const activeCollection = sceneCollections.find((c) => c.id === activeCollectionId);
+  const isSceneInActiveCollection = (sceneId: string) =>
+    activeCollection?.sceneIds.includes(sceneId) ?? false;
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -597,6 +607,28 @@ export const SceneEditorView: React.FC<SceneEditorViewProps> = ({
                           aria-label={`Delete ${scene.name}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      {activeCollection && !isSceneInActiveCollection(scene.id) && (
+                        <button
+                          type="button"
+                          onClick={() => onAddSceneToCollection(activeCollectionId, scene.id)}
+                          className="rounded-md border border-[#84CC16]/50 bg-[#84CC16]/15 px-2 py-1.5 text-[11px] font-semibold text-[#84CC16] hover:bg-[#84CC16]/30 cursor-pointer"
+                          title="Add to active collection"
+                          aria-label={`Add ${scene.name} to ${activeCollection.name}`}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      {activeCollection && isSceneInActiveCollection(scene.id) && (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveSceneFromCollection(activeCollectionId, scene.id)}
+                          className="rounded-md border border-[#F59E0B]/50 bg-[#F59E0B]/15 px-2 py-1.5 text-[11px] font-semibold text-[#FDE68A] hover:bg-[#F59E0B]/30 cursor-pointer"
+                          title="Remove from active collection"
+                          aria-label={`Remove ${scene.name} from ${activeCollection.name}`}
+                        >
+                          <Minus className="h-3.5 w-3.5" />
                         </button>
                       )}
                     </div>

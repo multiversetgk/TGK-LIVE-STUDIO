@@ -1,5 +1,7 @@
 import {
   DestinationConnectionState,
+  LowLatencyConfig,
+  LowLatencyMode,
   OutputOrientation,
   PipelineAllocation,
   StreamDestination,
@@ -130,6 +132,12 @@ export function percentToTailwindWidthClass(percent: number): string {
  * - YouTube B (Portrait 9:16, 1080x1920@30) + Custom RTMP (Portrait 9:16, 1080x1920@30) -> Shared Encoder #2
  * Total: 4 simultaneous platform outputs packed into 2 hardware MediaCodec encoders.
  */
+const defaultLowLatencyConfig = (rtmpUrl: string): LowLatencyConfig => ({
+  mode: 'OFF' as LowLatencyMode,
+  fallbackToRtmp: true,
+  rtmpUrl,
+});
+
 export function createFourPlatformMixedPreset(): StreamDestination[] {
   return [
     {
@@ -144,6 +152,7 @@ export function createFourPlatformMixedPreset(): StreamDestination[] {
       height: 1080,
       fps: 60,
       bitrateKbps: 6000,
+      lowLatencyConfig: defaultLowLatencyConfig('rtmps://a.rtmp.youtube.com/live2'),
       selected: true,
       status: 'DISCONNECTED',
       statusDetail: 'Ready · Shares 16:9 1080p60 encoder with Facebook Page',
@@ -162,6 +171,7 @@ export function createFourPlatformMixedPreset(): StreamDestination[] {
       height: 1920,
       fps: 30,
       bitrateKbps: 4200,
+      lowLatencyConfig: defaultLowLatencyConfig('rtmps://a.rtmp.youtube.com/live2'),
       selected: true,
       status: 'DISCONNECTED',
       statusDetail: 'Ready · Shares 9:16 1080p30 encoder with Custom RTMP',
@@ -180,6 +190,7 @@ export function createFourPlatformMixedPreset(): StreamDestination[] {
       height: 1080,
       fps: 60,
       bitrateKbps: 6000,
+      lowLatencyConfig: defaultLowLatencyConfig('rtmps://live-api-s.facebook.com:443/rtmp/'),
       selected: true,
       status: 'DISCONNECTED',
       statusDetail: 'Ready · Shares 16:9 1080p60 encoder with YouTube A',
@@ -198,6 +209,7 @@ export function createFourPlatformMixedPreset(): StreamDestination[] {
       height: 1920,
       fps: 30,
       bitrateKbps: 4200,
+      lowLatencyConfig: defaultLowLatencyConfig('rtmps://ingest.vertical-relay.example:443/live'),
       selected: true,
       status: 'DISCONNECTED',
       statusDetail: 'Ready · Shares 9:16 1080p30 encoder with YouTube B',

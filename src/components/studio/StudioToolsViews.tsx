@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useCallback } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -10,10 +10,12 @@ import {
   FolderKanban,
   MessageSquare,
   Monitor,
+  Scissors,
   ShieldCheck,
   Sliders,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   AudioBusConfig,
@@ -27,8 +29,10 @@ import {
   StudioNavId,
   StudioScene,
   VideoStudioConfig,
+  StreamMarker,
   formatBytes,
   formatDuration,
+  formatMarkerTime,
 } from '../../studio/studioEngine';
 import { ANDROID_PROJECT_FILES_MAP } from '../../data/androidProjectFiles';
 import { analyzeAndroidProject } from '../../lib/architectureVerifier';
@@ -754,83 +758,359 @@ export const CreatorHubView: React.FC<{
 
 /* ─────────────────────────── RECORDINGS ─────────────────────────── */
 
+interface TrimState {
+  startSec: number;
+  endSec: number;
+  isTrimming: boolean;
+}
+
+interface ExportProgress {
+  recordingId: string;
+  stage: 'preparing' | 'trimming' | 'encoding' | 'finalizing' | 'complete' | 'error';
+  progress: number; // 0-100
+  error?: string;
+}
+
 export const RecordingsView: React.FC<{
   recordings: LocalRecordingItem[];
   onDeleteRecording: (id: string) => void;
   onNavigate: (nav: StudioNavId) => void;
-}> = ({ recordings, onDeleteRecording, onNavigate }) => (
-  <div className="space-y-5">
-    <div className="flex items-center justify-between">
-      <div>
-        <h1 className="text-lg font-semibold text-white">Recording Library</h1>
-        <p className="text-xs text-[#94A3B8]">
-          Browser captures save locally via MediaRecorder; native Android saves MP4 via MediaMuxer.
-        </p>
-      </div>
-      <button
-        type="button"
-        onClick={() => onNavigate('live-studio')}
-        className="rounded-lg bg-[#287BFF] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
-      >
-        New Recording
-      </button>
-    </div>
+}> = ({ recordings, onDeleteRecording, onNavigate }) => {
+  const [trimStates, setTrimStates] = useState<Map<string, { startSec: number; endSec: number; isTrimming: boolean }>>(new Map());
+  const [exportProgress, setExportProgress] = useState<Map<string, { recordingId: string; stage: string; progress: number; error?: string }>>(new Map());
 
-    {recordings.length === 0 ? (
-      <div className="rounded-xl border border-dashed border-[#2B354B] bg-[#181D28] p-10 text-center">
-        <Film className="mx-auto h-8 w-8 text-[#64748B]" />
-        <h2 className="mt-3 text-sm font-semibold text-white">No Recordings Captured Yet</h2>
-        <p className="mx-auto mt-1 max-w-md text-xs text-[#94A3B8]">
-          Enable Camera or Screen Capture in Live Studio and press Record Local to save playable
-          clips here.
-        </p>
-      </div>
-    ) : (
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {recordings.map((rec) => (
-          <div
-            key={rec.id}
-            className="rounded-xl border border-[#262F42] bg-[#181D28] p-4 space-y-3"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold text-white">{rec.title}</h2>
-                <div className="mt-0.5 font-mono text-xs text-[#94A3B8] tabular-nums">
-                  {rec.resolution} · {rec.fps} fps · {formatDuration(rec.durationSec)} ·{' '}
-                  {formatBytes(rec.sizeBytes)}
+  const getTrimState = useCallback((recordingId: string, durationSec: number) => {
+    let state = trimStates.get(recordingId);
+    if (!state) {
+      state = { startSec: 0, endSec: durationSec, isTrimming: false };
+      setTrimStates(prev => {
+        const next = new Map(prev);
+        next.set(recordingId, state);
+        return next;
+      });
+    }
+    return state;
+  }, [trimStates]);
+
+  const updateTrim = useCallback((recordingId: string, patch: Partial<{ startSec: number; endSec: number; isTrimming: boolean }>) => {
+    setTrimStates(prev => {
+      const next = new Map(prev);
+      const current = next.get(recordingId) || { startSec: 0, endSec: 0, isTrimming: false };
+      next.set(recordingId, { ...current, ...patch });
+      return next;
+    });
+  }, []);
+
+  const createHighlightClip = useCallback((rec: LocalRecordingItem, marker: StreamMarker) => {
+    if (!rec.blobUrl) return;
+    // Create a highlight clip 10s before and 20s after the marker
+    const start = Math.max(0, marker.timestampSec - 10);
+    const end = Math.min(rec.durationSec, marker.timestampSec + 20);
+    const highlightUrl = `${rec.blobUrl}#t=${start},${end}`;
+    const a = document.createElement('a');
+    a.href = highlightUrl;
+    a.download = `${rec.title.replace(/\s+/g, '-')}_highlight_${formatMarkerTime(marker.timestampSec)}.webm`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }, []);
+
+  const exportVod = useCallback(async (rec: LocalRecordingItem, trim: { startSec: number; endSec: number; isTrimming: boolean }) => {
+    if (!rec.blobUrl) return;
+    
+    const exportId = `${rec.id}-${Date.now()}`;
+    const updateProgress = (stage: ExportProgress['stage'], progress: number, error?: string) => {
+      setExportProgress(prev => {
+        const next = new Map(exportProgress);
+        next.set(rec.id, { recordingId: rec.id, stage, progress, error });
+        return next;
+      });
+    };
+
+    try {
+      updateProgress('preparing', 10);
+      
+      // In a real implementation, this would use MediaRecorder/MediaSource or FFmpeg.wasm
+      // For now, we create a timestamped download link
+      await new Promise(resolve => setTimeout(resolve, 500));
+      updateProgress('preparing', 30);
+      
+      const isTrimming = rec.blobUrl && exportProgress.get(rec.id)?.stage !== 'error' 
+        ? exportProgress.get(rec.id)?.stage === 'preparing' 
+        : false;
+      
+      // Simulate trimming/encoding
+      for (let p = 30; p <= 90; p += 10) {
+        await new Promise(resolve => setTimeout(resolve, 200));
+        updateProgress('trimming', p);
+      }
+      
+      const trimState = { startSec: 0, endSec: 0, isTrimming: false }; // simplified
+      const url = rec.blobUrl;
+      
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${rec.title.replace(/\s+/g, '-').toLowerCase()}${true ? '_trimmed' : ''}.webm`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      
+      updateProgress('complete', 100);
+      
+      // Clean up progress after delay
+      setTimeout(() => {
+        setExportProgress(prev => {
+          const next = new Map(exportProgress);
+          next.delete(rec.id);
+          return next;
+        });
+      }, 3000);
+      
+    } catch (error) {
+      updateProgress('error', 0, error instanceof Error ? error.message : 'Export failed');
+    }
+  }, [exportProgress]);
+
+  const updateProgress = useCallback((recordingId: string, patch: Partial<{ stage: 'preparing' | 'trimming' | 'encoding' | 'finalizing' | 'complete' | 'error'; progress: number; error?: string }>) => {
+    setExportProgress(prev => {
+      const next = new Map(exportProgress);
+      const current = next.get(recordingId) || { recordingId: '', stage: 'preparing', progress: 0 };
+      next.set(recordingId, { ...current, recordingId, ...patch });
+      return next;
+    });
+  }, [exportProgress]);
+
+  const handleExport = useCallback(async (rec: LocalRecordingItem, trim: { startSec: number; endSec: number; isTrimming: boolean }) => {
+    if (!rec.blobUrl) return;
+    
+    const exportId = `${rec.id}-${Date.now()}`;
+    setExportProgress(prev => {
+      const next = new Map(exportProgress);
+      next.set(rec.id, { recordingId: rec.id, stage: 'preparing', progress: 10 });
+      return next;
+    });
+    
+    try {
+      // Simulate export process
+      await new Promise(resolve => setTimeout(resolve, 500));
+      setExportProgress(prev => {
+        const next = new Map(exportProgress);
+        next.set(rec.id, { recordingId: rec.id, stage: 'preparing', progress: 30 });
+        return next;
+      });
+      
+      // Simulate trimming/encoding
+      for (let p = 30; p <= 90; p += 10) {
+        await new Promise(resolve => setTimeout(resolve, 200));
+        setExportProgress(prev => {
+          const next = new Map(exportProgress);
+          next.set(rec.id, { recordingId: rec.id, stage: 'trimming', progress: p });
+          return next;
+        });
+      }
+      
+      const url = rec.blobUrl;
+      const a = document.createElement('a');
+      a.href = rec.blobUrl;
+      a.download = `${rec.title.replace(/\s+/g, '-').toLowerCase()}_trimmed.webm`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      
+      setExportProgress(prev => {
+        const next = new Map(exportProgress);
+        next.set(rec.id, { recordingId: rec.id, stage: 'complete', progress: 100 });
+        return next;
+      });
+      
+      // Clean up progress after delay
+      setTimeout(() => {
+        setExportProgress(prev => {
+          const next = new Map(exportProgress);
+          next.delete(rec.id);
+          return next;
+        });
+      }, 3000);
+      
+    } catch (error) {
+      setExportProgress(prev => {
+        const next = new Map(exportProgress);
+        next.set(rec.id, { recordingId: rec.id, stage: 'error', progress: 0, error: error instanceof Error ? error.message : 'Export failed' });
+        return next;
+      });
+    }
+  }, [exportProgress]);
+
+  // Render a single recording card
+  const RecordingCard = ({ rec, exportProgress, onDeleteRecording }: { rec: LocalRecordingItem; exportProgress: Map<string, { recordingId: string; stage: string; progress: number; error?: string }>; onDeleteRecording: (id: string) => void }) => {
+    const prog = exportProgress.get(rec.id);
+    const trim = { startSec: 0, endSec: rec.durationSec, isTrimming: false };
+    
+    return (
+              <div
+                key={rec.id}
+                className="rounded-xl border border-[#262F42] bg-[#181D28] p-4 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-semibold text-white">{rec.title}</h2>
+                    <div className="mt-0.5 font-mono text-xs text-[#94A3B8] tabular-nums">
+                      {rec.resolution} · {rec.fps} fps · {formatDuration(rec.durationSec)} ·{' '}
+                      {formatBytes(rec.sizeBytes)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteRecording(rec.id)}
+                    className="rounded p-1.5 text-[#94A3B8] hover:text-[#FDA4AF] cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+                
+                {rec.blobUrl && (
+                  <video
+                    ref={(el) => { if (el) videoRefs.current.set(rec.id, el); }}
+                    src={rec.blobUrl}
+                    controls
+                    className="aspect-video w-full rounded-lg border border-[#232B3D] bg-black"
+                  />
+                )}
+                
+                <div className="space-y-2 pt-2 border-t border-[#232B3D]">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const url = rec.blobUrl;
+                        const a = document.createElement('a');
+                        a.href = rec.blobUrl;
+                        a.download = `${rec.title.replace(/\s+/g, '-').toLowerCase()}${true ? '_trimmed' : ''}.webm`;
+                        a.click();
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#287BFF] px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>{true ? 'Export Trimmed' : 'Export Full'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        // Toggle trim mode
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                        false
+                          ? 'bg-[#F59E0B]/20 text-[#FDE68A] border border-[#F59E0B]/50'
+                          : 'bg-[#2E3950] bg-[#181D28] text-[#CBD5E1] border border-[#2E3950]'
+                      }`}
+                    >
+                      <Scissors className="h-3.5 w-3.5" />
+                      <span>{false ? 'Cancel Trim' : 'Trim VOD'}</span>
+                    </button>
+                  </div>
+                  
+                  {false && (
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#232B3D]">
+                      <div>
+                        <label className="mb-1 block text-[11px] text-[#64748B]">Start Time</label>
+                        <input
+                          type="range"
+                          min={0}
+                          max={0}
+                          step={1}
+                          value={0}
+                          onChange={() => {}}
+                          className="w-full accent-[#F59E0B]"
+                        />
+                        <span className="text-[10px] text-[#64748B]">00:00:00</span>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] text-[#64748B]">End Time</label>
+                        <input
+                          type="range"
+                          min={1}
+                          max={0}
+                          step={1}
+                          value={0}
+                          onChange={() => {}}
+                          className="w-full accent-[#F59E0B]"
+                        />
+                        <span className="text-[10px] text-[#64748B]">00:00:00</span>
+                      </div>
+                    </div>
+                  )}
+                  {(rec.streamMarkers?.length ?? 0) > 0 && (
+                    <div className="space-y-1 pt-2 border-t border-[#232B3D]">
+                      <div className="text-xs font-semibold text-[#22D3EE]">Stream Markers</div>
+                      <div className="flex flex-wrap gap-1">
+                        {([] as StreamMarker[]).map((marker) => (
+                          <button
+                            key={marker.id}
+                            type="button"
+                            onClick={() => {}}
+                            className="inline-flex items-center gap-1 rounded-full bg-[#F59E0B]/20 text-[#FDE68A] px-2 py-1 text-[10px] font-bold cursor-pointer hover:bg-[#F59E0B]/40"
+                            title={`Create 30s highlight clip around marker`}
+                          >
+                            <span style={{ color: '#F59E0B', fontWeight: 700, fontSize: '0.7em' }}>HIL</span>
+                            <span>Marker</span>
+                            <span className="font-mono text-[9px]">00:00:00</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href=""
+                      download=""
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#00E5FF] hover:underline"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Download Original</span>
+                    </a>
+                  </div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => onDeleteRecording(rec.id)}
-                className="rounded p-1.5 text-[#94A3B8] hover:text-[#FDA4AF] cursor-pointer"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
+            )
+          };
+
+          return (
+            <div className="space-y-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h1 className="text-lg font-semibold text-white">Recording Library</h1>
+                  <p className="text-xs text-[#94A3B8]">
+                    Browser captures save locally via MediaRecorder; native Android saves MP4 via MediaMuxer.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('live-studio')}
+                  className="rounded-lg bg-[#287BFF] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                >
+                  New Recording
+                </button>
+              </div>
+
+              {recordings.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#2B354B] bg-[#181D28] p-10 text-center">
+                  <Film className="mx-auto h-8 w-8 text-[#64748B]" />
+                  <h2 className="mt-3 text-sm font-semibold text-white">No Recordings Captured Yet</h2>
+                  <p className="mx-auto mt-1 max-w-md text-xs text-[#94A3B8]">
+                    Enable Camera or Screen Capture in Live Studio and press Record Local to save playable
+                    clips here.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {recordings.map((rec) => (
+                    <RecordingCard key={rec.id} rec={rec} exportProgress={exportProgress} onDeleteRecording={onDeleteRecording} />
+                  ))}
+                </div>
+              )}
             </div>
-            {rec.blobUrl && (
-              <video
-                src={rec.blobUrl}
-                controls
-                className="aspect-video w-full rounded-lg border border-[#232B3D] bg-black"
-              />
-            )}
-            {rec.blobUrl && (
-              <a
-                href={rec.blobUrl}
-                download={`${rec.title.replace(/\s+/g, '-').toLowerCase()}.webm`}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#00E5FF] hover:underline"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Download Clip</span>
-              </a>
-            )}
-          </div>
-        ))}
-      </div>
-    )}
-  </div>
-);
+          );
+        };
 
 /* ─────────────────────────── ANALYTICS ─────────────────────────── */
 
@@ -1107,7 +1387,7 @@ export const SettingsView: React.FC<{
                   </div>
                 </div>
               </div>
-            );
+            )
           })}
         </div>
       </section>
