@@ -18,6 +18,7 @@ sealed interface TgkRoute {
     // Dedicated Studio & Broadcast Feature Destinations
     @Serializable data object LiveStudio : TgkRoute
     @Serializable data object StreamSetup : TgkRoute
+    @Serializable data object StreamEnded : TgkRoute
     @Serializable data object GamingScreencast : TgkRoute
     @Serializable data object Multistream : TgkRoute
     @Serializable data object Audio : TgkRoute
