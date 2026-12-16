@@ -103,6 +103,24 @@ fun LiveStudioScreen(
     val liveCount = state.liveStreamOutputCount
     val micActivityFraction = ((state.micLevelDbfs + 60f) / 60f).coerceIn(0f, 1f)
     val visibleOverlays = state.overlayLayers.filter { it.visible }
+    var showMixer by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (showMixer) {
+        AudioMixerSheet(
+            audio = state.audio,
+            micLevelDbfs = state.micLevelDbfs,
+            live = state.isStreamingLive,
+            onSelectMic = viewModel::selectMicrophone,
+            onMicVolume = viewModel::setMicVolume,
+            onGameVolume = viewModel::setGameAudioVolume,
+            onToggleMicMute = viewModel::toggleMicMute,
+            onNoiseSuppression = viewModel::setNoiseSuppression,
+            onAvSync = viewModel::setAvSync,
+            onMonitor = viewModel::setMonitoring,
+            onOverlays = { showMixer = false; onNavigate(TgkRoute.Overlays) },
+            onScenes = { showMixer = false; onNavigate(TgkRoute.Scenes) },
+            onDismiss = { showMixer = false },
+        )
+    }
     var showWebDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showSceneEditor by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     if (showWebDialog) {
@@ -247,6 +265,25 @@ fun LiveStudioScreen(
                                 )
                             }
                         }
+                    }
+                    var showDest by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    OutlinedButton(onClick = { showDest = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(TgkI18n.t("Channels & stream info", "Channels aur stream info"), color = TgkPalette.NeonCyan)
+                    }
+                    if (showDest) {
+                        DestinationsSheet(
+                            accounts = acct.accounts,
+                            form = form,
+                            qualityLabel = "${minOf(state.controls.resolution.width, state.controls.resolution.height)}p${state.controls.fps}",
+                            locked = acct.sessions.isNotEmpty(),
+                            onToggle = viewModel::toggleLiveAccount,
+                            onTitle = viewModel::setLiveTitle,
+                            onDescription = viewModel::setLiveDescription,
+                            onPrivacy = viewModel::setLivePrivacy,
+                            onAddRtmp = { showDest = false; onNavigate(TgkRoute.Multistream) },
+                            onDismiss = { showDest = false },
+                            onPickThumbnail = { pickThumb.launch("image/*") },
+                        )
                     }
                     if (acct.accounts.isEmpty()) {
                         Text(
@@ -1129,6 +1166,9 @@ fun LiveStudioScreen(
                             }
                         }
 
+                        OutlinedButton(onClick = { showMixer = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text(TgkI18n.t("Open Audio Mixer", "Audio Mixer kholo"), color = TgkPalette.NeonCyan)
+                        }
                         Text(
                             text = "Microphone Volume: ${micBus?.volumePercent ?: 100}% (${"%.1f".format(micBus?.rmsDbfs ?: -96f)} dBFS)",
                             style = MaterialTheme.typography.bodySmall,

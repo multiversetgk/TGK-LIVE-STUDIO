@@ -349,12 +349,7 @@ class LiveStudioViewModel @Inject constructor(
                         else -> Unit
                     }
                     // Stream Setup writes the output choice (16:9 / 9:16 / dual) into the same prefs.
-                    _liveForm.update {
-                        it.copy(
-                            alsoVertical = gamePrefs.getBoolean("lf_vertical", false),
-                            portraitOnly = gamePrefs.getBoolean("lf_portrait_only", false),
-                        )
-                    }
+                    _liveForm.value = loadLiveForm()
                 }
             }
         }
@@ -558,6 +553,17 @@ class LiveStudioViewModel @Inject constructor(
     fun setGameAudioVolume(volumePercent: Int) {
         audioMixerEngine.setBusVolume(AudioStudioState.BUS_INTERNAL_AUDIO, volumePercent)
         masterCapture.setGameVolumePercent(volumePercent)
+    }
+
+    fun setNoiseSuppression(on: Boolean) {
+        audioMixerEngine.updateBusDsp(AudioStudioState.BUS_MICROPHONE) { it.copy(noiseSuppressionEnabled = on) }
+    }
+
+    fun setAvSync(ms: Int) = audioMixerEngine.setAvSyncOffsetMs(ms)
+
+    fun setMonitoring(on: Boolean) {
+        val res = audioMixerEngine.setMonitoringEnabled(on)
+        if (res is TgkResult.Failure) controls.update { it.copy(statusNotice = res.error.userMessage) }
     }
 
     fun toggleMicMute() {
