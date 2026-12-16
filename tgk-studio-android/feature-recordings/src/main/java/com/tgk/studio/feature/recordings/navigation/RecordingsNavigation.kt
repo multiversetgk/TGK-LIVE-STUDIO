@@ -1,35 +1,57 @@
 package com.tgk.studio.feature.recordings.navigation
 
-import com.tgk.studio.core.i18n.TgkI18n
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.text.format.Formatter
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -37,9 +59,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.tgk.studio.core.i18n.TgkI18n
+import com.tgk.studio.core.ui.components.PrismGlassCard
+import com.tgk.studio.core.ui.components.PrismPillChip
 import com.tgk.studio.core.ui.navigation.StudioLayoutMode
 import com.tgk.studio.core.ui.navigation.TgkRoute
-import com.tgk.studio.core.ui.theme.TgkPalette
+import com.tgk.studio.core.ui.theme.Prism
 import com.tgk.studio.feature.recordings.RecordingItem
 import com.tgk.studio.feature.recordings.RecordingsViewModel
 import java.text.SimpleDateFormat
@@ -52,6 +77,9 @@ fun NavGraphBuilder.recordingsScreen(layoutMode: StudioLayoutMode) {
     }
 }
 
+private enum class LibraryTab { RECORDINGS, CLIPS, STORAGE }
+
+/** "Studio Library": recordings, overlay/clip assets and storage, in the TGK dark-prism style. */
 @Composable
 fun RecordingsScreen(
     layoutMode: StudioLayoutMode,
@@ -61,113 +89,237 @@ fun RecordingsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<RecordingItem?>(null) }
+    var tab by remember { mutableStateOf(LibraryTab.RECORDINGS) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(TgkPalette.Background)
-            .padding(pad),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .background(Prism.ObsidianBg)
+            .padding(horizontal = pad),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "Local MP4 Recordings",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = TgkPalette.TextPrimary,
-                    fontWeight = FontWeight.Bold,
+                    TgkI18n.t("Studio Library", "Studio Library"),
+                    color = Prism.TextPrimary,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 24.sp,
+                    modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = TgkI18n.t("Add \"Local MP4 Record\" in Live Studio > Multi-Output and tap Go Live; an MP4 of the same quality as the stream is saved here.", "Live Studio > Multi-Output me \"Local MP4 Record\" add karo aur Go Live dabao; stream ke saath same quality ki MP4 file yahan save hoti hai."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TgkPalette.TextSecondary,
-                )
-                Text(
-                    text = "Used: ${Formatter.formatShortFileSize(context, state.totalBytes)} · Free: ${Formatter.formatShortFileSize(context, state.freeBytes)} · ${state.items.size} files",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TgkPalette.NeonCyan,
-                )
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(Prism.NeonLime).padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Outlined.SportsEsports, null, tint = Prism.ObsidianBg, modifier = Modifier.size(18.dp))
+                    Text("TGK STUDIO", color = Prism.ObsidianBg, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                }
             }
         }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrismPillChip(TgkI18n.t("Recordings", "Recordings"), tab == LibraryTab.RECORDINGS, { tab = LibraryTab.RECORDINGS }, icon = Icons.Outlined.Videocam)
+                PrismPillChip(TgkI18n.t("Overlays & Clips", "Overlays & Clips"), tab == LibraryTab.CLIPS, { tab = LibraryTab.CLIPS }, icon = Icons.Outlined.Layers)
+                PrismPillChip(TgkI18n.t("Storage", "Storage"), tab == LibraryTab.STORAGE, { tab = LibraryTab.STORAGE }, icon = Icons.Outlined.Storage)
+            }
+        }
+        item { StorageCard(state.deviceTotalBytes, state.freeBytes, state.totalBytes, onClean = viewModel::cleanCache) }
 
-        if (state.items.isEmpty() && !state.loading) {
-            item {
-                Surface(
-                    color = TgkPalette.SurfacePanel,
-                    border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(TgkI18n.t("No recordings yet", "Abhi koi recording nahi hai"), style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary)
+        when (tab) {
+            LibraryTab.RECORDINGS -> {
+                item {
+                    Text(
+                        "${TgkI18n.t("RECENT RECORDINGS", "HAAL KI RECORDINGS")} (${state.items.size})",
+                        color = Prism.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp,
+                    )
+                }
+                if (state.items.isEmpty() && !state.loading) {
+                    item {
+                        PrismGlassCard(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(TgkI18n.t("No recordings yet", "Abhi koi recording nahi hai"), color = Prism.TextPrimary, fontWeight = FontWeight.Bold)
+                                Text(
+                                    TgkI18n.t(
+                                        "Add \"Local MP4 Record\" in Live Studio > Multi-Output and tap Go Live; an MP4 of the same quality as the stream is saved here. The file is finalized when you stop.",
+                                        "Live Studio > Multi-Output me \"Local MP4 Record\" add karo aur Go Live dabao; stream jaisi quality ki MP4 yahan save hoti hai. Stop karne par file final hoti hai.",
+                                    ),
+                                    color = Prism.TextSecondary, fontSize = 13.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+                items(state.items, key = { it.file.absolutePath }) { item ->
+                    RecordingCard(
+                        item = item,
+                        thumb = { viewModel.thumbnail(item) },
+                        onPlay = { openFile(context, item, Intent.ACTION_VIEW) },
+                        onShare = { openFile(context, item, Intent.ACTION_SEND) },
+                        onDelete = { pendingDelete = item },
+                    )
+                }
+            }
+            LibraryTab.CLIPS -> item {
+                PrismGlassCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(TgkI18n.t("Overlays & Clips", "Overlays & Clips"), color = Prism.TextPrimary, fontWeight = FontWeight.Bold)
                         Text(
-                            TgkI18n.t("The file is finalized when you tap Stop All. Very short or empty files are removed automatically.", "Recording tab Stop All karne par file finalize hoti hai. Bahut chhoti ya khali files automatically hata di jaati hain."),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TgkPalette.TextSecondary,
+                            TgkI18n.t(
+                                "Overlay packs and highlight clips will appear here. For now, manage overlays in Studio > Overlays.",
+                                "Overlay packs aur highlight clips yahan dikhenge. Abhi overlays Studio > Overlays me manage karo.",
+                            ),
+                            color = Prism.TextSecondary, fontSize = 13.sp,
                         )
                     }
                 }
             }
-        }
-
-        items(state.items, key = { it.file.absolutePath }) { item ->
-            RecordingCard(
-                item = item,
-                onPlay = { openFile(context, item, Intent.ACTION_VIEW) },
-                onShare = { openFile(context, item, Intent.ACTION_SEND) },
-                onDelete = { pendingDelete = item },
-            )
+            LibraryTab.STORAGE -> item {
+                PrismGlassCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StorageLine(TgkI18n.t("Recordings", "Recordings"), Formatter.formatShortFileSize(context, state.totalBytes))
+                        StorageLine(TgkI18n.t("Temporary cache", "Temporary cache"), Formatter.formatShortFileSize(context, state.cacheBytes))
+                        StorageLine(TgkI18n.t("Free on device", "Device me khali"), Formatter.formatShortFileSize(context, state.freeBytes))
+                    }
+                }
+            }
         }
     }
 
     pendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Recording delete karein?") },
-            text = { Text(target.name) },
+            containerColor = Prism.GraphiteCard,
+            title = { Text(TgkI18n.t("Delete this recording?", "Recording delete karein?"), color = Prism.TextPrimary) },
+            text = { Text(target.name, color = Prism.TextSecondary) },
             confirmButton = {
-                TextButton(onClick = { viewModel.delete(target); pendingDelete = null }) { Text("Delete") }
+                TextButton(onClick = { viewModel.delete(target); pendingDelete = null }) { Text("Delete", color = Prism.BroadcastCrimson) }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel", color = Prism.TextSecondary) } },
         )
     }
 }
 
 @Composable
+private fun StorageLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = Prism.TextSecondary, fontSize = 14.sp)
+        Text(value, color = Prism.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun StorageCard(deviceTotal: Long, free: Long, recordings: Long, onClean: () -> Unit) {
+    val context = LocalContext.current
+    val used = (deviceTotal - free).coerceAtLeast(0L)
+    val fraction = if (deviceTotal > 0) (used.toFloat() / deviceTotal).coerceIn(0f, 1f) else 0f
+    PrismGlassCard(Modifier.fillMaxWidth(), isHighlighted = true) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Storage, null, tint = Prism.TextSecondary, modifier = Modifier.size(28.dp))
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(
+                        "${TgkI18n.t("Local Storage", "Local Storage")} • ${Formatter.formatShortFileSize(context, used)} ${TgkI18n.t("Used", "Use")}",
+                        color = Prism.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                    )
+                    Text(
+                        "${Formatter.formatShortFileSize(context, free)} ${TgkI18n.t("Free", "Khali")} • ${TgkI18n.t("Recordings", "Recordings")} ${Formatter.formatShortFileSize(context, recordings)}",
+                        color = Prism.TextSecondary, fontSize = 12.sp,
+                    )
+                }
+                Text(
+                    TgkI18n.t("Clean Cache", "Cache saaf"),
+                    color = Prism.NeonLime, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .border(1.dp, Prism.NeonLime.copy(alpha = 0.6f), RoundedCornerShape(50))
+                        .clickable(onClick = onClean)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                )
+            }
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color0F)) {
+                Box(Modifier.fillMaxWidth(fraction.coerceAtLeast(0.02f)).height(6.dp).clip(CircleShape).background(Prism.PrismCyan))
+            }
+        }
+    }
+}
+
+private val Color0F = androidx.compose.ui.graphics.Color(0xFF0D0F17)
+
+@Composable
 private fun RecordingCard(
     item: RecordingItem,
+    thumb: suspend () -> Bitmap?,
     onPlay: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
     val date = remember(item.modifiedMs) {
-        SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(item.modifiedMs))
+        SimpleDateFormat("MMM dd, yyyy • HH:mm", Locale.getDefault()).format(Date(item.modifiedMs))
     }
-    Surface(
-        color = TgkPalette.SurfacePanel,
-        border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(item.name, style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
-            Text(
-                "$date · ${formatDuration(item.durationMs)} · ${Formatter.formatShortFileSize(context, item.sizeBytes)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = TgkPalette.TextSecondary,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onPlay, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) {
-                    Text("Play", color = TgkPalette.NeonCyan)
+    val bitmap by produceState<Bitmap?>(null, item.file.absolutePath) { value = thumb() }
+    var menu by remember { mutableStateOf(false) }
+    PrismGlassCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                Modifier
+                    .width(150.dp)
+                    .height(90.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color0F)
+                    .border(1.dp, Prism.HairlineBorder, RoundedCornerShape(12.dp))
+                    .clickable(onClick = onPlay),
+                contentAlignment = Alignment.Center,
+            ) {
+                bitmap?.let {
+                    Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
-                OutlinedButton(onClick = onShare, border = BorderStroke(1.dp, TgkPalette.ElectricBlue)) {
-                    Text("Share", color = TgkPalette.ElectricBlue)
-                }
-                OutlinedButton(onClick = onDelete, border = BorderStroke(1.dp, TgkPalette.SignalCritical)) {
-                    Text("Delete", color = TgkPalette.SignalCritical)
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color(0x99000000)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Filled.PlayArrow, null, tint = Prism.TextPrimary) }
+                Text(
+                    formatDuration(item.durationMs),
+                    color = Prism.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(androidx.compose.ui.graphics.Color(0xB3000000))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(item.name.removeSuffix(".mp4"), color = Prism.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2)
+                Text(Formatter.formatShortFileSize(context, item.sizeBytes), color = Prism.TextSecondary, fontSize = 12.sp)
+                Text(date, color = Prism.TextSecondary, fontSize = 12.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.dp, Prism.HairlineBorder, RoundedCornerShape(10.dp))
+                            .clickable(onClick = onShare)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Share, null, tint = Prism.TextPrimary, modifier = Modifier.size(15.dp))
+                        Text("Share", color = Prism.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Box {
+                        Icon(
+                            Icons.Filled.MoreVert, null, tint = Prism.TextSecondary,
+                            modifier = Modifier.size(28.dp).clip(CircleShape).clickable { menu = true }.padding(3.dp),
+                        )
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text("Play") }, onClick = { menu = false; onPlay() })
+                            DropdownMenuItem(text = { Text("Delete", color = Prism.BroadcastCrimson) }, onClick = { menu = false; onDelete() })
+                        }
+                    }
                 }
             }
         }

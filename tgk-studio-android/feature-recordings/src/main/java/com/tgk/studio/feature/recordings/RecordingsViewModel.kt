@@ -29,6 +29,8 @@ data class RecordingsUiState(
     val items: List<RecordingItem> = emptyList(),
     val totalBytes: Long = 0,
     val freeBytes: Long = 0,
+    val deviceTotalBytes: Long = 0,
+    val cacheBytes: Long = 0,
     val loading: Boolean = true,
 )
 
@@ -59,6 +61,8 @@ class RecordingsViewModel @Inject constructor(
                     items = items,
                     totalBytes = items.sumOf { it.sizeBytes },
                     freeBytes = (if (dir.exists()) dir else context.filesDir).usableSpace,
+                    deviceTotalBytes = (if (dir.exists()) dir else context.filesDir).totalSpace,
+                    cacheBytes = dirSize(context.cacheDir),
                     loading = false,
                 )
             }
@@ -70,6 +74,33 @@ class RecordingsViewModel @Inject constructor(
         viewModelScope.launch {
             withContext(Dispatchers.IO) { item.file.delete() }
             refresh()
+        }
+    }
+
+    /** Deletes temporary files (thumbnails, caches). Recordings are never touched. */
+    fun cleanCache() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                context.cacheDir.listFiles()?.forEach { runCatching { it.deleteRecursively() } }
+            }
+            refresh()
+        }
+    }
+
+    private fun dirSize(f: File): Long =
+        if (f.isFile) f.length() else f.listFiles()?.sumOf { dirSize(it) } ?: 0L
+
+    /** Small preview frame of the video (null if it cannot be read). */
+    suspend fun thumbnail(item: RecordingItem): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+        val r = MediaMetadataRetriever()
+        try {
+            r.setDataSource(item.file.absolutePath)
+            val at = ((item.durationMs ?: 0L) / 4 * 1000).coerceAtLeast(0L)
+            r.getScaledFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 480, 270)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            try { r.release() } catch (_: Throwable) {}
         }
     }
 
