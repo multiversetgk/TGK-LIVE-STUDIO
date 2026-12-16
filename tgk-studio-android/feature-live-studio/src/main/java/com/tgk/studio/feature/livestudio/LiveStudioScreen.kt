@@ -781,6 +781,16 @@ fun LiveStudioScreen(
                                 )
                             }
                             OutlinedButton(
+                                onClick = viewModel::toggleTorch,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = if (state.controls.torchOn) "Flash On" else "Flash",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (state.controls.torchOn) TgkPalette.SignalWarning else TgkPalette.TextPrimary,
+                                )
+                            }
+                            OutlinedButton(
                                 onClick = viewModel::flipCameraFacing,
                                 modifier = Modifier.weight(1f),
                             ) {

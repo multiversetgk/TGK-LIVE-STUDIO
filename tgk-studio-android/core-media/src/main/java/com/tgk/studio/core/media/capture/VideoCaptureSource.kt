@@ -19,4 +19,7 @@ interface VideoCaptureSource {
     ): TgkResult<Unit>
 
     suspend fun stopCapture()
+
+    /** Turns the camera flash on/off. Returns false if this source has no flash (front camera, screen). */
+    fun setTorch(on: Boolean): Boolean = false
 }

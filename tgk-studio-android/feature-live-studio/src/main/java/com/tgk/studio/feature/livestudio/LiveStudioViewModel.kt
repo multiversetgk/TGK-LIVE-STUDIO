@@ -60,6 +60,7 @@ enum class PreviewLayoutMode {
 data class LiveStudioControlsState(
     val selectedVideoSource: VideoSourceKind = VideoSourceKind.CAMERA_BACK,
     val cameraEnabled: Boolean = true,
+    val torchOn: Boolean = false,
     val showChatPanel: Boolean = true,
     val orientation: OutputOrientation = OutputOrientation.LANDSCAPE_16_9,
     val previewLayoutMode: PreviewLayoutMode = PreviewLayoutMode.DUAL_LANDSCAPE_AND_PORTRAIT,
@@ -426,6 +427,7 @@ class LiveStudioViewModel @Inject constructor(
         } else {
             VideoSourceKind.CAMERA_FRONT
         }
+        controls.update { it.copy(torchOn = false) }
         selectVideoSource(next)
     }
 
@@ -568,6 +570,17 @@ class LiveStudioViewModel @Inject constructor(
     fun setMonitoring(on: Boolean) {
         val res = audioMixerEngine.setMonitoringEnabled(on)
         if (res is TgkResult.Failure) controls.update { it.copy(statusNotice = res.error.userMessage) }
+    }
+
+    fun toggleTorch() {
+        val want = !controls.value.torchOn
+        val ok = masterCapture.setTorch(want)
+        controls.update {
+            it.copy(
+                torchOn = ok && want,
+                statusNotice = if (!ok) TgkI18n.t("Flash is only available on the back camera.", "Flash sirf back camera par chalta hai.") else it.statusNotice,
+            )
+        }
     }
 
     fun toggleMicMute() {

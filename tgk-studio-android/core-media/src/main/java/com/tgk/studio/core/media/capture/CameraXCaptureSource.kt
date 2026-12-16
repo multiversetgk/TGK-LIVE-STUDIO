@@ -32,6 +32,7 @@ class CameraXCaptureSource(
 
     private val active = AtomicBoolean(false)
     private var cameraProvider: ProcessCameraProvider? = null
+    @Volatile private var boundCamera: androidx.camera.core.Camera? = null
     private val mainExecutor: Executor = ContextCompat.getMainExecutor(context)
 
     override val isActive: Boolean
@@ -110,7 +111,7 @@ class CameraXCaptureSource(
                             }
                         }
                         provider.unbindAll()
-                        provider.bindToLifecycle(owner, selector, previewUseCase)
+                        boundCamera = provider.bindToLifecycle(owner, selector, previewUseCase)
                         cameraProvider = provider
                         active.set(true)
                         if (continuation.isActive) continuation.resume(Unit)
@@ -131,8 +132,16 @@ class CameraXCaptureSource(
         }
     }
 
+    override fun setTorch(on: Boolean): Boolean {
+        val cam = boundCamera ?: return false
+        if (!cam.cameraInfo.hasFlashUnit()) return false
+        mainExecutor.execute { runCatching { cam.cameraControl.enableTorch(on) } }
+        return true
+    }
+
     override suspend fun stopCapture() {
         active.set(false)
+        boundCamera = null
         val provider = cameraProvider ?: return
         cameraProvider = null
         mainExecutor.execute {
