@@ -129,7 +129,7 @@ fun HomeDashboardScreen(
             ) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(
-                        text = if (state.isLive) TgkI18n.t("You are live now", "Aap abhi Live ho") else "Live jao",
+                        text = if (state.isLive) TgkI18n.t("You are live now", "Aap abhi Live ho") else TgkI18n.t("Go Live", "Live jao"),
                         style = MaterialTheme.typography.headlineSmall,
                         color = Color.White,
                         fontWeight = FontWeight.ExtraBold,
@@ -147,8 +147,12 @@ fun HomeDashboardScreen(
                             container = red,
                             modifier = Modifier.weight(1f),
                         ) {
-                            viewModel.prepareBroadcastMode(BroadcastStreamingMode.SCREEN_GAME)
-                            onNavigate(TgkRoute.LiveStudio)
+                            if (state.isLive) {
+                                onNavigate(TgkRoute.LiveStudio)
+                            } else {
+                                viewModel.prepareBroadcastMode(BroadcastStreamingMode.SCREEN_GAME)
+                                onNavigate(TgkRoute.StreamSetup)
+                            }
                         }
                         HeroButton(
                             title = "Camera Live",
@@ -156,8 +160,12 @@ fun HomeDashboardScreen(
                             container = Color.White.copy(alpha = 0.16f),
                             modifier = Modifier.weight(1f),
                         ) {
-                            viewModel.prepareBroadcastMode(BroadcastStreamingMode.CAMERA)
-                            onNavigate(TgkRoute.LiveStudio)
+                            if (state.isLive) {
+                                onNavigate(TgkRoute.LiveStudio)
+                            } else {
+                                viewModel.prepareBroadcastMode(BroadcastStreamingMode.CAMERA)
+                                onNavigate(TgkRoute.StreamSetup)
+                            }
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

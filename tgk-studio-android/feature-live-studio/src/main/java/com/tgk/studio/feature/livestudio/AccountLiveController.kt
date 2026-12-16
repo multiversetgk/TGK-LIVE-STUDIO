@@ -109,6 +109,7 @@ class AccountLiveController @Inject constructor(
         bitrateKbps: Int,
         description: String = "",
         thumbnailPath: String? = null,
+        portraitOnly: Boolean = false,
     ): TgkResult<Unit> {
         if (selected.isEmpty()) return fail(TgkI18n.t("Choose at least one account (log in in Settings > Accounts).", "Kam se kam ek account chuno (Settings > Accounts me login karo)."))
         val cleanTitle = title.trim().ifBlank { "TGK Live" }.take(95)
@@ -116,23 +117,28 @@ class AccountLiveController @Inject constructor(
         _state.update { it.copy(working = true, sessions = emptyList(), notice = TgkI18n.t("Creating the broadcast…", "Broadcast ban raha hai…")) }
 
         val orientations = buildList {
-            add(OutputOrientation.LANDSCAPE_16_9)
-            if (alsoVertical) add(OutputOrientation.PORTRAIT_9_16)
+            if (portraitOnly) {
+                add(OutputOrientation.PORTRAIT_9_16)
+            } else {
+                add(OutputOrientation.LANDSCAPE_16_9)
+                if (alsoVertical) add(OutputOrientation.PORTRAIT_9_16)
+            }
         }
         var firstError: String? = null
         for (acc in selected) {
             val ad = adapter(acc.platform) ?: continue
             for (orient in orientations) {
                 // Facebook Pages take a single landscape live; vertical doubles are a YouTube feature here.
-                if (orient == OutputOrientation.PORTRAIT_9_16 && acc.platform != DestinationPlatform.YOUTUBE) continue
+                if (orient == OutputOrientation.PORTRAIT_9_16 && !portraitOnly && acc.platform != DestinationPlatform.YOUTUBE) continue
                 val portrait = orient == OutputOrientation.PORTRAIT_9_16
                 val label = acc.name + if (portrait) " · 9:16" else ""
+                val vertical = portrait && !portraitOnly
                 val w = if (portrait) minOf(width, height) else maxOf(width, height)
                 val h = if (portrait) maxOf(width, height) else minOf(width, height)
                 val req = BroadcastCreateRequest(
-                    title = if (portrait) "$cleanTitle (Vertical)" else cleanTitle,
+                    title = if (vertical) "$cleanTitle (Vertical)" else cleanTitle,
                     description = description.trim().take(4900),
-                    thumbnailPath = if (portrait) null else thumbnailPath,
+                    thumbnailPath = if (vertical) null else thumbnailPath,
                     privacy = privacy,
                     resolutionLabel = if (minOf(w, h) >= 1080) "1080p" else "720p",
                     frameRateLabel = if (fps >= 60) "60fps" else "30fps",
