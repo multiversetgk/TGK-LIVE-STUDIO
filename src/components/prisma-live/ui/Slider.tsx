@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 
 interface SliderProps {
   value: number;
@@ -36,6 +36,18 @@ export function Slider({
 
   const handleMouseUp = () => setDragging(false);
 
+  // Attach global listeners when dragging starts
+  useEffect(() => {
+    if (dragging) {
+      window.addEventListener('mousemove', handleMouseMove);
+      window.addEventListener('mouseup', handleMouseUp);
+    }
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [dragging]);
+
   const pct = ((value - min) / (max - min)) * 100;
 
   return (
@@ -65,13 +77,6 @@ export function Slider({
           }`}
         />
       </div>
-      {typeof window !== 'undefined' &&
-        (dragging ? (
-          <>
-            <window.addEventListener('mousemove', handleMouseMove) />
-            <window.addEventListener('mouseup', handleMouseUp) />
-          </>
-        ) : null)}
     </div>
   );
 }
