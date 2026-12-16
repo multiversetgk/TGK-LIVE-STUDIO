@@ -112,7 +112,7 @@ fun MultistreamScreen(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = viewModel::dismissNotice) {
-                            Text("Dismiss", color = TgkPalette.NeonCyan)
+                            Text(TgkI18n.t("Dismiss", "Band karo"), color = TgkPalette.NeonCyan)
                         }
                     }
                 }
@@ -147,13 +147,13 @@ fun MultistreamScreen(
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text(
-                            text = "No Streaming Destinations Configured",
+                            text = TgkI18n.t("No Streaming Destinations Configured", "Koi streaming destination set nahi hai"),
                             style = MaterialTheme.typography.titleMedium,
                             color = TgkPalette.TextPrimary,
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Add multiple YouTube channels, Facebook Live Pages, or custom RTMP/RTMPS servers. Compatible profiles share a single hardware MediaCodec pipeline automatically.",
+                            text = TgkI18n.t("Add multiple YouTube channels, Facebook Live Pages, or custom RTMP/RTMPS servers. Compatible profiles share a single hardware MediaCodec pipeline automatically.", "Kai YouTube channel, Facebook Live Page ya custom RTMP/RTMPS server jodo. Compatible profiles ek hi hardware encoder share karte hain."),
                             style = MaterialTheme.typography.bodySmall,
                             color = TgkPalette.TextSecondary,
                         )
@@ -258,7 +258,7 @@ private fun MultistreamHeaderToolbar(
                     contentColor = TgkPalette.OnNeonCyan,
                 ),
             ) {
-                Text("Add Output")
+                Text(TgkI18n.t("Add Output", "Output jodo"))
             }
         }
 
@@ -274,21 +274,21 @@ private fun MultistreamHeaderToolbar(
                     contentColor = TgkPalette.OnElectricBlue,
                 ),
             ) {
-                Text("Start Selected ($selectedCount)")
+                Text(TgkI18n.t("Start Selected ($selectedCount)", "Chune hue shuru karo ($selectedCount)"))
             }
 
             OutlinedButton(
                 onClick = onAddDual,
                 border = BorderStroke(1.dp, TgkPalette.NeonCyan),
             ) {
-                Text("Dual Live 16:9 + 9:16", color = TgkPalette.NeonCyan)
+                Text(TgkI18n.t("Dual Live 16:9 + 9:16", "Dual Live 16:9 + 9:16"), color = TgkPalette.NeonCyan)
             }
 
             OutlinedButton(
                 onClick = onAddLocalRecording,
                 border = BorderStroke(1.dp, TgkPalette.ElectricBlue),
             ) {
-                Text("Local MP4 Record", color = TgkPalette.ElectricBlue)
+                Text(TgkI18n.t("Local MP4 Record", "Phone me MP4 record"), color = TgkPalette.ElectricBlue)
             }
 
             OutlinedButton(
@@ -296,7 +296,7 @@ private fun MultistreamHeaderToolbar(
                 enabled = activeOutputCount > 0 || isMasterCaptureActive,
                 border = BorderStroke(1.dp, TgkPalette.SignalCritical),
             ) {
-                Text("Stop All", color = TgkPalette.SignalCritical)
+                Text(TgkI18n.t("Stop All", "Sab band karo"), color = TgkPalette.SignalCritical)
             }
         }
     }
@@ -427,7 +427,7 @@ private fun AdaptiveSuggestionCard(
             }
             if (suggestion.recommendedProfile != null && suggestion.targetOutputId != null) {
                 TextButton(onClick = onApply) {
-                    Text("Apply", color = TgkPalette.NeonCyan)
+                    Text(TgkI18n.t("Apply", "Lagao"), color = TgkPalette.NeonCyan)
                 }
             }
         }
@@ -540,12 +540,12 @@ private fun DestinationOutputCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Bandwidth: ${telemetry.currentBandwidthBps / 1000} kbps",
+                    text = TgkI18n.t("Bandwidth: ${telemetry.currentBandwidthBps / 1000} kbps", "Bandwidth: ${telemetry.currentBandwidthBps / 1000} kbps"),
                     style = MaterialTheme.typography.bodySmall,
                     color = TgkPalette.TextSecondary,
                 )
                 Text(
-                    text = "Dropped: ${telemetry.droppedFrames} (${"%.1f".format(telemetry.dropRatePercent)}%)",
+                    text = TgkI18n.t("Dropped: ${telemetry.droppedFrames} (${"%.1f".format(telemetry.dropRatePercent)}%)", "Gire frames: ${telemetry.droppedFrames} (${"%.1f".format(telemetry.dropRatePercent)}%)"),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (telemetry.droppedFrames > 0) TgkPalette.SignalWarning else TgkPalette.TextSecondary,
                 )
@@ -584,7 +584,7 @@ private fun DestinationOutputCard(
                     is OutputConnectionStatus.Reconnecting,
                     is OutputConnectionStatus.Starting -> {
                         OutlinedButton(onClick = onStop) {
-                            Text("Stop", color = TgkPalette.SignalCritical)
+                            Text(TgkI18n.t("Stop", "Band"), color = TgkPalette.SignalCritical)
                         }
                     }
 
@@ -596,7 +596,7 @@ private fun DestinationOutputCard(
                                 contentColor = TgkPalette.OnElectricBlue,
                             ),
                         ) {
-                            Text("Retry")
+                            Text(TgkI18n.t("Retry", "Dobara try"))
                         }
                     }
 
@@ -608,13 +608,13 @@ private fun DestinationOutputCard(
                                 contentColor = TgkPalette.OnNeonCyan,
                             ),
                         ) {
-                            Text("Start")
+                            Text(TgkI18n.t("Start", "Shuru"))
                         }
                     }
                 }
 
                 TextButton(onClick = onRemove) {
-                    Text("Remove", color = TgkPalette.TextSecondary)
+                    Text(TgkI18n.t("Remove", "Hatao"), color = TgkPalette.TextSecondary)
                 }
             }
         }
@@ -649,13 +649,13 @@ private fun DualLiveDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Name") },
+                    label = { Text(TgkI18n.t("Name", "Naam")) },
                     singleLine = true,
                 )
                 OutlinedTextField(
                     value = ingestUrl,
                     onValueChange = { ingestUrl = it },
-                    label = { Text("Server URL") },
+                    label = { Text(TgkI18n.t("Server URL", "Server URL")) },
                     singleLine = true,
                 )
                 OutlinedTextField(
