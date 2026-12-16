@@ -108,6 +108,14 @@ import {
   VideoStudioView,
 } from './components/studio/StudioToolsViews';
 import { AccountLoginModal } from './components/studio/PlatformLoginPanel';
+import { StreamSetup } from './components/prisma-live/pages/StreamSetup';
+import { Destinations } from './components/prisma-live/pages/Destinations';
+import { LiveStudio } from './components/prisma-live/pages/LiveStudio';
+import { OverlaysScenes } from './components/prisma-live/pages/OverlaysScenes';
+import { DualLayout } from './components/prisma-live/pages/DualLayout';
+import { StreamHealthChat } from './components/prisma-live/pages/StreamHealthChat';
+import { StudioLibrary } from './components/prisma-live/pages/StudioLibrary';
+import { StreamEnded } from './components/prisma-live/pages/StreamEnded';
 
 const PROFILES_STORAGE_KEY = 'tgk_studio_scene_profiles_v1';
 const EXPERIENCE_MODE_STORAGE_KEY = 'tgk_studio_experience_mode_v1';
@@ -399,6 +407,19 @@ export default function App() {
     INITIAL_SCENES.find((s) => s.orientation === 'PORTRAIT_9_16')?.id ?? INITIAL_SCENES[0].id,
   );
   const [activePresetId, setActivePresetId] = useState<CreatorStudioPresetId | null>(null);
+
+  // Prisma Live UI Pages (new dark-theme screens matching screenshots)
+  const [prismaLivePage, setPrismaLivePage] = useState<
+    | null
+    | 'stream-setup'
+    | 'destinations'
+    | 'live-studio'
+    | 'overlays-scenes'
+    | 'dual-layout'
+    | 'stream-health-chat'
+    | 'studio-library'
+    | 'stream-ended'
+  >(null);
   const [savedProfiles, setSavedProfiles] = useState<SavedSceneProfile[]>(
     loadSavedProfilesFromStorage,
   );
@@ -833,6 +854,31 @@ export default function App() {
         setActiveTab('profile');
         setProfileSection('settings');
         break;
+      // Prisma Live UI navigation
+      case 'stream-setup':
+        setPrismaLivePage('stream-setup');
+        break;
+      case 'destinations':
+        setPrismaLivePage('destinations');
+        break;
+      case 'live-prisma':
+        setPrismaLivePage('live-studio');
+        break;
+      case 'overlays-prisma':
+        setPrismaLivePage('overlays-scenes');
+        break;
+      case 'dual-layout':
+        setPrismaLivePage('dual-layout');
+        break;
+      case 'stream-health':
+        setPrismaLivePage('stream-health-chat');
+        break;
+      case 'studio-library':
+        setPrismaLivePage('studio-library');
+        break;
+      case 'stream-ended':
+        setPrismaLivePage('stream-ended');
+        break;
     }
   }, []);
 
@@ -1204,8 +1250,40 @@ export default function App() {
 
       {/* Main Responsive Content Workspace */}
       <main className="flex-1 px-4 py-5 pb-24 sm:px-6 md:pb-8">
-        <div className="mx-auto max-w-[1380px]">
-          {activeTab === 'home' && (
+        <>
+          {/* Prisma Live UI Pages (overlay when a new page is active) */}
+        {prismaLivePage === 'stream-setup' && (
+          <StreamSetup
+            onLaunch={() => setPrismaLivePage('destinations')}
+            onBack={() => setPrismaLivePage(null)}
+          />
+        )}
+        {prismaLivePage === 'destinations' && (
+          <Destinations
+            onApply={() => setPrismaLivePage('live-studio')}
+            onBack={() => setPrismaLivePage(null)}
+          />
+        )}
+        {prismaLivePage === 'live-studio' && (
+          <LiveStudio onBack={() => setPrismaLivePage(null)} />
+        )}
+        {prismaLivePage === 'overlays-scenes' && (
+          <OverlaysScenes onBack={() => setPrismaLivePage(null)} />
+        )}
+        {prismaLivePage === 'dual-layout' && (
+          <DualLayout onBack={() => setPrismaLivePage(null)} />
+        )}
+        {prismaLivePage === 'stream-health-chat' && (
+          <StreamHealthChat onBack={() => setPrismaLivePage(null)} />
+        )}
+        {prismaLivePage === 'studio-library' && (
+          <StudioLibrary onBack={() => setPrismaLivePage(null)} />
+        )}
+        {prismaLivePage === 'stream-ended' && (
+          <StreamEnded onBack={() => setPrismaLivePage(null)} />
+        )}
+        <div className={`mx-auto max-w-[1380px] ${prismaLivePage ? 'hidden' : ''}`}>
+            {activeTab === 'home' && (
             <HomeView
               experienceMode={experienceMode}
               onExperienceModeChange={setExperienceMode}
@@ -1699,6 +1777,7 @@ export default function App() {
             </div>
           )}
         </div>
+        </>
       </main>
 
       {/* Mobile Fixed 5-Tab Bottom Bar Matching TGK 5.0 Glowing Purple Active Capsule */}

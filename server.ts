@@ -2,7 +2,10 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import express, { type Request, type Response } from 'express';
+import express, { type Request, type Response, type NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
+import { getPrismaClient } from './src/lib/prisma';
 
 function parseCliArg(flag: string): string | undefined {
   const idx = process.argv.indexOf(flag);
@@ -104,6 +107,51 @@ function isFacebookConfigured(): boolean {
   return Boolean(
     process.env.FACEBOOK_APP_ID?.trim() && process.env.FACEBOOK_APP_SECRET?.trim(),
   );
+}
+
+// ────────────────────────── JWT AUTH HELPERS ──────────────────────────
+const JWT_SECRET = process.env.JWT_SECRET ?? 'tgk_studio_dev_secret_change_me';
+const JWT_EXPIRES_IN = '7d';
+
+export interface AuthenticatedRequest extends Request {
+  user?: { id: string; email: string; name?: string };
+}
+
+function hashPassword(password: string): string {
+  return bcrypt.hashSync(password, 10);
+}
+
+function comparePassword(plain: string, hash: string): boolean {
+  return bcrypt.compareSync(plain, hash);
+}
+
+function signToken(userId: string, email: string): string {
+  return jwt.sign({ userId, email }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+}
+
+function verifyToken(token: string): { userId: string; email: string } | null {
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; email: string };
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+function authMiddleware(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Missing or invalid Authorization header.' });
+    return;
+  }
+  const token = authHeader.slice('Bearer '.length).trim();
+  const payload = verifyToken(token);
+  if (!payload) {
+    res.status(401).json({ error: 'Invalid or expired token.' });
+    return;
+  }
+  req.user = { id: payload.userId, email: payload.email };
+  next();
 }
 
 function renderPopupCallbackHtml(payload: Record<string, unknown>, message: string): string {
@@ -618,6 +666,271 @@ async function createServer(): Promise<void> {
       delete rec.facebook;
     }
     res.json({ disconnected: true, provider: 'facebook' });
+  });
+
+  // ────────────────────────── AUTH: REGISTER / LOGIN / ME ──────────────────────────
+  app.post('/api/auth/register', async (req: Request, res: Response) => {
+    const prisma = getPrismaClient();
+    const { email, password, name } = req.body as {
+      email?: string;
+      password?: string;
+      name?: string;
+    };
+    if (!email || !password) {
+      res.status(400).json({ error: 'Email and password are required.' });
+      return;
+    }
+    try {
+      const existing = await prisma.user.findUnique({ where: { email } });
+      if (existing) {
+        res.status(409).json({ error: 'Email already registered.' });
+        return;
+      }
+      const user = await prisma.user.create({
+        data: {
+          email,
+          passwordHash: hashPassword(password),
+          name: name ?? null,
+        },
+      });
+      const token = signToken(user.id, user.email);
+      res.json({ token, user: { id: user.id, email: user.email, name: user.name } });
+    } catch (err) {
+      res.status(500).json({ error: 'Registration failed.' });
+    }
+  });
+
+  app.post('/api/auth/login', async (req: Request, res: Response) => {
+    const prisma = getPrismaClient();
+    const { email, password } = req.body as { email?: string; password?: string };
+    if (!email || !password) {
+      res.status(400).json({ error: 'Email and password are required.' });
+      return;
+    }
+    try {
+      const user = await prisma.user.findUnique({ where: { email } });
+      if (!user || !comparePassword(password, user.passwordHash)) {
+        res.status(401).json({ error: 'Invalid email or password.' });
+        return;
+      }
+      const token = signToken(user.id, user.email);
+      res.json({ token, user: { id: user.id, email: user.email, name: user.name } });
+    } catch {
+      res.status(500).json({ error: 'Login failed.' });
+    }
+  });
+
+  app.get('/api/auth/me', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    const prisma = getPrismaClient();
+    try {
+      const user = await prisma.user.findUnique({
+        where: { id: req.user!.id },
+        select: { id: true, email: true, name: true, avatarUrl: true, createdAt: true },
+      });
+      if (!user) {
+        res.status(404).json({ error: 'User not found.' });
+        return;
+      }
+      res.json({ user });
+    } catch {
+      res.status(500).json({ error: 'Failed to fetch user.' });
+    }
+  });
+
+  // ────────────────────────── STREAMS API ──────────────────────────
+  app.post('/api/streams', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    const prisma = getPrismaClient();
+    const { title, description, platform, privacy, rtmpUrl } = req.body as {
+      title?: string;
+      description?: string;
+      platform?: string;
+      privacy?: string;
+      rtmpUrl?: string;
+    };
+    if (!title) {
+      res.status(400).json({ error: 'Stream title is required.' });
+      return;
+    }
+    try {
+      const streamKey = crypto.randomBytes(16).toString('hex');
+      const stream = await prisma.stream.create({
+        data: {
+          title,
+          description: description ?? null,
+          streamKey,
+          platform: platform ?? 'YOUTUBE',
+          status: 'OFFLINE',
+          privacy: privacy ?? 'PUBLIC',
+          rtmpUrl: rtmpUrl ?? null,
+          userId: req.user!.id,
+        },
+      });
+      res.json({ stream });
+    } catch {
+      res.status(500).json({ error: 'Failed to create stream.' });
+    }
+  });
+
+  app.get('/api/streams', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    const prisma = getPrismaClient();
+    try {
+      const streams = await prisma.stream.findMany({
+        where: { userId: req.user!.id },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          _count: { select: { chatMessages: true, recordings: true } },
+        },
+      });
+      res.json({ streams });
+    } catch {
+      res.status(500).json({ error: 'Failed to fetch streams.' });
+    }
+  });
+
+  app.get('/api/streams/:id', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    const prisma = getPrismaClient();
+    try {
+      const stream = await prisma.stream.findFirst({
+        where: { id: req.params.id, userId: req.user!.id },
+        include: {
+          recordings: { orderBy: { createdAt: 'desc' } },
+          chatMessages: {
+            orderBy: { createdAt: 'desc' },
+            take: 50,
+          },
+        },
+      });
+      if (!stream) {
+        res.status(404).json({ error: 'Stream not found.' });
+        return;
+      }
+      res.json({ stream });
+    } catch {
+      res.status(500).json({ error: 'Failed to fetch stream.' });
+    }
+  });
+
+  app.delete('/api/streams/:id', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    const prisma = getPrismaClient();
+    try {
+      await prisma.stream.delete({
+        where: { id: req.params.id, userId: req.user!.id },
+      });
+      res.json({ deleted: true });
+    } catch {
+      res.status(500).json({ error: 'Failed to delete stream.' });
+    }
+  });
+
+  app.patch('/api/streams/:id/status', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    const prisma = getPrismaClient();
+    const { status, viewerCount } = req.body as { status?: string; viewerCount?: number };
+    if (!status) {
+      res.status(400).json({ error: 'Status is required.' });
+      return;
+    }
+    try {
+      const stream = await prisma.stream.update({
+        where: { id: req.params.id, userId: req.user!.id },
+        data: {
+          status,
+          ...(status === 'LIVE' ? { startedAt: new Date() } : {}),
+          ...(status === 'ENDED' ? { endedAt: new Date() } : {}),
+          ...(viewerCount !== undefined ? { viewerCount } : {}),
+        },
+      });
+      res.json({ stream });
+    } catch {
+      res.status(500).json({ error: 'Failed to update stream status.' });
+    }
+  });
+
+  // ────────────────────────── RECORDINGS API ──────────────────────────
+  app.get('/api/recordings', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    const prisma = getPrismaClient();
+    try {
+      const recordings = await prisma.recording.findMany({
+        where: { userId: req.user!.id },
+        orderBy: { createdAt: 'desc' },
+        include: { stream: { select: { id: true, title: true } } },
+      });
+      res.json({ recordings });
+    } catch {
+      res.status(500).json({ error: 'Failed to fetch recordings.' });
+    }
+  });
+
+  app.post('/api/recordings', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    const prisma = getPrismaClient();
+    const { title, filePath, fileSize, durationSec, mimeType, blobUrl, streamId } = req.body as {
+      title?: string;
+      filePath?: string;
+      fileSize?: number;
+      durationSec?: number;
+      mimeType?: string;
+      blobUrl?: string;
+      streamId?: string;
+    };
+    if (!title || !filePath) {
+      res.status(400).json({ error: 'Title and filePath are required.' });
+      return;
+    }
+    try {
+      const recording = await prisma.recording.create({
+        data: {
+          title,
+          filePath,
+          fileSize: fileSize ?? null,
+          durationSec: durationSec ?? null,
+          mimeType: mimeType ?? null,
+          blobUrl: blobUrl ?? null,
+          streamId: streamId ?? null,
+          userId: req.user!.id,
+        },
+      });
+      res.json({ recording });
+    } catch {
+      res.status(500).json({ error: 'Failed to create recording.' });
+    }
+  });
+
+  // ────────────────────────── CHAT API ──────────────────────────
+  app.get('/api/chats/:streamId', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    const prisma = getPrismaClient();
+    try {
+      const messages = await prisma.chatMessage.findMany({
+        where: { streamId: req.params.streamId },
+        orderBy: { createdAt: 'asc' },
+        take: 100,
+        include: { user: { select: { id: true, name: true, avatarUrl: true } } },
+      });
+      res.json({ messages });
+    } catch {
+      res.status(500).json({ error: 'Failed to fetch chat messages.' });
+    }
+  });
+
+  app.post('/api/chats/:streamId', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    const prisma = getPrismaClient();
+    const { message, senderName } = req.body as { message?: string; senderName?: string };
+    if (!message) {
+      res.status(400).json({ error: 'Message is required.' });
+      return;
+    }
+    try {
+      const chatMessage = await prisma.chatMessage.create({
+        data: {
+          message,
+          senderName: senderName ?? req.user!.email,
+          userId: req.user!.id,
+          streamId: req.params.streamId,
+        },
+        include: { user: { select: { id: true, name: true, avatarUrl: true } } },
+      });
+      res.json({ message: chatMessage });
+    } catch {
+      res.status(500).json({ error: 'Failed to send chat message.' });
+    }
   });
 
   // Mount Vite dev server in development, or serve built dist/ in production

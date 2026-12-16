@@ -1,0 +1,88 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String
+  name          String?
+  avatarUrl     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  streams       Stream[]
+  recordings    Recording[]
+  chatMessages  ChatMessage[]
+  sessions      StreamSession[]
+}
+
+model Stream {
+  id              String      @id @default(cuid())
+  title           String
+  description     String?
+  streamKey       String      @unique
+  rtmpUrl         String?
+  platform        String      @default("YOUTUBE") // YOUTUBE | FACEBOOK | CUSTOM
+  status          String      @default("OFFLINE") // OFFLINE | LIVE | ENDED
+  privacy         String      @default("PUBLIC")  // PUBLIC | PRIVATE | UNLISTED
+  viewerCount     Int         @default(0)
+  startedAt       DateTime?
+  endedAt         DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  recordings      Recording[]
+  chatMessages    ChatMessage[]
+  sessions        StreamSession[]
+}
+
+model Recording {
+  id          String   @id @default(cuid())
+  title       String
+  filePath    String
+  fileSize    Int?     // bytes
+  durationSec Int?     // seconds
+  mimeType    String?  // video/webm, video/mp4, etc.
+  blobUrl     String?
+  createdAt   DateTime @default(now())
+
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  streamId    String?
+  stream      Stream?  @relation(fields: [streamId], references: [id], onDelete: SetNull)
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  message   String
+  senderName String
+  createdAt DateTime @default(now())
+
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  streamId  String
+  stream    Stream   @relation(fields: [streamId], references: [id], onDelete: Cascade)
+}
+
+model StreamSession {
+  id        String   @id @default(cuid())
+  startedAt DateTime @default(now())
+  endedAt   DateTime?
+  isActive  Boolean  @default(true)
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  streamId  String?
+  stream    Stream?  @relation(fields: [streamId], references: [id], onDelete: SetNull)
+}
