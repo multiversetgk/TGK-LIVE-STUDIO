@@ -192,6 +192,8 @@ class StreamSetupViewModel @Inject constructor(
         SetupHealth(CHECKING, CHECKING, CHECKING, CHECKING),
     )
 
+    // ACCESS_NETWORK_STATE is declared in the app manifest.
+    @android.annotation.SuppressLint("MissingPermission")
     private fun readNetwork(): HealthItem {
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
             ?: return HealthItem(TgkI18n.t("Unknown", "Pata nahi"), CheckLevel.WARN)
