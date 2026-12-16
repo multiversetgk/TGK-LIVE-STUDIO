@@ -551,17 +551,16 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
                     </div>
                   </div>
                 ) : sourceType === 'WEB_WIDGET' ? (
-                  <div className="flex h-full w-full flex-col justify-center rounded-lg border border-[#7C3AED]/55 bg-[#0B0D16]/90 px-2.5 py-2 backdrop-blur-sm">
-                    <div className="flex items-center gap-1.5">
-                      <Globe className="h-3.5 w-3.5 shrink-0 text-[#22D3EE]" />
-                      <span className="truncate text-[10px] font-bold text-white">
-                        {layer.content || layer.title}
-                      </span>
-                    </div>
-                    <div className="mt-1 truncate font-mono text-[9px] text-[#94A3B8]">
-                      {layer.subtext || layer.assetUrl || 'https://tgkstudio.app/widgets/chat'}
-                    </div>
-                  </div>
+                  <iframe
+                    src={layer.assetUrl || layer.subtext || 'https://tgkstudio.app/widgets/chat'}
+                    title={layer.title}
+                    className="h-full w-full rounded-lg border border-[#22D3EE]/30 bg-[#0B0D14] overflow-hidden"
+                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-top-navigation-by-user-activation"
+                    referrerPolicy="no-referrer"
+                    allow="camera; microphone; autoplay; clipboard-write"
+                    loading="lazy"
+                    style={{ backgroundColor: '#0B0D14' }}
+                  />
                 ) : sourceType === 'EXTERNAL_RTMP' ? (
                   <div className="flex h-full w-full flex-col justify-center rounded-lg border border-[#7C3AED]/60 bg-[#0B0D16]/90 px-2.5 py-1.5 backdrop-blur-sm">
                     <div className="flex items-center gap-1.5">

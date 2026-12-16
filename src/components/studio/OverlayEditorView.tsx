@@ -38,7 +38,7 @@ import {
   AlertType,
   AnimatedTextStyle,
   CreatorMediaSourceType,
-  DEFAULT_ALERT_CONFIGS,
+  INITIAL_ALERT_CONFIGS,
   ExitAnimationType,
   LoopAnimationType,
   OutputOrientation,
@@ -145,7 +145,7 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
   const [showAdvancedCompat, setShowAdvancedCompat] = useState<boolean>(false);
 
   // Alert System State
-  const [alertConfigs, setAlertConfigs] = useState<AlertConfig[]>(DEFAULT_ALERT_CONFIGS);
+  const [alertConfigs, setAlertConfigs] = useState<AlertConfig[]>(INITIAL_ALERT_CONFIGS);
   const [editingAlertId, setEditingAlertId] = useState<string | null>(null);
   const [maxQueue, setMaxQueue] = useState<number>(5);
   const [testMode, setTestMode] = useState<boolean>(false);
@@ -160,9 +160,19 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
     setAnimationEpoch((n) => n + 1);
   };
 
-  const editAlert = (alert: AlertConfig) => {
-    setEditingAlertId(alert.id);
-    setDeckTab('layer-edit');
+  const handleUpdateAlertConfig = (id: string, patch: Partial<AlertConfig>) => {
+    setAlertConfigs((prev) =>
+      prev.map((a) => (a.id === id ? { ...a, ...patch } : a))
+    );
+    setStatusNotice(`Updated ${patch.type ?? 'alert'} configuration`);
+  };
+
+  const handleAddCustomAlert = () => {
+    // Handled by AlertManagerPanel internal state
+  };
+
+  const handleTestAlert = (alert: AlertConfig) => {
+    testAlert(alert);
   };
 
   const toggleAlert = (id: string, enabled: boolean) => {
@@ -1846,7 +1856,7 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
               </div>
 
               <div className="space-y-2 max-h-[500px] overflow-y-auto pr-0.5">
-                {DEFAULT_ALERT_CONFIGS.map((alert) => (
+                {alertConfigs.map((alert) => (
                   <div
                     key={alert.id}
                     className="flex items-center justify-between gap-2.5 rounded-xl border border-[#202438] bg-[#0B0D16] px-3 py-2.5 hover:border-[#343A59] transition-colors"
@@ -2272,8 +2282,632 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
               </section>
             </div>
           )}
+
+          {/* TAB: ALERTS (Alert Manager) */}
+          {deckTab === 'alerts' && (
+            <AlertManagerPanel
+              alertConfigs={alertConfigs}
+              onUpdateAlertConfig={handleUpdateAlertConfig}
+              onAddCustomAlert={handleAddCustomAlert}
+              onTestAlert={handleTestAlert}
+              maxQueue={maxQueue}
+              onMaxQueueChange={setMaxQueue}
+              testMode={testMode}
+              onTestModeChange={setTestMode}
+            />
+          )}
         </div>
       </div>
     </div>
   );
 };
+
+// ============================================
+// ALERT MANAGER PANEL COMPONENT
+// ============================================
+
+interface AlertManagerPanelProps {
+  alertConfigs: AlertConfig[];
+  onUpdateAlertConfig: (id: string, patch: Partial<AlertConfig>) => void;
+  onAddCustomAlert: () => void;
+  onTestAlert: (config: AlertConfig) => void;
+  maxQueue: number;
+  onMaxQueueChange: (value: number) => void;
+  testMode: boolean;
+  onTestModeChange: (enabled: boolean) => void;
+}
+
+const ALERT_TYPE_ICONS: Record<AlertType, React.ReactNode> = {
+  FOLLOW: <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>,
+  SUBSCRIPTION: <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10" /><path d="M7 15h10" /><path d="M12 15v6" /></svg>,
+  DONATION: <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>,
+  CHEER: <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>,
+  RAID: <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>,
+  HOST: <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2" /><path d="M8 21h8" /><path d="M12 17v4" /></svg>,
+  CUSTOM: <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><path d="M9 9h6" /><path d="M12 6v6" /></svg>,
+};
+
+const ALERT_TYPE_ACCENTS: Record<AlertType, string> = {
+  FOLLOW: '#22D3EE',
+  SUBSCRIPTION: '#A855F7',
+  DONATION: '#10B981',
+  CHEER: '#F59E0B',
+  RAID: '#EC4899',
+  HOST: '#C084FC',
+  CUSTOM: '#8B5CF6',
+};
+
+const ANIMATION_OPTIONS: ReadonlyArray<{ value: AlertAnimationType; label: string }> = [
+  { value: 'FADE', label: 'Fade In/Out' },
+  { value: 'SLIDE', label: 'Slide' },
+  { value: 'POP', label: 'Pop / Scale' },
+  { value: 'SHAKE', label: 'Shake' },
+];
+
+const FONT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'Inter, system-ui, sans-serif', label: 'Inter (Default)' },
+  { value: '"Space Grotesk", sans-serif', label: 'Space Grotesk' },
+  { value: '"JetBrains Mono", monospace', label: 'JetBrains Mono' },
+  { value: '"Rajdhani", sans-serif', label: 'Rajdhani' },
+  { value: '"Orbitron", sans-serif', label: 'Orbitron' },
+  { value: '"Rubik", sans-serif', label: 'Rubik' },
+  { value: '"Exo 2", sans-serif', label: 'Exo 2' },
+  { value: 'Georgia, serif', label: 'Georgia' },
+  { value: 'system-ui, sans-serif', label: 'System UI' },
+];
+
+const POSITION_GRID: ReadonlyArray<{ id: OverlayAnchorPoint; label: string }> = [
+  { id: 'TOP_LEFT', label: 'TL' },
+  { id: 'TOP_CENTER', label: 'TC' },
+  { id: 'TOP_RIGHT', label: 'TR' },
+  { id: 'MID_LEFT', label: 'ML' },
+  { id: 'CENTER', label: 'Center' },
+  { id: 'MID_RIGHT', label: 'MR' },
+  { id: 'BOTTOM_LEFT', label: 'BL' },
+  { id: 'BOTTOM_CENTER', label: 'BC' },
+  { id: 'BOTTOM_RIGHT', label: 'BR' },
+];
+
+function AlertManagerPanel({
+  alertConfigs,
+  onUpdateAlertConfig,
+  onAddCustomAlert,
+  onTestAlert,
+  maxQueue,
+  onMaxQueueChange,
+  testMode,
+  onTestModeChange,
+}: AlertManagerPanelProps) {
+  const [editingAlertId, setEditingAlertId] = useState<string | null>(null);
+  const [showCustomForm, setShowCustomForm] = useState(false);
+  const [customAlertForm, setCustomAlertForm] = useState<Partial<AlertConfig>>({
+    type: 'CUSTOM',
+    label: 'Custom Alert',
+    enabled: true,
+    animation: 'POP',
+    durationMs: 600,
+    holdTimeMs: 3500,
+    fontFamily: 'Inter, system-ui, sans-serif',
+    fontSize: 28,
+    fontColor: '#8B5CF6',
+    position: 'TOP_CENTER',
+    template: '{{name}}: {{message}}',
+    filterMinAmount: undefined,
+    filterSubTier: undefined,
+  });
+
+  const handleEditAlert = (alert: AlertConfig) => {
+    setEditingAlertId(alert.id);
+    setShowCustomForm(false);
+  };
+
+  const handleSaveEdit = (id: string, patch: Partial<AlertConfig>) => {
+    onUpdateAlertConfig(id, patch);
+    setEditingAlertId(null);
+  };
+
+  const handleTestClick = (alert: AlertConfig) => {
+    onTestAlert(alert);
+  };
+
+  const handleAddCustom = () => {
+    setShowCustomForm(true);
+    setEditingAlertId(null);
+  };
+
+  const handleSaveCustom = () => {
+    const newAlert: AlertConfig = {
+      id: `alert-custom-${Date.now()}`,
+      type: 'CUSTOM',
+      label: customAlertForm.label ?? 'Custom Alert',
+      enabled: customAlertForm.enabled ?? true,
+      imageUrl: customAlertForm.imageUrl ?? null,
+      imageFileName: customAlertForm.imageFileName ?? null,
+      soundUrl: customAlertForm.soundUrl ?? null,
+      soundFileName: customAlertForm.soundFileName ?? null,
+      animation: customAlertForm.animation ?? 'POP',
+      durationMs: customAlertForm.durationMs ?? 600,
+      holdTimeMs: customAlertForm.holdTimeMs ?? 3500,
+      fontFamily: customAlertForm.fontFamily ?? 'Inter, system-ui, sans-serif',
+      fontSize: customAlertForm.fontSize ?? 28,
+      fontColor: customAlertForm.fontColor ?? '#8B5CF6',
+      position: customAlertForm.position ?? 'TOP_CENTER',
+      template: customAlertForm.template ?? '{{name}}: {{message}}',
+      filterMinAmount: customAlertForm.filterMinAmount,
+      filterSubTier: customAlertForm.filterSubTier,
+    };
+    onUpdateAlertConfig(newAlert.id, newAlert as Partial<AlertConfig>);
+    setShowCustomForm(false);
+    setCustomAlertForm({
+      type: 'CUSTOM',
+      label: 'Custom Alert',
+      enabled: true,
+      animation: 'POP',
+      durationMs: 600,
+      holdTimeMs: 3500,
+      fontFamily: 'Inter, system-ui, sans-serif',
+      fontSize: 28,
+      fontColor: '#8B5CF6',
+      position: 'TOP_CENTER',
+      template: '{{name}}: {{message}}',
+    });
+  };
+
+  const renderAlertRow = (alert: AlertConfig, index: number) => {
+    const isEditing = editingAlertId === alert.id;
+    const accent = ALERT_TYPE_ACCENTS[alert.type];
+    const Icon = ALERT_TYPE_ICONS[alert.type];
+
+    if (isEditing) {
+      return (
+        <AlertEditModal
+          key={alert.id}
+          alert={alert}
+          accent={accent}
+          onSave={(patch) => handleSaveEdit(alert.id, patch)}
+          onCancel={() => setEditingAlertId(null)}
+          onTest={() => handleTestClick(alert)}
+        />
+      );
+    }
+
+    return (
+      <div
+        key={alert.id}
+        className="flex items-center gap-3 rounded-xl border border-[#24283D] bg-[#0B0D16] p-3 transition-all hover:border-[#22D3EE]/30"
+        style={{ boxShadow: `0 0 0 1px ${accent}20` }}
+      >
+        <div className="flex items-center justify-center w-10 h-10 rounded-lg shrink-0" style={{ backgroundColor: `${accent}20` }}>
+          {Icon}
+        </div>
+
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-white truncate">{alert.label}</span>
+            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded text-white" style={{ backgroundColor: `${accent}30`, color: accent }}>
+              {alert.type}
+            </span>
+          </div>
+          <div className="text-[10px] text-[#64748B] truncate font-mono">
+            {alert.template}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <PremiumToggle
+            checked={alert.enabled}
+            onChange={(checked) => onUpdateAlertConfig(alert.id, { enabled: checked })}
+            size="sm"
+          />
+
+          <PremiumButton
+            variant="ghost"
+            size="sm"
+            onClick={() => handleEditAlert(alert)}
+            iconLeft={<Settings2 className="h-3.5 w-3.5" />}
+          >
+            Edit
+          </PremiumButton>
+
+          <PremiumButton
+            variant="ghost"
+            size="sm"
+            onClick={() => handleTestClick(alert)}
+            iconLeft={<Play className="h-3.5 w-3.5" />}
+            style={{ color: accent }}
+          >
+            Test
+          </PremiumButton>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <section
+      data-testid="overlay-deck-alerts"
+      className="rounded-2xl border border-[#23263A] bg-[#11131E] p-4 space-y-4"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-[#1E2235] pb-2.5">
+        <div>
+          <h2 className="text-sm font-bold text-white">Alert Manager</h2>
+          <p className="text-[11px] text-[#94A3B8]">
+            Configure follower, sub, donation, cheer, raid, host &amp; custom alerts.
+          </p>
+        </div>
+        <PremiumButton
+          variant="primary"
+          size="sm"
+          onClick={handleAddCustom}
+          iconLeft={<Plus className="h-3.5 w-3.5" />}
+        >
+          Add Custom Alert
+        </PremiumButton>
+      </div>
+
+      {/* Settings Row */}
+      <PremiumCard variant="glass" padding="md" className="space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <PremiumSlider
+              label="Max Alert Queue"
+              value={maxQueue}
+              min={1}
+              max={20}
+              step={1}
+              valueLabel={maxQueue}
+              onChange={onMaxQueueChange}
+              unit="alerts"
+            />
+          </div>
+          <div className="flex items-center justify-between">
+            <div>
+              <span className="font-semibold text-white">Test Mode</span>
+              <p className="text-[11px] text-[#94A3B8]">Preview alerts without triggering live</p>
+            </div>
+            <PremiumToggle
+              checked={testMode}
+              onChange={onTestModeChange}
+              size="md"
+            />
+          </div>
+        </div>
+      </PremiumCard>
+
+      {/* Alert List */}
+      <div className="space-y-2 max-h-[500px] overflow-y-auto pr-0.5">
+        {alertConfigs.map((alert, index) => renderAlertRow(alert, index))}
+
+        {showCustomForm && (
+          <AlertEditModal
+            key="new-custom"
+            alert={customAlertForm as AlertConfig}
+            accent="#8B5CF6"
+            isNew={true}
+            onSave={handleSaveCustom}
+            onCancel={() => setShowCustomForm(false)}
+            onFormChange={setCustomAlertForm}
+          />
+        )}
+      </div>
+
+      {alertConfigs.length === 0 && !showCustomForm && (
+        <PremiumEmptyState
+          icon={<Bell className="h-8 w-8" />}
+          title="No Alerts Configured"
+          description="Add your first custom alert or use the defaults for Follow, Sub, Donation, Cheer, Raid, and Host events."
+          action={
+            <PremiumButton variant="primary" onClick={handleAddCustom} iconLeft={<Plus className="h-4 w-4" />}>
+              Create Alert
+            </PremiumButton>
+          }
+        />
+      )}
+    </section>
+  );
+}
+
+// ============================================
+// ALERT EDIT MODAL / SIDE PANEL
+// ============================================
+
+interface AlertEditModalProps {
+  alert: AlertConfig;
+  accent: string;
+  isNew?: boolean;
+  onSave: (patch: Partial<AlertConfig>) => void;
+  onCancel: () => void;
+  onTest?: () => void;
+  onFormChange?: (patch: Partial<AlertConfig>) => void;
+}
+
+function AlertEditModal({
+  alert,
+  accent,
+  isNew = false,
+  onSave,
+  onCancel,
+  onTest,
+  onFormChange,
+}: AlertEditModalProps) {
+  const [formData, setFormData] = useState<Partial<AlertConfig>>({
+    label: alert.label,
+    enabled: alert.enabled,
+    imageUrl: alert.imageUrl,
+    imageFileName: alert.imageFileName,
+    soundUrl: alert.soundUrl,
+    soundFileName: alert.soundFileName,
+    animation: alert.animation,
+    durationMs: alert.durationMs,
+    holdTimeMs: alert.holdTimeMs,
+    fontFamily: alert.fontFamily,
+    fontSize: alert.fontSize,
+    fontColor: alert.fontColor,
+    position: alert.position,
+    template: alert.template,
+    filterMinAmount: alert.filterMinAmount,
+    filterSubTier: alert.filterSubTier,
+  });
+
+  useEffect(() => {
+    if (onFormChange) onFormChange(formData);
+  }, [formData, onFormChange]);
+
+  const updateField = <K extends keyof AlertConfig>(key: K, value: AlertConfig[K]) => {
+    setFormData((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleFileUpload = (type: 'image' | 'sound', e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const objectUrl = URL.createObjectURL(file);
+    if (type === 'image') {
+      updateField('imageUrl', objectUrl);
+      updateField('imageFileName', file.name);
+    } else {
+      updateField('soundUrl', objectUrl);
+      updateField('soundFileName', file.name);
+    }
+  };
+
+  return (
+    <PremiumCard variant="elevated" padding="lg" className="space-y-4 animate-slide-in" style={{ borderColor: `${accent}60` }}>
+      <div className="flex items-center justify-between">
+        <h3 className="font-bold text-white flex items-center gap-2">
+          <span className="font-mono text-[11px] px-2 py-0.5 rounded" style={{ backgroundColor: `${accent}30`, color: accent }}>
+            {alert.type}
+          </span>
+          {isNew ? 'New Custom Alert' : `Edit "${alert.label}"`}
+        </h3>
+        <button onClick={onCancel} className="text-[#94A3B8] hover:text-white">✕</button>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Basic Settings */}
+        <div className="space-y-3 sm:col-span-2">
+          <h4 className="font-semibold text-white flex items-center gap-2">
+            <span className="w-6 h-6 rounded flex items-center justify-center text-[10px]" style={{ backgroundColor: `${accent}30`, color: accent }}>1</span>
+            Basic Settings
+          </h4>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <PremiumInput
+              label="Alert Label"
+              value={formData.label ?? ''}
+              onChange={(e) => updateField('label', e.target.value)}
+              placeholder="e.g., Super Chat Alert"
+            />
+            <div className="sm:col-span-2">
+              <PremiumInput
+                label="Template (Variables: {{name}}, {{amount}}, {{tier}}, {{message}})"
+                value={formData.template ?? ''}
+                onChange={(e) => updateField('template', e.target.value)}
+                placeholder="e.g., {{name}} just donated {{amount}}! {{message}}"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Animation & Timing */}
+        <div className="space-y-3">
+          <h4 className="font-semibold text-white flex items-center gap-2">
+            <span className="w-6 h-6 rounded flex items-center justify-center text-[10px]" style={{ backgroundColor: `${accent}30`, color: accent }}>2</span>
+            Animation &amp; Timing
+          </h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] text-[#94A3B8] mb-1">Animation</label>
+              <select
+                value={formData.animation ?? 'POP'}
+                onChange={(e) => updateField('animation', e.target.value as AlertAnimationType)}
+                className="w-full rounded-lg border border-[#262A40] bg-[#0B0D16] px-2.5 py-2 text-white focus:border-[#22D3EE] focus:outline-none"
+              >
+                {ANIMATION_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <PremiumSlider
+                label="Duration (ms)"
+                value={formData.durationMs ?? 600}
+                min={200}
+                max={2000}
+                step={50}
+                valueLabel={formData.durationMs}
+                onChange={(v) => updateField('durationMs', v)}
+              />
+            </div>
+            <div>
+              <PremiumSlider
+                label="Hold Time (ms)"
+                value={formData.holdTimeMs ?? 3500}
+                min={1000}
+                max={10000}
+                step={500}
+                valueLabel={formData.holdTimeMs}
+                onChange={(v) => updateField('holdTimeMs', v)}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Typography */}
+        <div className="space-y-3">
+          <h4 className="font-semibold text-white flex items-center gap-2">
+            <span className="w-6 h-6 rounded flex items-center justify-center text-[10px]" style={{ backgroundColor: `${accent}30`, color: accent }}>3</span>
+            Typography
+          </h4>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[11px] text-[#94A3B8] mb-1">Font Family</label>
+              <select
+                value={formData.fontFamily ?? 'Inter, system-ui, sans-serif'}
+                onChange={(e) => updateField('fontFamily', e.target.value)}
+                className="w-full rounded-lg border border-[#262A40] bg-[#0B0D16] px-2.5 py-2 text-white focus:border-[#22D3EE] focus:outline-none"
+              >
+                {FONT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <PremiumSlider
+                label="Font Size"
+                value={formData.fontSize ?? 28}
+                min={14}
+                max={48}
+                step={2}
+                valueLabel={formData.fontSize}
+                unit="px"
+                onChange={(v) => updateField('fontSize', v)}
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-[#94A3B8] mb-1">Font Color</label>
+              <input
+                type="color"
+                value={formData.fontColor ?? '#FFFFFF'}
+                onChange={(e) => updateField('fontColor', e.target.value)}
+                className="w-full h-10 rounded-lg border border-[#262A40] bg-[#0B0D16] cursor-pointer"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Position */}
+        <div className="space-y-3 sm:col-span-2">
+          <h4 className="font-semibold text-white flex items-center gap-2">
+            <span className="w-6 h-6 rounded flex items-center justify-center text-[10px]" style={{ backgroundColor: `${accent}30`, color: accent }}>4</span>
+            Screen Position
+          </h4>
+          <div className="grid grid-cols-3 gap-2">
+            {POSITION_GRID.map((pos) => (
+              <button
+                key={pos.id}
+                type="button"
+                onClick={() => updateField('position', pos.id)}
+                className={`min-h-[40px] rounded-lg border px-2 py-1.5 text-[11px] font-bold cursor-pointer ${
+                  formData.position === pos.id
+                    ? `bg-gradient-to-r from-[#8B5CF6] to-[#EC4899] text-white border-transparent`
+                    : 'border-[#24283D] bg-[#0B0D16] text-[#94A3B8] hover:text-white'
+                }`}
+              >
+                {pos.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Media Assets */}
+        <div className="space-y-3 sm:col-span-2">
+          <h4 className="font-semibold text-white flex items-center gap-2">
+            <span className="w-6 h-6 rounded flex items-center justify-center text-[10px]" style={{ backgroundColor: `${accent}30`, color: accent }}>5</span>
+            Media Assets (GIF/WebP images, MP3/OGG audio)
+          </h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] text-[#94A3B8] mb-1">Alert Image (GIF/WebP)</label>
+              <input
+                type="file"
+                accept="image/gif,image/webp,image/png"
+                onChange={(e) => handleFileUpload('image', e)}
+                className="w-full text-[11px] text-[#94A3B8] file:mr-3 file:rounded-lg file:border file:border-[#262A40] file:bg-[#0B0D16] file:px-3 file:py-1.5 file:text-[11px] file:font-bold cursor-pointer"
+              />
+              {formData.imageFileName && (
+                <p className="mt-1 text-[10px] text-[#22D3EE] font-mono">{formData.imageFileName}</p>
+              )}
+            </div>
+            <div>
+              <label className="block text-[11px] text-[#94A3B8] mb-1">Alert Sound (MP3/OGG)</label>
+              <input
+                type="file"
+                accept="audio/mpeg,audio/ogg,audio/wav"
+                onChange={(e) => handleFileUpload('sound', e)}
+                className="w-full text-[11px] text-[#94A3B8] file:mr-3 file:rounded-lg file:border file:border-[#262A40] file:bg-[#0B0D16] file:px-3 file:py-1.5 file:text-[11px] file:font-bold cursor-pointer"
+              />
+              {formData.soundFileName && (
+                <p className="mt-1 text-[10px] text-[#22D3EE] font-mono">{formData.soundFileName}</p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Filters */}
+        <div className="space-y-3 sm:col-span-2">
+          <h4 className="font-semibold text-white flex items-center gap-2">
+            <span className="w-6 h-6 rounded flex items-center justify-center text-[10px]" style={{ backgroundColor: `${accent}30`, color: accent }}>6</span>
+            Filters
+          </h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <PremiumInput
+              label="Minimum Amount"
+              type="number"
+              value={formData.filterMinAmount ?? ''}
+              onChange={(e) => updateField('filterMinAmount', e.target.value ? Number(e.target.value) : undefined)}
+              placeholder="e.g., 100 (for bits) or 5 (for dollars)"
+            />
+            <div>
+              <label className="block text-[11px] text-[#94A3B8] mb-1">Sub Tier Filter</label>
+              <select
+                value={formData.filterSubTier ?? ''}
+                onChange={(e) => updateField('filterSubTier', e.target.value || undefined)}
+                className="w-full rounded-lg border border-[#262A40] bg-[#0B0D16] px-2.5 py-2 text-white focus:border-[#22D3EE] focus:outline-none"
+              >
+                <option value="">All Tiers</option>
+                <option value="1">Tier 1</option>
+                <option value="2">Tier 2</option>
+                <option value="3">Tier 3</option>
+                <option value="prime">Prime</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#1E2235] pt-3">
+        {onTest && (
+          <PremiumButton
+            variant="secondary"
+            size="sm"
+            onClick={onTest}
+            iconLeft={<Play className="h-3.5 w-3.5" />}
+            style={{ color: accent, borderColor: `${accent}60` }}
+          >
+            Test Alert
+          </PremiumButton>
+        )}
+        <PremiumButton variant="ghost" size="sm" onClick={onCancel}>
+          Cancel
+        </PremiumButton>
+        <PremiumButton
+          variant="primary"
+          size="sm"
+          onClick={() => onSave(formData)}
+          style={{ background: `linear-gradient(135deg, ${accent}, ${accent}CC)` }}
+        >
+          {isNew ? 'Create Alert' : 'Save Changes'}
+        </PremiumButton>
+      </div>
+    </PremiumCard>
+  );
+}
