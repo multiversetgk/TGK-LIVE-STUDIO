@@ -1336,3 +1336,389 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+// ============================================
+// VOICE ROOM / CO-STREAM SYSTEM
+// ============================================
+
+export type VoiceRoomRole = 'HOST' | 'CO_HOST' | 'SPEAKER' | 'LISTENER' | 'SUBSCRIBER';
+export type VoiceRoomPermission = 'SPEAK' | 'MUTE_OTHERS' | 'KICK' | 'BAN' | 'MANAGE_INVITES' | 'MANAGE_ROOM';
+export type VoiceRoomState = 'IDLE' | 'ACTIVE' | 'ENDED';
+export type VoiceRoomAccessType = 'PUBLIC' | 'SUBSCRIBERS_ONLY' | 'INVITE_ONLY' | 'CUSTOM_LIST';
+
+export interface VoiceRoomParticipant {
+  id: string;
+  userId: string;
+  username: string;
+  avatarUrl?: string;
+  role: VoiceRoomRole;
+  isMuted: boolean;
+  isDeafened: boolean;
+  isStreamer: boolean;
+  isSubscriber: boolean;
+  joinedAt: string;
+  lastActiveAt: string;
+  platform?: 'YOUTUBE' | 'FACEBOOK' | 'TWITCH' | 'CUSTOM';
+  platformUserId?: string;
+  permissions: VoiceRoomPermission[];
+  connectionQuality: 'EXCELLENT' | 'GOOD' | 'FAIR' | 'POOR';
+  audioLevel: number; // 0-100
+}
+
+export interface VoiceRoomInvite {
+  id: string;
+  roomId: string;
+  code: string; // Short invite code (e.g., "TGK-ABC123")
+  fullUrl: string; // Full invite URL
+  createdBy: string;
+  createdAt: string;
+  expiresAt?: string;
+  maxUses: number;
+  currentUses: number;
+  role: VoiceRoomRole;
+  isRevoked: boolean;
+  allowedUsers?: string[]; // Specific user IDs if CUSTOM_LIST
+  description?: string;
+}
+
+export interface VoiceRoomSettings {
+  name: string;
+  description?: string;
+  accessType: VoiceRoomAccessType;
+  maxParticipants: number;
+  subscriberOnly: boolean;
+  requireInvite: boolean;
+  recordSession: boolean;
+  autoMuteOnJoin: boolean;
+  enableTextChat: boolean;
+  enableReactions: boolean;
+  defaultRole: VoiceRoomRole;
+  coHostPermissions: VoiceRoomPermission[];
+  speakerPermissions: VoiceRoomPermission[];
+  listenerPermissions: VoiceRoomPermission[];
+  bannedUsers: string[];
+  customAllowedUsers: string[];
+}
+
+export interface VoiceRoom {
+  id: string;
+  hostId: string;
+  hostName: string;
+  hostAvatarUrl?: string;
+  state: VoiceRoomState;
+  settings: VoiceRoomSettings;
+  participants: VoiceRoomParticipant[];
+  invites: VoiceRoomInvite[];
+  createdAt: string;
+  startedAt?: string;
+  endedAt?: string;
+  recordingUrl?: string;
+  totalParticipants: number;
+  peakParticipants: number;
+  sessionDurationSec: number;
+}
+
+export interface VoiceRoomSignalingMessage {
+  type: 'OFFER' | 'ANSWER' | 'ICE_CANDIDATE' | 'JOIN' | 'LEAVE' | 'MUTE' | 'UNMUTE' | 'KICK' | 'BAN' | 'ROLE_CHANGE' | 'PERMISSION_CHANGE' | 'ROOM_STATE' | 'PARTICIPANT_LIST' | 'TEXT_MESSAGE' | 'REACTION' | 'ERROR';
+  from: string;
+  to?: string; // undefined = broadcast to all
+  roomId: string;
+  payload: any;
+  timestamp: string;
+  sequenceId: number;
+}
+
+export interface VoiceRoomTextMessage {
+  id: string;
+  roomId: string;
+  userId: string;
+  username: string;
+  avatarUrl?: string;
+  role: VoiceRoomRole;
+  content: string;
+  type: 'TEXT' | 'SYSTEM' | 'ANNOUNCEMENT' | 'REACTION';
+  timestamp: string;
+  replyToId?: string;
+  reactions: Map<string, string[]>; // emoji -> userIds
+}
+
+export interface VoiceRoomReaction {
+  id: string;
+  roomId: string;
+  userId: string;
+  emoji: string;
+  targetType: 'MESSAGE' | 'USER' | 'ROOM';
+  targetId: string;
+  timestamp: string;
+}
+
+// Initial/default values
+export const DEFAULT_VOICE_ROOM_SETTINGS: VoiceRoomSettings = {
+  name: 'TGK Voice Room',
+  description: 'Join the conversation!',
+  accessType: 'SUBSCRIBERS_ONLY',
+  maxParticipants: 50,
+  subscriberOnly: true,
+  requireInvite: false,
+  recordSession: false,
+  autoMuteOnJoin: true,
+  enableTextChat: true,
+  enableReactions: true,
+  defaultRole: 'LISTENER',
+  coHostPermissions: ['SPEAK', 'MUTE_OTHERS', 'KICK', 'MANAGE_INVITES', 'MANAGE_ROOM'],
+  speakerPermissions: ['SPEAK'],
+  listenerPermissions: [],
+  bannedUsers: [],
+  customAllowedUsers: [],
+};
+
+export const VOICE_ROOM_ROLE_PERMISSIONS: Record<VoiceRoomRole, VoiceRoomPermission[]> = {
+  HOST: ['SPEAK', 'MUTE_OTHERS', 'KICK', 'BAN', 'MANAGE_INVITES', 'MANAGE_ROOM'],
+  CO_HOST: ['SPEAK', 'MUTE_OTHERS', 'KICK', 'MANAGE_INVITES', 'MANAGE_ROOM'],
+  SPEAKER: ['SPEAK'],
+  LISTENER: [],
+  SUBSCRIBER: ['SPEAK'], // Subscribers can speak by default
+};
+
+export function createVoiceRoom(
+  hostId: string,
+  hostName: string,
+  hostAvatarUrl: string | undefined,
+  settings: Partial<VoiceRoomSettings> = {}
+): VoiceRoom {
+  const mergedSettings = { ...DEFAULT_VOICE_ROOM_SETTINGS, ...settings };
+  return {
+    id: `vr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    hostId,
+    hostName,
+    hostAvatarUrl,
+    state: 'IDLE',
+    settings: mergedSettings,
+    participants: [],
+    invites: [],
+    createdAt: new Date().toISOString(),
+    totalParticipants: 0,
+    peakParticipants: 0,
+    sessionDurationSec: 0,
+  };
+}
+
+export function createVoiceRoomInvite(
+  roomId: string,
+  roomCode: string,
+  createdBy: string,
+  options: {
+    expiresAt?: string;
+    maxUses?: number;
+    role?: VoiceRoomRole;
+    description?: string;
+    allowedUsers?: string[];
+  } = {}
+): VoiceRoomInvite {
+  const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'https://tgkstudio.app';
+  return {
+    id: `vri-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    roomId,
+    code: roomCode,
+    fullUrl: `${baseUrl}/voice/${roomCode}`,
+    createdBy,
+    createdAt: new Date().toISOString(),
+    expiresAt: options.expiresAt,
+    maxUses: options.maxUses ?? 10,
+    currentUses: 0,
+    role: options.role ?? 'LISTENER',
+    isRevoked: false,
+    allowedUsers: options.allowedUsers,
+    description: options.description,
+  };
+}
+
+export function getParticipantPermissions(
+  participant: VoiceRoomParticipant,
+  settings: VoiceRoomSettings
+): VoiceRoomPermission[] {
+  const rolePerms = VOICE_ROOM_ROLE_PERMISSIONS[participant.role] ?? [];
+  const customPerms = participant.permissions ?? [];
+  return [...new Set([...rolePerms, ...customPerms])];
+}
+
+export function canParticipantPerform(
+  participant: VoiceRoomParticipant,
+  permission: VoiceRoomPermission,
+  settings: VoiceRoomSettings
+): boolean {
+  const perms = getParticipantPermissions(participant, settings);
+  return perms.includes(permission);
+}
+
+export function addParticipantToRoom(
+  room: VoiceRoom,
+  userId: string,
+  username: string,
+  avatarUrl: string | undefined,
+  role: VoiceRoomRole = 'LISTENER',
+  isSubscriber: boolean = false,
+  isStreamer: boolean = false
+): VoiceRoom {
+  const existingIndex = room.participants.findIndex((p) => p.userId === userId);
+  if (existingIndex !== -1) {
+    const updated = [...room.participants];
+    updated[existingIndex] = {
+      ...updated[existingIndex],
+      role,
+      isSubscriber,
+      isStreamer,
+      lastActiveAt: new Date().toISOString(),
+    };
+    return { ...room, participants: updated };
+  }
+
+  const newParticipant: VoiceRoomParticipant = {
+    id: `vrp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    userId,
+    username,
+    avatarUrl,
+    role,
+    isMuted: settings.autoMuteOnJoin,
+    isDeafened: false,
+    isStreamer,
+    isSubscriber,
+    joinedAt: new Date().toISOString(),
+    lastActiveAt: new Date().toISOString(),
+    permissions: VOICE_ROOM_ROLE_PERMISSIONS[role] ?? [],
+    connectionQuality: 'EXCELLENT',
+    audioLevel: 0,
+  };
+
+  const updatedParticipants = [...room.participants, newParticipant];
+  const total = updatedParticipants.length;
+  const peak = Math.max(room.peakParticipants, total);
+
+  return {
+    ...room,
+    participants: updatedParticipants,
+    totalParticipants: total,
+    peakParticipants: peak,
+  };
+}
+
+export function removeParticipantFromRoom(
+  room: VoiceRoom,
+  userId: string
+): VoiceRoom {
+  return {
+    ...room,
+    participants: room.participants.filter((p) => p.userId !== userId),
+    totalParticipants: room.participants.length - 1,
+  };
+}
+
+export function updateParticipantRole(
+  room: VoiceRoom,
+  userId: string,
+  newRole: VoiceRoomRole
+): VoiceRoom {
+  return {
+    ...room,
+    participants: room.participants.map((p) =>
+      p.userId === userId
+        ? { ...p, role: newRole, permissions: VOICE_ROOM_ROLE_PERMISSIONS[newRole] ?? [] }
+        : p
+    ),
+  };
+}
+
+export function muteParticipant(
+  room: VoiceRoom,
+  userId: string,
+  muted: boolean
+): VoiceRoom {
+  return {
+    ...room,
+    participants: room.participants.map((p) =>
+      p.userId === userId ? { ...p, isMuted: muted } : p
+    ),
+  };
+}
+
+export function banUserFromRoom(
+  room: VoiceRoom,
+  userId: string,
+  bannedBy: string
+): VoiceRoom {
+  const updatedSettings = {
+    ...room.settings,
+    bannedUsers: [...new Set([...room.settings.bannedUsers, userId])],
+  };
+  return {
+    ...room,
+    settings: updatedSettings,
+    participants: room.participants.filter((p) => p.userId !== userId),
+    totalParticipants: room.totalParticipants - 1,
+  };
+}
+
+export function startVoiceRoom(room: VoiceRoom): VoiceRoom {
+  return {
+    ...room,
+    state: 'ACTIVE',
+    startedAt: new Date().toISOString(),
+  };
+}
+
+export function endVoiceRoom(room: VoiceRoom): VoiceRoom {
+  const endedAt = new Date().toISOString();
+  const startedAt = room.startedAt ?? room.createdAt;
+  const duration = Math.floor((new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 1000);
+  return {
+    ...room,
+    state: 'ENDED',
+    endedAt,
+    sessionDurationSec: duration,
+  };
+}
+
+export function formatVoiceRoomDuration(sec: number): string {
+  const h = Math.floor(sec / 3600).toString().padStart(2, '0');
+  const m = Math.floor((sec % 3600) / 60).toString().padStart(2, '0');
+  const s = (sec % 60).toString().padStart(2, '0');
+  return `${h}:${m}:${s}`;
+}
+
+export function generateInviteCode(): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  let result = 'TGK-';
+  for (let i = 0; i < 6; i++) {
+    result += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return result;
+}
+
+export type VoiceRoomEventType =
+  | 'PARTICIPANT_JOINED'
+  | 'PARTICIPANT_LEFT'
+  | 'PARTICIPANT_MUTED'
+  | 'PARTICIPANT_UNMUTED'
+  | 'PARTICIPANT_KICKED'
+  | 'PARTICIPANT_BANNED'
+  | 'ROLE_CHANGED'
+  | 'ROOM_STARTED'
+  | 'ROOM_ENDED'
+  | 'INVITE_CREATED'
+  | 'INVITE_USED'
+  | 'INVITE_REVOKED'
+  | 'MESSAGE_SENT'
+  | 'REACTION_ADDED'
+  | 'ROOM_SETTINGS_CHANGED';
+
+export interface VoiceRoomEvent {
+  id: string;
+  type: VoiceRoomEventType;
+  roomId: string;
+  actorId: string;
+  actorName: string;
+  targetId?: string;
+  targetName?: string;
+  payload?: any;
+  timestamp: string;
+}
