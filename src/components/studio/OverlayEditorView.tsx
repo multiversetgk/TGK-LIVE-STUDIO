@@ -2,12 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Bell,
   Copy,
   Cpu,
   Download,
   Eye,
   EyeOff,
+  Globe,
   Grid3X3,
+  Heart,
   Layers,
   Lock,
   MessageSquare,
@@ -17,20 +20,29 @@ import {
   RotateCcw,
   RotateCw,
   Settings2,
+  Shield,
   ShieldCheck,
   Sliders,
   Smartphone,
   Sparkles,
+  Star,
   Trash2,
   Unlock,
   Upload,
+  User,
+  Zap,
 } from 'lucide-react';
 import {
+  AlertAnimationType,
+  AlertConfig,
+  AlertType,
   AnimatedTextStyle,
   CreatorMediaSourceType,
+  DEFAULT_ALERT_CONFIGS,
   ExitAnimationType,
   LoopAnimationType,
   OutputOrientation,
+  OverlayAnchorPoint,
   OverlayLayer,
   OverlayTransition,
   StudioNavId,
@@ -84,7 +96,7 @@ const TRANSITION_OPTIONS: ReadonlyArray<{ value: OverlayTransition; label: strin
   { value: 'SCALE_POP', label: 'Scale Pop' },
 ];
 
-type StudioDeckTab = 'my-overlays' | 'layer-edit' | 'add-source' | 'widgets' | 'screen-settings';
+type StudioDeckTab = 'my-overlays' | 'layer-edit' | 'add-source' | 'widgets' | 'screen-settings' | 'alerts';
 type SourceCategoryFilter = 'ALL' | 'TEXT' | 'IMAGE' | 'VIDEO' | 'LIVE_FEED' | 'AUDIO';
 
 const ANCHOR_GRID: ReadonlyArray<{ id: OverlayAnchorPoint; label: string }> = [
@@ -131,6 +143,35 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
     loadOverlayScreenSettings(),
   );
   const [showAdvancedCompat, setShowAdvancedCompat] = useState<boolean>(false);
+
+  // Alert System State
+  const [alertConfigs, setAlertConfigs] = useState<AlertConfig[]>(DEFAULT_ALERT_CONFIGS);
+  const [editingAlertId, setEditingAlertId] = useState<string | null>(null);
+  const [maxQueue, setMaxQueue] = useState<number>(5);
+  const [testMode, setTestMode] = useState<boolean>(false);
+
+  const testAlert = (alert: AlertConfig) => {
+    const preview = alert.template
+      .replace('{{name}', 'TestUser')
+      .replace('{{amount}', '100')
+      .replace('{{tier}', 'Tier 1')
+      .replace('{{message}', 'Thanks!');
+    setStatusNotice(`Test alert fired: ${alert.type} - "${preview}"`);
+    setAnimationEpoch((n) => n + 1);
+  };
+
+  const editAlert = (alert: AlertConfig) => {
+    setEditingAlertId(alert.id);
+    setDeckTab('layer-edit');
+  };
+
+  const toggleAlert = (id: string, enabled: boolean) => {
+    setAlertConfigs((prev) => {
+      const alert = prev.find((a) => a.id === id);
+      setStatusNotice(`${enabled ? 'Enabled' : 'Disabled'} ${alert?.type} alert`);
+      return prev.map((a) => (a.id === id ? { ...a, enabled } : a));
+    });
+  };
 
   // Add Source Form State
   const [sourceType, setSourceType] = useState<CreatorMediaSourceType>('TEXT');
@@ -380,6 +421,153 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
     setNewContent('');
     setNewSubtext('');
     setNewUriOrQr('');
+  };
+
+  const handleAddWidget = (widgetId: string) => {
+    const nextZ = overlays.reduce((max, l) => Math.max(max, l.zIndex), -1) + 1;
+
+    const widgetPresets: Record<
+      string,
+      Partial<OverlayLayer> & { title: string; kind: OverlayLayer['kind'] }
+    > = {
+      chat_box: {
+        title: 'Live Chat Box',
+        kind: 'LOWER_THIRD',
+        creatorSourceType: 'WEB_WIDGET',
+        mediaType: 'TEXT',
+        animatedTextStyle: 'LOWER_THIRD',
+        content: 'Live Chat',
+        subtext: 'Multi-platform • Custom font/color/animation',
+        assetUrl: 'https://tgkstudio.app/widgets/chat',
+        xPercent: 6,
+        yPercent: 68,
+        widthPercent: 38,
+        heightPercent: 28,
+        transition: 'SLIDE_UP',
+        loopAnimation: 'NONE',
+      },
+      alert_box: {
+        title: 'Alert Box',
+        kind: 'GRAPHIC',
+        creatorSourceType: 'WEB_WIDGET',
+        mediaType: 'TEXT',
+        animatedTextStyle: 'ALERT_POP',
+        content: 'New Follower!',
+        subtext: 'Follower/Sub/Donation • Custom images/sounds',
+        assetUrl: 'https://tgkstudio.app/widgets/alerts',
+        xPercent: 56,
+        yPercent: 12,
+        widthPercent: 38,
+        heightPercent: 22,
+        transition: 'SCALE_POP',
+        loopAnimation: 'NONE',
+      },
+      event_list: {
+        title: 'Event List',
+        kind: 'TICKER',
+        creatorSourceType: 'TEXT',
+        mediaType: 'TEXT',
+        animatedTextStyle: 'SCROLLING_TICKER',
+        content: 'Recent Events',
+        subtext: 'Follows • Subs • Donations • Auto-scroll',
+        assetUrl: null,
+        xPercent: 0,
+        yPercent: 88,
+        widthPercent: 100,
+        heightPercent: 10,
+        transition: 'SLIDE_LEFT',
+        loopAnimation: 'SCROLL_MARQUEE',
+      },
+      goal_bar: {
+        title: 'Goal Bar',
+        kind: 'GRAPHIC',
+        creatorSourceType: 'TEXT',
+        mediaType: 'TEXT',
+        animatedTextStyle: 'PROGRESS_BAR',
+        content: '$0 / $500',
+        subtext: 'Progress bar with target amount',
+        assetUrl: null,
+        xPercent: 6,
+        yPercent: 12,
+        widthPercent: 88,
+        heightPercent: 8,
+        transition: 'SLIDE_LEFT',
+        loopAnimation: 'NONE',
+      },
+      label: {
+        title: 'Animated Label',
+        kind: 'LOWER_THIRD',
+        creatorSourceType: 'TEXT',
+        mediaType: 'TEXT',
+        animatedTextStyle: 'LOWER_THIRD',
+        content: 'TGK LIVE',
+        subtext: 'Custom text with entrance/exit/loop animation',
+        assetUrl: null,
+        xPercent: 6,
+        yPercent: 6,
+        widthPercent: 34,
+        heightPercent: 16,
+        transition: 'FADE',
+        loopAnimation: 'NONE',
+      },
+      browser_source: {
+        title: 'Browser Source',
+        kind: 'GRAPHIC',
+        creatorSourceType: 'WEB_WIDGET',
+        mediaType: 'TEXT',
+        animatedTextStyle: undefined,
+        content: 'StreamElements / Streamlabs',
+        subtext: 'Paste any widget URL (alerts, chat, goals, etc.)',
+        assetUrl: 'https://tgkstudio.app/widgets/browser',
+        xPercent: 30,
+        yPercent: 30,
+        widthPercent: 40,
+        heightPercent: 40,
+        transition: 'SCALE_POP',
+        loopAnimation: 'NONE',
+      },
+    };
+
+    const preset = widgetPresets[widgetId];
+    if (!preset) return;
+
+    const created: OverlayLayer = {
+      id: `ov-widget-${widgetId}-${Date.now()}`,
+      title: preset.title,
+      kind: preset.kind,
+      mediaType: preset.mediaType!,
+      creatorSourceType: preset.creatorSourceType!,
+      animatedTextStyle: preset.animatedTextStyle,
+      content: preset.content!,
+      subtext: preset.subtext!,
+      assetUrl: preset.assetUrl ?? null,
+      assetFileName: null,
+      visible: true,
+      xPercent: preset.xPercent!,
+      yPercent: preset.yPercent!,
+      widthPercent: preset.widthPercent!,
+      heightPercent: preset.heightPercent!,
+      opacity: 0.96,
+      scale: 1.0,
+      rotationDeg: 0,
+      transition: preset.transition!,
+      exitTransition: 'FADE_OUT',
+      loopAnimation: preset.loopAnimation!,
+      zIndex: nextZ,
+      locked: false,
+      licenseId: 'TGK-Widget-1.0',
+      licenseAttribution: 'TGK STUDIO Widget Store',
+      commercialPermitted: true,
+      estimatedWidthPx: 512,
+      estimatedHeightPx: 512,
+      gifFrameCount: 1,
+      gifFps: 15,
+    };
+
+    onAddOverlay(created);
+    setSelectedId(created.id);
+    setDeckTab('layer-edit');
+    setStatusNotice(`Added Widget: "${created.title}".`);
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -848,6 +1036,7 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
                 ['layer-edit', 'Edit', Sliders],
                 ['add-source', 'Add', Plus],
                 ['widgets', 'Widgets', MessageSquare],
+                ['alerts', 'Alerts', Bell],
                 ['screen-settings', 'Screen', Settings2],
               ] as const
             ).map(([id, label, Icon]) => {
@@ -1533,7 +1722,204 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
             </div>
           )}
 
-          {/* TAB 4: SCREEN SETTINGS (Mobile Broadcast Overlay Screen Settings) */}
+          {/* TAB 4: WIDGETS (Widget Store - Chat, Alerts, Events, Goals, Labels, Browser) */}
+          {deckTab === 'widgets' && (
+            <div data-testid="overlay-deck-widgets" className="space-y-3 text-xs">
+              <section className="rounded-2xl border border-[#23263A] bg-[#11131E] p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-sm font-bold text-white">Widget Store</h2>
+                    <p className="text-[11px] text-[#94A3B8]">
+                      Drag-and-drop ready widgets for StreamElements, Streamlabs &amp; custom overlays.
+                    </p>
+                  </div>
+                  <span className="font-mono text-[10px] text-[#22D3EE]">6 Widgets</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {[
+                    {
+                      id: 'chat_box',
+                      label: 'Chat Box',
+                      desc: 'Multi-platform, customizable font/color/animation',
+                      icon: MessageSquare,
+                      accent: '#22D3EE',
+                    },
+                    {
+                      id: 'alert_box',
+                      label: 'Alert Box',
+                      desc: 'Follower/Sub/Donation with custom images/sounds',
+                      icon: Sparkles,
+                      accent: '#EC4899',
+                    },
+                    {
+                      id: 'event_list',
+                      label: 'Event List',
+                      desc: 'Recent events scroll with auto-marquee',
+                      icon: Layers,
+                      accent: '#A855F7',
+                    },
+                    {
+                      id: 'goal_bar',
+                      label: 'Goal Bar',
+                      desc: 'Progress bar with target amount',
+                      icon: ArrowUp,
+                      accent: '#10B981',
+                    },
+                    {
+                      id: 'label',
+                      label: 'Label',
+                      desc: 'Custom text with entrance/exit/loop animation',
+                      icon: Plus,
+                      accent: '#F59E0B',
+                    },
+                    {
+                      id: 'browser_source',
+                      label: 'Browser Source',
+                      desc: 'URL input for StreamElements/Streamlabs widgets',
+                      icon: Monitor,
+                      accent: '#8B5CF6',
+                    },
+                  ].map((widget) => (
+                    <button
+                      key={widget.id}
+                      type="button"
+                      onClick={() => handleAddWidget(widget.id)}
+                      className="relative group rounded-xl border border-[#24283D] bg-[#0B0D16] p-3 text-left transition-all duration-200 hover:border-[#22D3EE]/50 hover:bg-[#0D1420] cursor-pointer"
+                      style={{
+                        boxShadow: '0 0 0 1px transparent',
+                        transition: 'box-shadow 0.2s, border-color 0.2s, background-color 0.2s',
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.boxShadow = `0 0 12px ${widget.accent}40, 0 0 24px ${widget.accent}20`;
+                        e.currentTarget.style.borderColor = `${widget.accent}80`;
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.boxShadow = '0 0 0 1px transparent';
+                        e.currentTarget.style.borderColor = '#24283D';
+                      }}
+                    >
+                      <div className="flex items-center gap-2 mb-2">
+                        <div
+                          className="inline-flex items-center justify-center h-8 w-8 rounded-lg"
+                          style={{ backgroundColor: `${widget.accent}20` }}
+                        >
+                          <widget.icon className="h-4 w-4" style={{ color: widget.accent }} />
+                        </div>
+                        <span className="font-bold text-white truncate">{widget.label}</span>
+                      </div>
+                      <p className="text-[10px] text-[#64748B] line-clamp-2">{widget.desc}</p>
+                      <div className="absolute bottom-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold text-white"
+                          style={{ borderColor: `${widget.accent}50` }}
+                        >
+                          <Plus className="h-2.5 w-2.5" style={{ color: widget.accent }} />
+                          Add
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            </div>
+          )}
+
+          {/* TAB 5: ALERTS (Alert System Manager) */}
+          {deckTab === 'alerts' && (
+            <section data-testid="overlay-deck-alerts" className="space-y-3">
+              <div className="flex items-center justify-between gap-2 border-b border-[#1E2235] pb-2.5">
+                <div>
+                  <h2 className="text-sm font-bold text-white">Alert Manager</h2>
+                  <p className="text-[11px] text-[#94A3B8]">
+                    Configure follower, sub, donation, cheer, raid &amp; custom alerts.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setEditingAlertId('new'); setDeckTab('layer-edit'); }}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-gradient-to-r from-[#EC4899] to-[#F97316] px-3 py-1.5 text-xs font-bold text-white hover:opacity-95 cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add Custom</span>
+                </button>
+              </div>
+
+              <div className="space-y-2 max-h-[500px] overflow-y-auto pr-0.5">
+                {DEFAULT_ALERT_CONFIGS.map((alert) => (
+                  <div
+                    key={alert.id}
+                    className="flex items-center justify-between gap-2.5 rounded-xl border border-[#202438] bg-[#0B0D16] px-3 py-2.5 hover:border-[#343A59] transition-colors"
+                  >
+                    <div className="min-w-0 flex-1 flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-lg border border-[#262A40] bg-[#121524] flex items-center justify-center shrink-0" style={{ borderColor: `${alert.color}50`, backgroundColor: `${alert.color}15` }}>
+                        {alert.type === 'FOLLOW' && <User className="h-5 w-5" style={{ color: alert.color }} />}
+                        {alert.type === 'SUBSCRIBE' && <Star className="h-5 w-5" style={{ color: alert.color }} />}
+                        {alert.type === 'DONATION' && <Heart className="h-5 w-5" style={{ color: alert.color }} />}
+                        {alert.type === 'CHEER' && <Zap className="h-5 w-5" style={{ color: alert.color }} />}
+                        {alert.type === 'RAID' && <Shield className="h-5 w-5" style={{ color: alert.color }} />}
+                        {alert.type === 'HOST' && <Globe className="h-5 w-5" style={{ color: alert.color }} />}
+                        {alert.type === 'CUSTOM' && <Sparkles className="h-5 w-5" style={{ color: alert.color }} />}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-white truncate">{alert.type}</span>
+                          <span className="font-mono text-[10px] text-[#94A3B8] px-1.5 py-0.5 rounded bg-[#1E2238]" style={{ color: alert.color }}>
+                            {alert.animation}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-[#64748B] truncate">{alert.template}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={!alert.enabled}
+                        onClick={() => testAlert(alert)}
+                        className="min-h-[32px] rounded-lg border border-[#262A40] bg-[#181B2E] px-2.5 py-1 text-[10px] font-bold text-[#22D3EE] hover:border-[#22D3EE]/50 hover:text-white disabled:opacity-40 cursor-pointer"
+                      >
+                        Test
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => editAlert(alert)}
+                        className="min-h-[32px] rounded-lg border border-[#7C3AED]/45 bg-[#1B1433] px-2.5 py-1 text-[10px] font-bold text-[#E9D5FF] hover:bg-[#251B47] cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleAlert(alert.id, !alert.enabled)}
+                        className={`min-h-[32px] rounded-lg px-2.5 text-[10px] font-extrabold transition-colors cursor-pointer ${
+                          alert.enabled
+                            ? 'bg-[#10B981]/20 text-[#34D399] border border-[#10B981]/40'
+                            : 'bg-[#171A29] text-[#64748B] border border-[#262A40]'
+                        }`}
+                      >
+                        {alert.enabled ? 'ON' : 'OFF'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-xl border border-[#262A40] bg-[#0B0D16] p-3 text-[11px] text-[#94A3B8]">
+                <div className="font-bold text-white mb-1">Alert Queue Settings</div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[#64748B] block mb-1">Max Queue</label>
+                    <input type="number" min={1} max={20} value={5} onChange={(e) => setMaxQueue(Number(e.target.value))} className="w-full rounded-lg border border-[#262A40] bg-[#121524] px-2 py-1.5 text-xs text-white" />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input type="checkbox" id="test-mode" className="w-4 h-4 accent-[#EC4899]" />
+                    <label htmlFor="test-mode" className="text-white">Test Mode (no queue, instant fire)</label>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* TAB 6: SCREEN SETTINGS (Mobile Broadcast Overlay Screen Settings) */}
           {deckTab === 'screen-settings' && (
             <div data-testid="overlay-deck-screen-settings" className="space-y-3 text-xs">
               {/* 1. Floating Overlay Control Widget (Screen Live HUD) */}

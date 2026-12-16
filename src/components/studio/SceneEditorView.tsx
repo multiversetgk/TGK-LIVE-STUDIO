@@ -125,6 +125,19 @@ export const SceneEditorView: React.FC<SceneEditorViewProps> = ({
   const [newCollectionName, setNewCollectionName] = useState('');
   const prevSceneCountRef = useRef<number>(scenes.length);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const collectionsDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (collectionsDropdownRef.current && !collectionsDropdownRef.current.contains(event.target as Node)) {
+        setCollectionsOpen(false);
+      }
+    };
+    if (collectionsOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [collectionsOpen]);
 
   useEffect(() => {
     setSelectedSceneId(activeSceneId);
@@ -247,7 +260,7 @@ export const SceneEditorView: React.FC<SceneEditorViewProps> = ({
         </div>
         <div className="flex items-center gap-3">
           {/* Scene Collections Dropdown */}
-          <div className="relative">
+          <div className="relative" ref={collectionsDropdownRef}>
             <button
               type="button"
               onClick={() => setCollectionsOpen(!collectionsOpen)}
@@ -262,27 +275,43 @@ export const SceneEditorView: React.FC<SceneEditorViewProps> = ({
               <ChevronDown className={`h-3.5 w-3.5 text-[#94A3B8] transition-transform ${collectionsOpen ? 'rotate-180' : ''}`} />
             </button>
             {collectionsOpen && (
-              <div className="absolute right-0 mt-1.5 w-56 rounded-xl border border-[#262F42] bg-[#181D28] shadow-xl z-20 overflow-hidden animate-fade-in">
+              <div className="absolute right-0 mt-1.5 w-56 rounded-xl border border-[#262F42] bg-[#181D28] shadow-xl z-20 overflow-hidden animate-in fade-in-100 duration-150">
                 <div className="p-2">
                   {sceneCollections.map((collection) => (
-                    <button
-                      key={collection.id}
-                      type="button"
-                      onClick={() => {
-                        onSwitchCollection(collection.id);
-                        setCollectionsOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-left transition-colors ${
-                        collection.id === activeCollectionId
-                          ? 'bg-[#84CC16]/20 text-[#84CC16]'
-                          : 'text-[#CBD5E1] hover:bg-[#1E293B] hover:text-white'
-                      }`}
-                    >
-                      <div className="flex-1 truncate">{collection.name}</div>
-                      {collection.isActive && (
-                        <Check className="h-3.5 w-3.5 text-[#84CC16] shrink-0" />
+                    <div key={collection.id} className="relative">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSwitchCollection(collection.id);
+                          setCollectionsOpen(false);
+                        }}
+                        className={`w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-left transition-colors ${
+                          collection.id === activeCollectionId
+                            ? 'bg-[#84CC16]/20 text-[#84CC16]'
+                            : 'text-[#CBD5E1] hover:bg-[#1E293B] hover:text-white'
+                        }`}
+                      >
+                        <div className="flex-1 truncate">{collection.name}</div>
+                        {collection.isActive && (
+                          <Check className="h-3.5 w-3.5 text-[#84CC16] shrink-0" />
+                        )}
+                      </button>
+                      {sceneCollections.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteCollection(collection.id);
+                            setCollectionsOpen(false);
+                          }}
+                          className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-[#94A3B8] hover:text-[#FDA4AF] hover:bg-[#1E293B] cursor-pointer"
+                          aria-label={`Delete collection ${collection.name}`}
+                          title="Delete collection"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
                       )}
-                    </button>
+                    </div>
                   ))}
                   <hr className="my-2 border-[#262F42]" />
                   <form
