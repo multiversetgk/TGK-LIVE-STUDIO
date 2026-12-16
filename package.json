@@ -42,7 +42,7 @@
     "bcryptjs": "^3.0.3",
     "esbuild": "^0.28.0",
     "jsonwebtoken": "^9.0.3",
-    "prisma": "^8.0.0-rc.43",
+    "prisma": "^7.10.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2"
   }
