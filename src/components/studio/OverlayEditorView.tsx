@@ -5,26 +5,36 @@ import {
   Bell,
   Copy,
   Cpu,
+  Crown,
   Download,
   Eye,
   EyeOff,
   Grid3X3,
+  Hash,
+  Heart,
   Layers,
   Lock,
   MessageSquare,
   Monitor,
+  Palette,
   Play,
   Plus,
   RotateCcw,
   RotateCw,
   Settings2,
+  Shield,
   ShieldCheck,
   Sliders,
   Smartphone,
   Sparkles,
+  Star,
+  ToggleLeft,
+  ToggleRight,
   Trash2,
   Unlock,
   Upload,
+  UserCheck,
+  UserPlus,
 } from 'lucide-react';
 import {
   AlertAnimationType,
@@ -77,6 +87,8 @@ import {
   PremiumSlider,
   PremiumToggle,
   PremiumEmptyState,
+  PremiumBadge,
+  CollapsibleSection,
 } from '../prisma-live/ui/PremiumComponents';
 
 interface OverlayEditorViewProps {
@@ -98,7 +110,7 @@ const TRANSITION_OPTIONS: ReadonlyArray<{ value: OverlayTransition; label: strin
   { value: 'SCALE_POP', label: 'Scale Pop' },
 ];
 
-type StudioDeckTab = 'my-overlays' | 'layer-edit' | 'add-source' | 'widgets' | 'screen-settings' | 'alerts';
+type StudioDeckTab = 'my-overlays' | 'layer-edit' | 'add-source' | 'widgets' | 'chat-settings' | 'screen-settings' | 'alerts';
 type SourceCategoryFilter = 'ALL' | 'TEXT' | 'IMAGE' | 'VIDEO' | 'LIVE_FEED' | 'AUDIO';
 
 const ANCHOR_GRID: ReadonlyArray<{ id: OverlayAnchorPoint; label: string }> = [
@@ -1031,6 +1043,7 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
                 ['layer-edit', 'Edit', Sliders],
                 ['add-source', 'Add', Plus],
                 ['widgets', 'Widgets', MessageSquare],
+                ['chat-settings', 'Chat', MessageSquare],
                 ['alerts', 'Alerts', Bell],
                 ['screen-settings', 'Screen', Settings2],
               ] as const
@@ -2174,6 +2187,15 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
             </div>
           )}
 
+          {/* TAB: CHAT SETTINGS */}
+          {deckTab === 'chat-settings' && (
+            <ChatSettingsPanel
+              selectedLayer={selectedLayer}
+              onUpdateLayer={safeUpdate}
+              overlays={overlays}
+            />
+          )}
+
           {/* TAB: ALERTS (Alert Manager) */}
           {deckTab === 'alerts' && (
             <AlertManagerPanel
@@ -2235,6 +2257,14 @@ const ANIMATION_OPTIONS: ReadonlyArray<{ value: AlertAnimationType; label: strin
   { value: 'SHAKE', label: 'Shake' },
 ];
 
+const CHAT_ANIMATION_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'FADE', label: 'Fade In/Out' },
+  { value: 'SLIDE_UP', label: 'Slide Up' },
+  { value: 'SLIDE_LEFT', label: 'Slide Left' },
+  { value: 'POP', label: 'Pop / Scale' },
+  { value: 'NONE', label: 'None (Instant)' },
+];
+
 const FONT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'Inter, system-ui, sans-serif', label: 'Inter (Default)' },
   { value: '"Space Grotesk", sans-serif', label: 'Space Grotesk' },
@@ -2244,6 +2274,19 @@ const FONT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: '"Rubik", sans-serif', label: 'Rubik' },
   { value: '"Exo 2", sans-serif', label: 'Exo 2' },
   { value: 'Georgia, serif', label: 'Georgia' },
+];
+
+const CHAT_FONT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'Inter, system-ui, sans-serif', label: 'Inter (Default)' },
+  { value: '"Space Grotesk", sans-serif', label: 'Space Grotesk' },
+  { value: '"JetBrains Mono", monospace', label: 'JetBrains Mono' },
+  { value: '"Rajdhani", sans-serif', label: 'Rajdhani' },
+  { value: '"Orbitron", sans-serif', label: 'Orbitron' },
+  { value: '"IBM Plex Sans", sans-serif', label: 'IBM Plex Sans' },
+  { value: '"DM Sans", sans-serif', label: 'DM Sans' },
+  { value: '"Poppins", sans-serif', label: 'Poppins' },
+  { value: '"Roboto", sans-serif', label: 'Roboto' },
+  { value: '"Nunito", sans-serif', label: 'Nunito' },
   { value: 'system-ui, sans-serif', label: 'System UI' },
 ];
 
@@ -2495,6 +2538,373 @@ function AlertManagerPanel({
         />
       )}
     </section>
+  );
+}
+
+// ============================================
+// CHAT SETTINGS PANEL COMPONENT
+// ============================================
+
+interface ChatSettingsPanelProps {
+  selectedLayer: OverlayLayer | null;
+  onUpdateLayer: (patch: Partial<OverlayLayer>) => void;
+  overlays: OverlayLayer[];
+}
+
+const PLATFORM_OPTIONS: ReadonlyArray<{ value: string; label: string; color: string }> = [
+  { value: 'youtube', label: 'YouTube', color: '#FF0000' },
+  { value: 'facebook', label: 'Facebook', color: '#1877F2' },
+  { value: 'combined', label: 'Combined', color: '#22D3EE' },
+];
+
+const BADGE_TYPES: ReadonlyArray<{ value: string; label: string; defaultColor: string }> = [
+  { value: 'moderator', label: 'Moderator', defaultColor: '#10B981' },
+  { value: 'subscriber', label: 'Subscriber', defaultColor: '#A855F7' },
+  { value: 'vip', label: 'VIP', defaultColor: '#F59E0B' },
+  { value: 'new_user', label: 'New User', defaultColor: '#22D3EE' },
+  { value: 'founder', label: 'Founder', defaultColor: '#EC4899' },
+];
+
+function ChatSettingsPanel({ selectedLayer, onUpdateLayer, overlays }: ChatSettingsPanelProps) {
+  const chatLayers = overlays.filter((l) => l.animatedTextStyle === 'CHAT' || l.kind === 'CHAT');
+  const targetLayer = selectedLayer && (selectedLayer.animatedTextStyle === 'CHAT' || selectedLayer.kind === 'CHAT') ? selectedLayer : chatLayers[0];
+  
+  const defaults = {
+    fontFamily: 'Inter, system-ui, sans-serif',
+    fontSize: 14,
+    fontColor: '#F8FAFC',
+    backgroundColor: 'rgba(8, 9, 15, 0.85)',
+    borderColor: '#22D3EE',
+    borderWidth: 1,
+    borderRadius: 8,
+    animation: 'FADE',
+    messageLifetime: 15,
+    maxMessages: 50,
+    slowMode: false,
+    slowModeDelay: 5,
+    showBadges: true,
+    showTimestamps: true,
+    showPlatformIcons: true,
+    compactMode: false,
+    badgeColors: {
+      moderator: '#10B981',
+      subscriber: '#A855F7',
+      vip: '#F59E0B',
+      new_user: '#22D3EE',
+      founder: '#EC4899',
+    },
+    platformFilters: { youtube: true, facebook: true },
+  };
+
+  const config = targetLayer ? {
+    fontFamily: (targetLayer as any).chatFontFamily ?? defaults.fontFamily,
+    fontSize: (targetLayer as any).chatFontSize ?? defaults.fontSize,
+    fontColor: (targetLayer as any).chatFontColor ?? defaults.fontColor,
+    backgroundColor: (targetLayer as any).chatBackgroundColor ?? defaults.backgroundColor,
+    borderColor: (targetLayer as any).chatBorderColor ?? defaults.borderColor,
+    borderWidth: (targetLayer as any).chatBorderWidth ?? defaults.borderWidth,
+    borderRadius: (targetLayer as any).chatBorderRadius ?? defaults.borderRadius,
+    animation: (targetLayer as any).chatAnimation ?? defaults.animation,
+    messageLifetime: (targetLayer as any).chatMessageLifetime ?? defaults.messageLifetime,
+    maxMessages: (targetLayer as any).chatMaxMessages ?? defaults.maxMessages,
+    slowMode: (targetLayer as any).chatSlowMode ?? defaults.slowMode,
+    slowModeDelay: (targetLayer as any).chatSlowModeDelay ?? defaults.slowModeDelay,
+    showBadges: (targetLayer as any).chatShowBadges ?? defaults.showBadges,
+    showTimestamps: (targetLayer as any).chatShowTimestamps ?? defaults.showTimestamps,
+    showPlatformIcons: (targetLayer as any).chatShowPlatformIcons ?? defaults.showPlatformIcons,
+    compactMode: (targetLayer as any).chatCompactMode ?? defaults.compactMode,
+    badgeColors: (targetLayer as any).chatBadgeColors ?? defaults.badgeColors,
+    platformFilters: (targetLayer as any).chatPlatformFilters ?? defaults.platformFilters,
+  } : defaults;
+
+  const updateChatSetting = (key: string, value: any) => {
+    if (!targetLayer) return;
+    const patchKey = `chat${key.charAt(0).toUpperCase() + key.slice(1)}`;
+    onUpdateLayer({ [patchKey]: value });
+  };
+
+  if (!targetLayer) {
+    return (
+      <div className="rounded-2xl border border-[#23263A] bg-[#11131E] p-8 text-center">
+        <MessageSquare className="h-12 w-12 mx-auto text-[#64748B] mb-4" />
+        <h3 className="text-lg font-bold text-white mb-2">No Chat Overlay Selected</h3>
+        <p className="text-[#94A3B8] mb-4">Add a Chat widget from the <span className="text-[#22D3EE] font-bold">Widgets</span> tab, then select it to customize.</p>
+        <button
+          type="button"
+          onClick={() => document.querySelector('[data-testid="overlay-deck-tab-widgets"]')?.click()}
+          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#8B5CF6] to-[#EC4899] px-4 py-2 font-bold text-white cursor-pointer"
+        >
+          <MessageSquare className="h-4 w-4" />
+          <span>Go to Widgets</span>
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4 max-h-[600px] overflow-y-auto pr-2">
+      {/* Platform Filter Tabs */}
+      <div className="flex gap-1 rounded-xl border border-[#23263A] bg-[#11131E] p-1">
+        {PLATFORM_OPTIONS.map((platform) => (
+          <button
+            key={platform.value}
+            type="button"
+            onClick={() => updateChatSetting('platformFilters', { ...config.platformFilters, [platform.value]: !config.platformFilters[platform.value] })}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+              config.platformFilters[platform.value]
+                ? `bg-[${platform.color}]/20 text-white border border-[${platform.color}]/50`
+                : 'text-[#94A3B8] hover:text-white'
+            }`}
+          >
+            <span style={{ color: platform.color }}>{platform.label}</span>
+            {config.platformFilters[platform.value] && <span className="text-[10px]">●</span>}
+          </button>
+        ))}
+      </div>
+
+      {/* Appearance Section */}
+      <details className="group space-y-3 rounded-xl border border-[#23263A] bg-[#11131E] p-4 open">
+        <summary className="flex items-center justify-between cursor-pointer font-bold text-white">
+          <span>Appearance</span>
+          <span className="text-[#8B5CF6]">▼</span>
+        </summary>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="mb-1 block text-[11px] text-[#64748B]">Font Family</label>
+            <select
+              value={config.fontFamily}
+              onChange={(e) => updateChatSetting('FontFamily', e.target.value)}
+              className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 text-xs text-white"
+            >
+              {CHAT_FONT_OPTIONS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] text-[#64748B]">Font Size</label>
+            <input
+              type="range"
+              min={10}
+              max={24}
+              value={config.fontSize}
+              onChange={(e) => updateChatSetting('FontSize', Number(e.target.value))}
+              className="w-full accent-[#22D3EE]"
+            />
+            <span className="text-[10px] text-[#64748B]">{config.fontSize}px</span>
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] text-[#64748B]">Font Color</label>
+            <input
+              type="color"
+              value={config.fontColor}
+              onChange={(e) => updateChatSetting('FontColor', e.target.value)}
+              className="w-full h-10 rounded border border-[#2B354B] bg-[#11151E] cursor-pointer"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] text-[#64748B]">Background</label>
+            <input
+              type="color"
+              value={config.backgroundColor}
+              onChange={(e) => updateChatSetting('BackgroundColor', e.target.value)}
+              className="w-full h-10 rounded border border-[#2B354B] bg-[#11151E] cursor-pointer"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] text-[#64748B]">Border Color</label>
+            <input
+              type="color"
+              value={config.borderColor}
+              onChange={(e) => updateChatSetting('BorderColor', e.target.value)}
+              className="w-full h-10 rounded border border-[#2B354B] bg-[#11151E] cursor-pointer"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] text-[#64748B]">Border Width</label>
+            <input
+              type="range"
+              min={0}
+              max={4}
+              step={1}
+              value={config.borderWidth}
+              onChange={(e) => updateChatSetting('BorderWidth', Number(e.target.value))}
+              className="w-full accent-[#A855F7]"
+            />
+            <span className="text-[10px] text-[#64748B]">{config.borderWidth}px</span>
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] text-[#64748B]">Border Radius</label>
+            <input
+              type="range"
+              min={0}
+              max={24}
+              step={1}
+              value={config.borderRadius}
+              onChange={(e) => updateChatSetting('BorderRadius', Number(e.target.value))}
+              className="w-full accent-[#A855F7]"
+            />
+            <span className="text-[10px] text-[#64748B]">{config.borderRadius}px</span>
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] text-[#64748B]">Entry Animation</label>
+            <select
+              value={config.animation}
+              onChange={(e) => updateChatSetting('Animation', e.target.value)}
+              className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 text-xs text-white"
+            >
+              {CHAT_ANIMATION_OPTIONS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+            </select>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="compact-mode"
+              checked={config.compactMode}
+              onChange={(e) => updateChatSetting('CompactMode', e.target.checked)}
+              className="w-4 h-4 accent-[#22D3EE]"
+            />
+            <label htmlFor="compact-mode" className="text-xs text-[#CBD5E1]">Compact Mode (smaller gaps)</label>
+          </div>
+        </div>
+      </details>
+
+      {/* Behavior Section */}
+      <details className="group space-y-3 rounded-xl border border-[#23263A] bg-[#11131E] p-4 open">
+        <summary className="flex items-center justify-between cursor-pointer font-bold text-white">
+          <span>Behavior</span>
+          <span className="text-[#8B5CF6]">▼</span>
+        </summary>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="mb-1 block text-[11px] text-[#64748B]">Message Lifetime</label>
+            <input
+              type="range"
+              min={5}
+              max={60}
+              step={1}
+              value={config.messageLifetime}
+              onChange={(e) => updateChatSetting('MessageLifetime', Number(e.target.value))}
+              className="w-full accent-[#F59E0B]"
+            />
+            <span className="text-[10px] text-[#64748B]">{config.messageLifetime}s</span>
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] text-[#64748B]">Max Messages</label>
+            <input
+              type="range"
+              min={5}
+              max={100}
+              step={5}
+              value={config.maxMessages}
+              onChange={(e) => updateChatSetting('MaxMessages', Number(e.target.value))}
+              className="w-full accent-[#F59E0B]"
+            />
+            <span className="text-[10px] text-[#64748B]">{config.maxMessages}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="show-timestamps"
+              checked={config.showTimestamps}
+              onChange={(e) => updateChatSetting('ShowTimestamps', e.target.checked)}
+              className="w-4 h-4 accent-[#22D3EE]"
+            />
+            <label htmlFor="show-timestamps" className="text-xs text-[#CBD5E1]">Show Timestamps</label>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="show-platform-icons"
+              checked={config.showPlatformIcons}
+              onChange={(e) => updateChatSetting('ShowPlatformIcons', e.target.checked)}
+              className="w-4 h-4 accent-[#22D3EE]"
+            />
+            <label htmlFor="show-platform-icons" className="text-xs text-[#CBD5E1]">Show Platform Icons</label>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="slow-mode"
+              checked={config.slowMode}
+              onChange={(e) => updateChatSetting('SlowMode', e.target.checked)}
+              className="w-4 h-4 accent-[#EC4899]"
+            />
+            <label htmlFor="slow-mode" className="text-xs text-[#CBD5E1]">Slow Mode</label>
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] text-[#64748B]">Slow Mode Delay</label>
+            <input
+              type="range"
+              min={1}
+              max={30}
+              step={1}
+              value={config.slowModeDelay}
+              onChange={(e) => updateChatSetting('SlowModeDelay', Number(e.target.value))}
+              className="w-full accent-[#EC4899]"
+              disabled={!config.slowMode}
+            />
+            <span className="text-[10px] text-[#64748B]">{config.slowModeDelay}s</span>
+          </div>
+        </div>
+      </details>
+
+      {/* Badge Colors Section */}
+      <details className="group space-y-3 rounded-xl border border-[#23263A] bg-[#11131E] p-4">
+        <summary className="flex items-center justify-between cursor-pointer font-bold text-white">
+          <span>Badge Colors</span>
+          <span className="text-[#8B5CF6]">▼</span>
+        </summary>
+        <div className="grid grid-cols-2 gap-3">
+          {BADGE_TYPES.map((badge) => (
+            <div key={badge.value} className="flex items-center gap-2">
+              <input
+                type="color"
+                value={config.badgeColors[badge.value]}
+                onChange={(e) => updateChatSetting('BadgeColors', { ...config.badgeColors, [badge.value]: e.target.value })}
+                className="w-10 h-10 rounded border border-[#2B354B] cursor-pointer"
+              />
+              <label className="text-xs text-[#CBD5E1] flex-1">{badge.label}</label>
+            </div>
+          ))}
+        </div>
+      </details>
+
+      {/* Live Preview */}
+      <div className="rounded-xl border border-[#23263A] bg-[#0B0D16] p-4">
+        <div className="font-bold text-white mb-2">Live Preview</div>
+        <div
+          style={{
+            fontFamily: config.fontFamily,
+            fontSize: config.fontSize,
+            color: config.fontColor,
+            backgroundColor: config.backgroundColor,
+            border: `${config.borderWidth}px solid ${config.borderColor}`,
+            borderRadius: config.borderRadius,
+            padding: config.compactMode ? '4px 8px' : '8px 12px',
+            maxWidth: '100%',
+            overflow: 'hidden',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+            <span style={{ color: config.badgeColors.moderator, fontWeight: 700, fontSize: '0.8em' }}>[MOD]</span>
+            <span style={{ color: config.badgeColors.subscriber, fontWeight: 600, fontSize: '0.85em' }}>[SUB]</span>
+            <span style={{ color: config.fontColor, fontWeight: 500 }}>PixelMaster</span>
+            {config.showTimestamps && <span style={{ color: '#64748B', fontSize: '0.75em' }}>14:32</span>}
+          </div>
+          <div style={{ color: config.fontColor, lineHeight: 1.4 }}>
+            This is a preview of how your chat messages will look with the current settings. Try adjusting the options above!
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+            <span style={{ color: config.badgeColors.vip, fontWeight: 700, fontSize: '0.8em' }}>[VIP]</span>
+            <span style={{ color: config.fontColor, fontWeight: 500 }}>SpeedRunnerX</span>
+            {config.showPlatformIcons && <span style={{ color: '#FF0000' }}>▶</span>}
+            {config.showTimestamps && <span style={{ color: '#64748B', fontSize: '0.75em' }}>14:33</span>}
+          </div>
+          <div style={{ color: config.fontColor, lineHeight: 1.4, marginTop: '4px' }}>
+            Great stream! That jump was insane 🔥
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
