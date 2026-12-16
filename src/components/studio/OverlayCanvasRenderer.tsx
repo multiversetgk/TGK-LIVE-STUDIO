@@ -10,6 +10,9 @@ import {
   Music,
   PlaySquare,
   Radio,
+  RadioIcon,
+  RotateCcw,
+  RotateCw,
   ShieldAlert,
 } from 'lucide-react';
 import { OverlayLayer, OverlayTransition } from '../../studio/studioEngine';
@@ -38,6 +41,7 @@ interface OverlayCanvasRendererProps {
   onSelectLayer?: (id: string) => void;
   onDragMoveLayer?: (id: string, xPercent: number, yPercent: number) => void;
   onResizeLayer?: (id: string, widthPercent: number, heightPercent: number) => void;
+  onRotateLayer?: (id: string, rotationDeg: number) => void;
   showSafeGuides?: boolean;
   safeMarginPercent?: number;
   snapToGrid?: boolean;
@@ -47,6 +51,7 @@ interface OverlayCanvasRendererProps {
   privacyShield?: PrivacyShieldPreviewConfig;
   animationEpoch?: number;
   compact?: boolean;
+  previewOrientation?: 'LANDSCAPE_16_9' | 'PORTRAIT_9_16';
 }
 
 function transitionMotionProps(transition: OverlayTransition, exitType?: OverlayLayer['exitTransition']) {
@@ -105,6 +110,7 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
   onSelectLayer,
   onDragMoveLayer,
   onResizeLayer,
+  onRotateLayer,
   showSafeGuides = false,
   safeMarginPercent = 6,
   snapToGrid = false,
@@ -114,9 +120,10 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
   privacyShield,
   animationEpoch = 0,
   compact = false,
+  previewOrientation = 'LANDSCAPE_16_9',
 }) => {
   const dragRef = React.useRef<{
-    mode: 'MOVE' | 'RESIZE';
+    mode: 'MOVE' | 'RESIZE' | 'ROTATE';
     layerId: string;
     startClientX: number;
     startClientY: number;
@@ -124,12 +131,16 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
     startYPercent: number;
     startWidthPercent: number;
     startHeightPercent: number;
+    startRotationDeg: number;
     stageWidth: number;
     stageHeight: number;
+    stageCenterX: number;
+    stageCenterY: number;
   } | null>(null);
   const [draggingId, setDraggingId] = React.useState<string | null>(null);
   const [snapCenterX, setSnapCenterX] = React.useState<boolean>(false);
   const [snapCenterY, setSnapCenterY] = React.useState<boolean>(false);
+  const [rotatingId, setRotatingId] = React.useState<string | null>(null);
 
   const ordered = [...overlays]
     .filter((l) => l.visible)
@@ -156,8 +167,11 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
       startYPercent: layer.yPercent,
       startWidthPercent: layer.widthPercent ?? 34,
       startHeightPercent: layer.heightPercent ?? 16,
+      startRotationDeg: layer.rotationDeg ?? 0,
       stageWidth: rect.width,
       stageHeight: rect.height,
+      stageCenterX: rect.left + rect.width / 2,
+      stageCenterY: rect.top + rect.height / 2,
     };
     setDraggingId(layer.id);
   };
@@ -181,10 +195,41 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
       startYPercent: layer.yPercent,
       startWidthPercent: layer.widthPercent ?? 34,
       startHeightPercent: layer.heightPercent ?? 16,
+      startRotationDeg: layer.rotationDeg ?? 0,
       stageWidth: rect.width,
       stageHeight: rect.height,
+      stageCenterX: rect.left + rect.width / 2,
+      stageCenterY: rect.top + rect.height / 2,
     };
     setDraggingId(layer.id);
+  };
+
+  const handleRotatePointerDown = (e: React.PointerEvent<HTMLButtonElement>, layer: OverlayLayer) => {
+    if (!onRotateLayer || layer.locked || touchLockActive) return;
+    e.stopPropagation();
+    const layerWrapper = e.currentTarget.closest('[data-overlay-layer="true"]') as HTMLElement | null;
+    const stageEl = layerWrapper?.parentElement;
+    if (!stageEl) return;
+    const rect = stageEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      mode: 'ROTATE',
+      layerId: layer.id,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startXPercent: layer.xPercent,
+      startYPercent: layer.yPercent,
+      startWidthPercent: layer.widthPercent ?? 34,
+      startHeightPercent: layer.heightPercent ?? 16,
+      startRotationDeg: layer.rotationDeg ?? 0,
+      stageWidth: rect.width,
+      stageHeight: rect.height,
+      stageCenterX: rect.left + rect.width / 2,
+      stageCenterY: rect.top + rect.height / 2,
+    };
+    setRotatingId(layer.id);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLElement>, layer: OverlayLayer) => {
@@ -214,6 +259,12 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
       const nextW = Math.max(12, Math.min(100, Math.round(drag.startWidthPercent + dxPercent)));
       const nextH = Math.max(8, Math.min(100, Math.round(drag.startHeightPercent + dyPercent)));
       onResizeLayer(layer.id, nextW, nextH);
+    } else if (drag.mode === 'ROTATE' && onRotateLayer) {
+      const centerX = drag.stageCenterX;
+      const centerY = drag.stageCenterY;
+      const angle = Math.atan2(e.clientY - centerY, e.clientX - centerX) * (180 / Math.PI);
+      const snappedAngle = snapToGrid ? Math.round(angle / 15) * 15 : angle;
+      onRotateLayer(layer.id, snappedAngle);
     }
   };
 
@@ -226,6 +277,7 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
     }
     dragRef.current = null;
     setDraggingId(null);
+    setRotatingId(null);
     setSnapCenterX(false);
     setSnapCenterY(false);
   };
@@ -236,6 +288,8 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
       : floatingHud?.size === 'LARGE'
         ? 'scale-105'
         : 'scale-100';
+
+  const isPortrait = previewOrientation === 'PORTRAIT_9_16';
 
   return (
     <>
@@ -269,10 +323,13 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
           const interactive = Boolean(onSelectLayer || onDragMoveLayer);
           const canDrag = Boolean(onDragMoveLayer) && !layer.locked && !touchLockActive;
           const canResize = Boolean(onResizeLayer) && isSelected && !layer.locked && !touchLockActive;
+          const canRotate = Boolean(onRotateLayer) && isSelected && !layer.locked && !touchLockActive;
           const isDragging = draggingId === layer.id;
+          const isRotating = rotatingId === layer.id;
           const sourceType = resolveLayerSourceType(layer);
           const isTicker =
             layer.kind === 'TICKER' || layer.animatedTextStyle === 'SCROLLING_TICKER';
+          const layerRotation = layer.rotationDeg ?? 0;
 
           return (
             <motion.div
@@ -304,7 +361,7 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
                 height: !isTicker && layer.heightPercent ? `${layer.heightPercent}%` : undefined,
                 zIndex: 10 + layer.zIndex,
                 opacity: layer.opacity,
-                transformOrigin: 'top left',
+                transformOrigin: 'center center',
               }}
               className={`${
                 canDrag
@@ -312,16 +369,16 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
                     ? 'cursor-grabbing touch-none select-none'
                     : 'cursor-grab touch-none select-none'
                   : interactive
-                    ? layer.locked || touchLockActive
-                      ? 'cursor-not-allowed select-none'
-                      : 'cursor-pointer select-none'
-                    : 'pointer-events-none'
+                  ? layer.locked || touchLockActive
+                    ? 'cursor-not-allowed select-none'
+                    : 'cursor-pointer select-none'
+                  : 'pointer-events-none'
               } ${isTicker ? 'w-full' : 'max-w-[96%]'}`}
             >
               <div
                 style={{
-                  transform: `scale(${compact ? layer.scale * 0.78 : layer.scale}) rotate(${layer.rotationDeg}deg)`,
-                  transformOrigin: 'top left',
+                  transform: `scale(${compact ? layer.scale * 0.78 : layer.scale}) rotate(${layerRotation}deg)`,
+                  transformOrigin: 'center center',
                 }}
                 className={`relative h-full w-full flex items-stretch ${
                   isSelected
@@ -329,6 +386,72 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
                     : ''
                 } ${layer.loopAnimation === 'PULSE_GLOW' ? 'animate-pulse' : ''}`}
               >
+                {isSelected && layer.locked && (
+                  <span className="absolute -top-2.5 -right-2.5 z-20 flex h-5 w-5 items-center justify-center rounded-full bg-[#8B5CF6] text-white shadow">
+                    <Lock className="h-3 w-3" />
+                  </span>
+                )}
+
+                {/* ROTATION HANDLE - Top center */}
+                {canRotate && !isTicker && (
+                  <button
+                    type="button"
+                    aria-label={`Rotate ${layer.title}`}
+                    data-testid={`rotate-handle-${layer.id}`}
+                    onPointerDown={(e) => handleRotatePointerDown(e, layer)}
+                    onPointerMove={(e) => handlePointerMove(e, layer)}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
+                    onClick={(e) => e.stopPropagation()}
+                    className="absolute top-[-18px] left-1/2 -translate-x-1/2 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#08090F] bg-gradient-to-r from-[#8B5CF6] to-[#EC4899] text-white shadow-lg cursor-grab touch-none"
+                    title="Drag to rotate overlay"
+                  >
+                    <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 4v6h-6" /><path d="M1 20v-6h6" /><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" /></svg>
+                  </button>
+                )}
+
+                {/* RESIZE HANDLE - Bottom right */}
+                {canResize && !isTicker && (
+                  <button
+                    type="button"
+                    aria-label={`Resize ${layer.title}`}
+                    data-testid={`resize-handle-${layer.id}`}
+                    onPointerDown={(e) => handleResizePointerDown(e, layer)}
+                    onPointerMove={(e) => handlePointerMove(e, layer)}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
+                    onClick={(e) => e.stopPropagation()}
+                    className="absolute bottom-[-10px] right-[-10px] z-30 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#08090F] bg-gradient-to-r from-[#EC4899] to-[#F97316] text-white shadow-lg cursor-nwse-resize touch-none"
+                    title="Drag to resize overlay"
+                  >
+                    <span className="h-2 w-2 rounded-full bg-white" />
+                  </button>
+                )}
+
+                {/* QUICK ACTIONS - Top right when selected */}
+                {isSelected && !isTicker && !layer.locked && (
+                  <div className="absolute top-[-10px] right-[-10px] z-20 flex items-center gap-1">
+                    {canRotate && (
+                      <button
+                        type="button"
+                        onClick={() => onRotateLayer?.(layer.id, ((layer.rotationDeg ?? 0) + 90) % 360)}
+                        className="flex h-6 w-6 items-center justify-center rounded-full bg-[#8B5CF6]/20 text-[#A855F7] hover:bg-[#8B5CF6]/40 hover:text-white transition-colors"
+                        title="Rotate 90°"
+                      >
+                        <RotateCw className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onRotateLayer?.(layer.id, 0)}
+                      className="flex h-6 w-6 items-center justify-center rounded-full bg-[#8B5CF6]/20 text-[#A855F7] hover:bg-[#8B5CF6]/40 hover:text-white transition-colors"
+                      title="Reset rotation"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+
                 {isSelected && layer.locked && (
                   <span className="absolute -top-2.5 -right-2.5 z-20 flex h-5 w-5 items-center justify-center rounded-full bg-[#8B5CF6] text-white shadow">
                     <Lock className="h-3 w-3" />
@@ -345,10 +468,10 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
                     onPointerUp={handlePointerUp}
                     onPointerCancel={handlePointerUp}
                     onClick={(e) => e.stopPropagation()}
-                    className="absolute -bottom-2 -right-2 z-30 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#08090F] bg-[#EC4899] text-white shadow cursor-nwse-resize touch-none"
+                    className="absolute bottom-[-10px] right-[-10px] z-30 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#08090F] bg-gradient-to-r from-[#EC4899] to-[#F97316] text-white shadow-lg cursor-nwse-resize touch-none"
                     title="Drag to resize overlay"
                   >
-                    <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                    <span className="h-2 w-2 rounded-full bg-white" />
                   </button>
                 )}
 
@@ -357,13 +480,24 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
                 ) : (sourceType === 'PNG' || sourceType === 'JPEG' || sourceType === 'GIF') &&
                   layer.assetUrl ? (
                   <div className="inline-flex h-full w-full flex-col items-start justify-center rounded-md overflow-hidden border border-[#22D3EE]/30 bg-[#0B0E14]/50">
-                    <img
-                      src={layer.assetUrl}
-                      alt={layer.title}
-                      referrerPolicy="no-referrer"
-                      className="h-full w-full object-contain select-none"
-                      draggable={false}
-                    />
+                    {sourceType === 'GIF' ? (
+                      <img
+                        src={layer.assetUrl}
+                        alt={layer.title}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-contain select-none animate-none"
+                        draggable={false}
+                        style={{ imageRendering: 'crisp-edges' }}
+                      />
+                    ) : (
+                      <img
+                        src={layer.assetUrl}
+                        alt={layer.title}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-contain select-none"
+                        draggable={false}
+                      />
+                    )}
                   </div>
                 ) : sourceType === 'LOCAL_VIDEO' || sourceType === 'VIDEO_PLAYLIST' ? (
                   <div className="flex h-full w-full items-center rounded-lg border border-[#7C3AED]/55 bg-[#0B0D16]/90 p-2 backdrop-blur-sm">
@@ -431,7 +565,7 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
                 ) : sourceType === 'EXTERNAL_RTMP' ? (
                   <div className="flex h-full w-full flex-col justify-center rounded-lg border border-[#7C3AED]/60 bg-[#0B0D16]/90 px-2.5 py-1.5 backdrop-blur-sm">
                     <div className="flex items-center gap-1.5">
-                      <Radio className="h-3.5 w-3.5 shrink-0 text-[#EC4899]" />
+                      <RadioIcon className="h-3.5 w-3.5 shrink-0 text-[#EC4899]" />
                       <span className="truncate text-[10px] font-semibold text-white">
                         {layer.content || layer.title}
                       </span>
@@ -461,9 +595,34 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
                       </div>
                     )}
                   </div>
-                ) : isTicker ? (
+                ) : layer.kind === 'TICKER' || layer.animatedTextStyle === 'SCROLLING_TICKER' ? (
                   <div className="flex h-full w-full items-center overflow-hidden border-t border-[#7C3AED]/45 bg-[#090B14]/92 px-3 py-1 font-mono text-[10px] text-[#22D3EE] whitespace-nowrap">
                     <span className="inline-block truncate max-w-full">{layer.content}</span>
+                  </div>
+                ) : layer.animatedTextStyle === 'LIVE_ANNOUNCEMENT' ? (
+                  <div className="flex h-full w-full flex-col justify-center rounded-lg border border-[#EF4444]/65 bg-[#120B14]/92 px-3 py-1.5 backdrop-blur-sm">
+                    <div className="font-mono text-[8px] font-bold uppercase tracking-widest text-[#FCA5A5]">
+                      LIVE ANNOUNCEMENT
+                    </div>
+                    <div
+                      className={`truncate font-bold text-white leading-tight ${
+                        compact ? 'text-[10px]' : 'text-xs'
+                      }`}
+                    >
+                      {layer.content}
+                    </div>
+                    {layer.subtext && (
+                      <div className="truncate text-[9px] text-[#CBD5E1] mt-0.5">{layer.subtext}</div>
+                    )}
+                  </div>
+                ) : layer.animatedTextStyle === 'SOCIAL_USERNAME' ? (
+                  <div className="flex h-full w-full items-center gap-2 rounded-lg border border-[#8B5CF6]/55 bg-[#0B0D16]/90 px-2.5 py-1.5 backdrop-blur-sm">
+                    <span className="truncate font-mono font-bold text-[#22D3EE] text-[11px]">
+                      {layer.content || '@tgkstudio'}
+                    </span>
+                    {layer.subtext && (
+                      <span className="truncate text-[9px] text-[#CBD5E1]">{layer.subtext}</span>
+                    )}
                   </div>
                 ) : layer.animatedTextStyle === 'LIVE_ANNOUNCEMENT' ? (
                   <div className="flex h-full w-full flex-col justify-center rounded-lg border border-[#EF4444]/65 bg-[#120B14]/92 px-3 py-1.5 backdrop-blur-sm">
@@ -555,6 +714,25 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
           </div>
         </div>
       )}
+
+      {/* ORIENTATION INDICATOR */}
+      <div className="pointer-events-none absolute bottom-3 left-3 z-20 flex items-center gap-1.5 rounded-xl bg-[#08090F]/80 px-2 py-1 text-[10px] font-bold text-[#94A3B8] backdrop-blur">
+        <span>{isPortrait ? '📱 9:16' : '🖥️ 16:9'}</span>
+        <span className="text-[#22D3EE]">Prism Live</span>
+      </div>
+
+      {/* ROTATION INFO TOAST */}
+      {rotatingId && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          className="pointer-events-none absolute top-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-xl bg-[#08090F]/95 px-4 py-2 text-sm font-bold text-[#CCFF00] border border-[#CCFF00]/30 shadow-[0_0_20px_rgba(204,255,0,0.3)] backdrop-blur"
+        >
+          <RotateCw className="h-4 w-4 animate-spin text-[#CCFF00]" />
+          <span>Rotating...</span>
+        </motion.div>
+      )}
     </>
   );
 };
@@ -590,3 +768,5 @@ const QrCodeOverlayCard: React.FC<{ layer: OverlayLayer; compact: boolean }> = (
     </div>
   );
 };
+
+export default OverlayCanvasRenderer;

@@ -110,10 +110,7 @@ import {
 import { AccountLoginModal } from './components/studio/PlatformLoginPanel';
 import { StreamSetup } from './components/prisma-live/pages/StreamSetup';
 import { Destinations } from './components/prisma-live/pages/Destinations';
-import { LiveStudio } from './components/prisma-live/pages/LiveStudio';
-import { OverlaysScenes } from './components/prisma-live/pages/OverlaysScenes';
-import { DualLayout } from './components/prisma-live/pages/DualLayout';
-import { StreamHealthChat } from './components/prisma-live/pages/StreamHealthChat';
+import { UnifiedLiveStudio } from './components/prisma-live/pages/UnifiedLiveStudio';
 import { StudioLibrary } from './components/prisma-live/pages/StudioLibrary';
 import { StreamEnded } from './components/prisma-live/pages/StreamEnded';
 
@@ -408,16 +405,12 @@ export default function App() {
   );
   const [activePresetId, setActivePresetId] = useState<CreatorStudioPresetId | null>(null);
 
-  // Prisma Live UI Pages (new dark-theme screens matching screenshots)
-  const [prismaLivePage, setPrismaLivePage] = useState<
+  // Unified Stream Flow: null -> 'stream-setup' -> 'destinations' -> 'live-studio' -> 'stream-ended'
+  const [streamFlowStep, setStreamFlowStep] = useState<
     | null
     | 'stream-setup'
     | 'destinations'
     | 'live-studio'
-    | 'overlays-scenes'
-    | 'dual-layout'
-    | 'stream-health-chat'
-    | 'studio-library'
     | 'stream-ended'
   >(null);
   const [savedProfiles, setSavedProfiles] = useState<SavedSceneProfile[]>(
@@ -854,38 +847,25 @@ export default function App() {
         setActiveTab('profile');
         setProfileSection('settings');
         break;
-      // Prisma Live UI navigation
+      // Unified Stream Flow navigation
       case 'stream-setup':
-        setPrismaLivePage('stream-setup');
+        setStreamFlowStep('stream-setup');
         break;
       case 'destinations':
-        setPrismaLivePage('destinations');
+        setStreamFlowStep('destinations');
         break;
       case 'live-prisma':
-        setPrismaLivePage('live-studio');
-        break;
-      case 'overlays-prisma':
-        setPrismaLivePage('overlays-scenes');
-        break;
-      case 'dual-layout':
-        setPrismaLivePage('dual-layout');
-        break;
-      case 'stream-health':
-        setPrismaLivePage('stream-health-chat');
-        break;
-      case 'studio-library':
-        setPrismaLivePage('studio-library');
+        setStreamFlowStep('live-studio');
         break;
       case 'stream-ended':
-        setPrismaLivePage('stream-ended');
+        setStreamFlowStep('stream-ended');
         break;
     }
   }, []);
 
   const handleStartStreamingWizard = (mode: BroadcastStreamingMode) => {
     setPrepDraft((prev) => createDraftForShortcutMode(prev, mode));
-    setActiveTab('live');
-    setLiveSubMode('wizard');
+    setStreamFlowStep('stream-setup');
   };
 
   const handleOneTapQuickSetup = (mode: 'CAMERA' | 'SCREEN_GAME') => {
@@ -913,8 +893,7 @@ export default function App() {
       );
     }
     setActiveSceneId(plan.recommendedSceneId);
-    setActiveTab('live');
-    setLiveSubMode('wizard');
+    setStreamFlowStep('stream-setup');
   };
 
   const handleConfirmWizardAndEnterConsole = () => {
@@ -1251,38 +1230,29 @@ export default function App() {
       {/* Main Responsive Content Workspace */}
       <main className="flex-1 px-4 py-5 pb-24 sm:px-6 md:pb-8">
         <>
-          {/* Prisma Live UI Pages (overlay when a new page is active) */}
-        {prismaLivePage === 'stream-setup' && (
+          {/* Unified Stream Flow Pages */}
+        {streamFlowStep === 'stream-setup' && (
           <StreamSetup
-            onLaunch={() => setPrismaLivePage('destinations')}
-            onBack={() => setPrismaLivePage(null)}
+            onLaunch={() => setStreamFlowStep('destinations')}
+            onBack={() => setStreamFlowStep(null)}
           />
         )}
-        {prismaLivePage === 'destinations' && (
+        {streamFlowStep === 'destinations' && (
           <Destinations
-            onApply={() => setPrismaLivePage('live-studio')}
-            onBack={() => setPrismaLivePage(null)}
+            onApply={() => setStreamFlowStep('live-studio')}
+            onBack={() => setStreamFlowStep('stream-setup')}
           />
         )}
-        {prismaLivePage === 'live-studio' && (
-          <LiveStudio onBack={() => setPrismaLivePage(null)} />
+        {streamFlowStep === 'live-studio' && (
+          <UnifiedLiveStudio
+            onBack={() => setStreamFlowStep('destinations')}
+            onEndStream={() => setStreamFlowStep('stream-ended')}
+          />
         )}
-        {prismaLivePage === 'overlays-scenes' && (
-          <OverlaysScenes onBack={() => setPrismaLivePage(null)} />
+        {streamFlowStep === 'stream-ended' && (
+          <StreamEnded onBack={() => setStreamFlowStep(null)} />
         )}
-        {prismaLivePage === 'dual-layout' && (
-          <DualLayout onBack={() => setPrismaLivePage(null)} />
-        )}
-        {prismaLivePage === 'stream-health-chat' && (
-          <StreamHealthChat onBack={() => setPrismaLivePage(null)} />
-        )}
-        {prismaLivePage === 'studio-library' && (
-          <StudioLibrary onBack={() => setPrismaLivePage(null)} />
-        )}
-        {prismaLivePage === 'stream-ended' && (
-          <StreamEnded onBack={() => setPrismaLivePage(null)} />
-        )}
-        <div className={`mx-auto max-w-[1380px] ${prismaLivePage ? 'hidden' : ''}`}>
+        <div className={`mx-auto max-w-[1380px] ${streamFlowStep ? 'hidden' : ''}`}>
             {activeTab === 'home' && (
             <HomeView
               experienceMode={experienceMode}

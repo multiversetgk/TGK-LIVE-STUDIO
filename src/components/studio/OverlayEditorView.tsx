@@ -691,6 +691,9 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
                   onResizeLayer={(id, widthPercent, heightPercent) =>
                     safeUpdate(id, { widthPercent, heightPercent })
                   }
+                  onRotateLayer={(id, rotationDeg) =>
+                    safeUpdate(id, { rotationDeg })
+                  }
                   showSafeGuides={screenSettings.showSafeGuides}
                   safeMarginPercent={screenSettings.safeMarginPercent}
                   snapToGrid={screenSettings.snapToGrid}
@@ -709,6 +712,7 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
                   }}
                   animationEpoch={animationEpoch}
                   compact={previewOrientation === 'PORTRAIT_9_16'}
+                  previewOrientation={previewOrientation}
                 />
               </div>
             </div>
