@@ -3,6 +3,7 @@ package com.tgk.studio.feature.home
 import com.tgk.studio.core.i18n.TgkI18n
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,7 +52,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tgk.studio.core.ui.navigation.StudioLayoutMode
 import com.tgk.studio.core.ui.navigation.TgkRoute
-import com.tgk.studio.core.ui.theme.TgkPalette
+import com.tgk.studio.core.ui.theme.Prism
+import com.tgk.studio.core.ui.components.PrismBadge
+import com.tgk.studio.core.ui.components.PrismGlassCard
 import com.tgk.studio.domain.studio.BroadcastStreamingMode
 
 @Composable
@@ -66,12 +69,12 @@ fun HomeDashboardScreen(
         StudioLayoutMode.PHONE_LANDSCAPE -> 20.dp
         StudioLayoutMode.TABLET_PORTRAIT, StudioLayoutMode.TABLET_LANDSCAPE -> 28.dp
     }
-    val red = Color(0xFFE53935)
+    val red = Prism.BroadcastCrimson
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(TgkPalette.Background)
+            .background(Prism.ObsidianBg)
             .padding(horizontal = horizontalPadding, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -86,12 +89,12 @@ fun HomeDashboardScreen(
                     Box(
                         modifier = Modifier
                             .size(38.dp)
-                            .background(TgkPalette.ElectricBlue.copy(alpha = 0.18f), RoundedCornerShape(10.dp)),
+                            .background(Prism.NeonLime, RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("TGK", style = MaterialTheme.typography.labelLarge, color = TgkPalette.NeonCyan, fontWeight = FontWeight.ExtraBold)
+                        Text("TGK", style = MaterialTheme.typography.labelLarge, color = Prism.ObsidianBg, fontWeight = FontWeight.ExtraBold)
                     }
-                    Text("TGK Studio", style = MaterialTheme.typography.titleLarge, color = TgkPalette.TextPrimary, fontWeight = FontWeight.Bold)
+                    Text("TGK STUDIO", style = MaterialTheme.typography.titleLarge, color = Prism.TextPrimary, fontWeight = FontWeight.ExtraBold)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (state.isLive) {
@@ -109,11 +112,11 @@ fun HomeDashboardScreen(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(TgkPalette.SurfacePanel)
+                            .background(Prism.GraphiteCard)
                             .clickable { onNavigate(TgkRoute.Profile) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = TgkPalette.TextPrimary)
+                        Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Prism.TextPrimary)
                     }
                 }
             }
@@ -125,7 +128,8 @@ fun HomeDashboardScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF1B2A55), Color(0xFF3B1E6B), Color(0xFF0E3B4F)))),
+                    .background(Brush.linearGradient(listOf(Color(0xFF141826), Color(0xFF1A1233), Color(0xFF08202A))))
+                    .border(1.5.dp, Prism.RimBrush, RoundedCornerShape(20.dp)),
             ) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(
@@ -157,7 +161,7 @@ fun HomeDashboardScreen(
                         HeroButton(
                             title = "Camera Live",
                             icon = Icons.Outlined.Videocam,
-                            container = Color.White.copy(alpha = 0.16f),
+                            container = Prism.GraphiteCard,
                             modifier = Modifier.weight(1f),
                         ) {
                             if (state.isLive) {
@@ -169,16 +173,7 @@ fun HomeDashboardScreen(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("16:9", "9:16", "Facecam", "Auto quality").forEach { tag ->
-                            Text(
-                                text = tag,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                modifier = Modifier
-                                    .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                            )
-                        }
+                        listOf("16:9", "9:16", "Facecam", "Auto quality").forEach { tag -> PrismBadge(text = tag, dot = null) }
                     }
                 }
             }
@@ -186,16 +181,11 @@ fun HomeDashboardScreen(
 
         // Login platforms
         item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(TgkI18n.t("Where to go live", "Live karne ki jagah"), style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary)
-                        TextButton(onClick = { onNavigate(TgkRoute.Profile) }) { Text("Login", color = TgkPalette.NeonCyan) }
+                        Text(TgkI18n.t("Where to go live", "Live karne ki jagah"), style = MaterialTheme.typography.titleMedium, color = Prism.TextPrimary)
+                        TextButton(onClick = { onNavigate(TgkRoute.Profile) }) { Text("Login", color = Prism.NeonLime) }
                     }
                     DestinationSummaryRow(
                         label = "YouTube",
@@ -216,39 +206,34 @@ fun HomeDashboardScreen(
         // Quick tiles
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickTile("Scene edit", Icons.Outlined.ViewQuilt, Color(0xFF7C4DFF), Modifier.weight(1f)) { onNavigate(TgkRoute.Scenes) }
-                QuickTile("Overlays", Icons.Outlined.Layers, Color(0xFF00ACC1), Modifier.weight(1f)) { onNavigate(TgkRoute.Overlays) }
-                QuickTile("Chat", Icons.Outlined.Forum, Color(0xFF1E88E5), Modifier.weight(1f)) { onNavigate(TgkRoute.Chat) }
-                QuickTile("Multi", Icons.Outlined.Hub, Color(0xFF8E24AA), Modifier.weight(1f)) { onNavigate(TgkRoute.Multistream) }
-                QuickTile("Videos", Icons.Outlined.Movie, Color(0xFF546E7A), Modifier.weight(1f)) { onNavigate(TgkRoute.Recordings) }
+                QuickTile("Scene edit", Icons.Outlined.ViewQuilt, Prism.PrismViolet, Modifier.weight(1f)) { onNavigate(TgkRoute.Scenes) }
+                QuickTile("Overlays", Icons.Outlined.Layers, Prism.PrismCyan, Modifier.weight(1f)) { onNavigate(TgkRoute.Overlays) }
+                QuickTile("Chat", Icons.Outlined.Forum, Prism.NeonLime, Modifier.weight(1f)) { onNavigate(TgkRoute.Chat) }
+                QuickTile("Multi", Icons.Outlined.Hub, Prism.NeonMint, Modifier.weight(1f)) { onNavigate(TgkRoute.Multistream) }
+                QuickTile("Videos", Icons.Outlined.Movie, Prism.SignalAmber, Modifier.weight(1f)) { onNavigate(TgkRoute.Recordings) }
             }
         }
 
         // Device health
         item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Phone ki haalat", style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary)
+                    Text("Phone ki haalat", style = MaterialTheme.typography.titleMedium, color = Prism.TextPrimary)
                     TelemetryStatusRow(
                         label = "Microphone",
                         value = "${state.activeMicName} · ${if (state.micPermissionGranted) "${"%.0f".format(state.micRmsDbfs)} dBFS" else "Permission chahiye"}",
-                        accent = TgkPalette.NeonCyan,
+                        accent = Prism.NeonLime,
                     )
-                    TelemetryStatusRow(label = "Network", value = state.networkQualityLabel, accent = TgkPalette.ElectricBlue)
+                    TelemetryStatusRow(label = "Network", value = state.networkQualityLabel, accent = Prism.PrismCyan)
                     TelemetryStatusRow(
                         label = "Temperature",
                         value = state.deviceTemperatureLabel,
-                        accent = if (state.thermalHeadroomPercent >= 70) TgkPalette.NeonCyan else TgkPalette.SignalWarning,
+                        accent = if (state.thermalHeadroomPercent >= 70) Prism.NeonLime else Prism.SignalAmber,
                     )
                     TelemetryStatusRow(
                         label = "Encoders",
                         value = "${state.hardwareEncodersActive}/${state.hardwareEncodersMax}",
-                        accent = TgkPalette.AccentPurple,
+                        accent = Prism.PrismViolet,
                     )
                 }
             }
@@ -257,16 +242,11 @@ fun HomeDashboardScreen(
         // Scenes
         if (state.savedScenes.isNotEmpty()) {
             item {
-                Surface(
-                    color = TgkPalette.SurfacePanel,
-                    border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("My Scenes (${state.savedScenes.size})", style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary)
-                            TextButton(onClick = { onNavigate(TgkRoute.Scenes) }) { Text("Edit", color = TgkPalette.NeonCyan) }
+                            Text("My Scenes (${state.savedScenes.size})", style = MaterialTheme.typography.titleMedium, color = Prism.TextPrimary)
+                            TextButton(onClick = { onNavigate(TgkRoute.Scenes) }) { Text("Edit", color = Prism.NeonLime) }
                         }
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -279,12 +259,12 @@ fun HomeDashboardScreen(
                                         viewModel.selectSavedScene(scene.id)
                                         onNavigate(TgkRoute.LiveStudio)
                                     },
-                                    border = BorderStroke(1.dp, if (active) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
+                                    border = BorderStroke(1.dp, if (active) Prism.NeonLime else Prism.HairlineBorder),
                                 ) {
                                     Text(
                                         text = scene.name.take(18),
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (active) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
+                                        color = if (active) Prism.NeonLime else Prism.TextSecondary,
                                         maxLines = 1,
                                     )
                                 }
@@ -297,22 +277,17 @@ fun HomeDashboardScreen(
 
         // Recent streams
         item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Pichhli streams", style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary)
-                        TextButton(onClick = { onNavigate(TgkRoute.Recordings) }) { Text("Recordings", color = TgkPalette.NeonCyan) }
+                        Text("Pichhli streams", style = MaterialTheme.typography.titleMedium, color = Prism.TextPrimary)
+                        TextButton(onClick = { onNavigate(TgkRoute.Recordings) }) { Text("Recordings", color = Prism.NeonLime) }
                     }
                     if (state.recentSessions.isEmpty()) {
                         Text(
                             text = TgkI18n.t("No streams yet. Tap Game Live above and start your first stream.", "Abhi koi stream nahi. Upar Game Live dabao aur pehli stream shuru karo."),
                             style = MaterialTheme.typography.bodySmall,
-                            color = TgkPalette.TextSecondary,
+                            color = Prism.TextSecondary,
                         )
                     } else {
                         state.recentSessions.take(3).forEach { session ->
@@ -336,6 +311,7 @@ private fun HeroButton(
     Button(
         onClick = onClick,
         colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = Color.White),
+        shape = RoundedCornerShape(50),
         modifier = modifier.height(54.dp),
     ) {
         Icon(icon, contentDescription = null)
@@ -369,7 +345,7 @@ private fun QuickTile(
         ) {
             Icon(icon, contentDescription = null, tint = color)
         }
-        Text(title, style = MaterialTheme.typography.labelSmall, color = TgkPalette.TextSecondary, maxLines = 1)
+        Text(title, style = MaterialTheme.typography.labelSmall, color = Prism.TextSecondary, maxLines = 1)
     }
 }
 
@@ -387,7 +363,7 @@ private fun TelemetryStatusRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = TgkPalette.TextSecondary,
+            color = Prism.TextSecondary,
         )
         Text(
             text = value,
@@ -411,13 +387,13 @@ private fun DestinationSummaryRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = TgkPalette.TextPrimary,
+            color = Prism.TextPrimary,
             fontWeight = FontWeight.Medium,
         )
         Text(
             text = detail,
             style = MaterialTheme.typography.bodySmall,
-            color = TgkPalette.TextSecondary,
+            color = Prism.TextSecondary,
         )
     }
 }
