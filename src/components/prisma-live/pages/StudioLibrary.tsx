@@ -50,7 +50,7 @@ export function StudioLibrary({ onBack }: StudioLibraryProps) {
             className="flex items-center gap-2 text-[#94A3B8] hover:text-white transition-colors"
             onClick={onBack}
           >
-            <ArrowRight size={18} flipH />
+            <ArrowRight size={18} className="rotate-180" />
           </button>
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight">Studio Library</h1>
@@ -70,7 +70,7 @@ export function StudioLibrary({ onBack }: StudioLibraryProps) {
           ].map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => setActiveTab(tab.id as 'RECORDINGS' | 'OVERLAYS' | 'STORAGE')}
               className={`px-5 py-3 rounded-2xl font-bold transition-all ${
                 activeTab === tab.id
                   ? 'bg-[#CCFF00] text-[#08090F] shadow-[0_0_20px_rgba(204,255,0,0.4)]'

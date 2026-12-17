@@ -5,9 +5,11 @@ import { Card } from '../ui/Card';
 import { TGKLogo } from '../ui/TGKLogo';
 import { TGK_COLORS } from '../theme';
 
-interface StreamEndedProps {}
+interface StreamEndedProps {
+  onBack: () => void;
+}
 
-export function StreamEnded({}: StreamEndedProps) {
+export function StreamEnded({ onBack }: StreamEndedProps) {
   return (
     <div className="min-h-screen bg-[#08090F] text-[#F8FAFC] p-6">
       <div className="max-w-2xl mx-auto">

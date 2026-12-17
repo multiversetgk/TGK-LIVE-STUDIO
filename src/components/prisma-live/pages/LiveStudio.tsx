@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mic, Layers, Layout, Grid2x2, StopCircle, Play, ArrowRight } from 'lucide-react';
+import { Mic, Layers, Layout, Grid2x2, StopCircle, Play, ArrowRight, Camera, MessageSquare, ShieldCheck } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { TGKLogo } from '../ui/TGKLogo';
@@ -22,7 +22,7 @@ export function LiveStudio({ onBack }: LiveStudioProps) {
             className="flex items-center gap-2 text-[#94A3B8] hover:text-white transition-colors"
             onClick={onBack}
           >
-            <ArrowRight size={18} flipH />
+            <ArrowRight size={18} className="rotate-180" />
           </button>
           <div className="h-2 w-2 rounded-full bg-[#EF4444] animate-pulse" />
           <span className="text-[#EF4444] font-bold">• LIVE</span>
@@ -55,7 +55,7 @@ export function LiveStudio({ onBack }: LiveStudioProps) {
         {/* Left Controls */}
         <div className="absolute left-6 top-1/4 -translate-y-1/4 z-20 w-20 flex flex-col gap-2">
           {[
-            { icon: <ShieldCheck size={24} />, label: 'BRB', active: false },
+            { icon: <ShieldCheckIcon size={24} />, label: 'BRB', active: false },
             { icon: <Mic size={24} />, label: 'Mic', active: true },
             { icon: <Camera size={24} />, label: 'Cam', active: false },
             { icon: <MessageSquare size={24} />, label: 'Chat', active: false },
@@ -86,7 +86,7 @@ export function LiveStudio({ onBack }: LiveStudioProps) {
             ].map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => setActiveTab(tab.id as 'AUDIO' | 'OVERLAYS' | 'SCENES' | 'DUAL')}
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
                   activeTab === tab.id
                     ? 'bg-[#CCFF00] text-[#08090F] shadow-[0_0_15px_rgba(204,255,0,0.4)]'
@@ -130,7 +130,7 @@ export function LiveStudio({ onBack }: LiveStudioProps) {
 
 // --- Sub Previews ---
 
-function ShieldCheck({ size = 24 }: { size?: number }) {
+function ShieldCheckIcon({ size = 24 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />

@@ -10,6 +10,7 @@ import {
   Play,
   ChevronRight,
   CheckCircle2,
+  Layers,
 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -43,7 +44,7 @@ export function StreamSetup({ onLaunch, onBack }: StreamSetupProps) {
             className="flex items-center gap-2 text-[#94A3B8] hover:text-white transition-colors"
             onClick={onBack}
           >
-            <ChevronRight size={18} flipH />
+            <ChevronRight size={18} className="rotate-180" />
           </button>
           <h1 className="text-2xl font-extrabold tracking-tight">Stream Setup</h1>
           <div className="flex items-center gap-2 px-3 py-1 rounded-full border border-[#7C3AED]/40 bg-[#1A162C] text-[#CCFF00] text-xs font-bold">
@@ -62,7 +63,7 @@ export function StreamSetup({ onLaunch, onBack }: StreamSetupProps) {
             {[
               { id: 'SCREEN', label: 'Screen Cast', icon: <Monitor size={20} /> },
               { id: 'FRONT', label: 'Front Cam', icon: <Camera size={20} /> },
-              { id: 'BACK', label: 'Back Cam', icon: <Camera size={20} flipH /> },
+              { id: 'BACK', label: 'Back Cam', icon: <Camera size={20} className="rotate-180" /> },
             ].map((item) => (
               <button
                 key={item.id}

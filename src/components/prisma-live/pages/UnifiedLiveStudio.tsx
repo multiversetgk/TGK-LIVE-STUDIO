@@ -63,7 +63,17 @@ interface UnifiedLiveStudioProps {
   onReplaceOverlays: (layers: OverlayLayer[]) => void;
 }
 
-export function UnifiedLiveStudio({ onBack, onEndStream }: UnifiedLiveStudioProps) {
+export function UnifiedLiveStudio({
+  onBack,
+  onEndStream,
+  overlays,
+  activeStream,
+  onAddOverlay,
+  onUpdateOverlay,
+  onRemoveOverlay,
+  onMoveLayer,
+  onReplaceOverlays,
+}: UnifiedLiveStudioProps) {
   const [activeTab, setActiveTab] = useState<
     'AUDIO' | 'OVERLAYS' | 'SCENES' | 'DUAL' | 'HEALTH'
   >('AUDIO');
@@ -133,7 +143,7 @@ export function UnifiedLiveStudio({ onBack, onEndStream }: UnifiedLiveStudioProp
             onClick={onBack}
             className="flex items-center gap-2 text-[#94A3B8] hover:text-white transition-colors"
           >
-            <ChevronRight flipH size={18} />
+            <ChevronRight size={18} className="rotate-180" />
           </button>
           <div className="flex items-center gap-3">
             <div className={pulseClass} />
@@ -221,7 +231,7 @@ export function UnifiedLiveStudio({ onBack, onEndStream }: UnifiedLiveStudioProp
             {tabs.map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => setActiveTab(tab.id as 'AUDIO' | 'DUAL' | 'HEALTH' | 'OVERLAYS' | 'SCENES')}
                 className={tabButtonClass(tab.id)}
               >
                 <tab.icon size={16} />
@@ -335,6 +345,7 @@ function AudioMixerTab() {
               value={micVol}
               min={0}
               max={100}
+              label="Microphone Volume"
               onChange={setMicVol}
             />
             <div className="flex justify-between text-[10px] text-[#666]">
@@ -365,7 +376,7 @@ function AudioMixerTab() {
               <span className="text-[#94A3B8] text-xs">Internal Game Audio</span>
               <span className="text-[#22D3EE] font-bold text-sm">{gameVol}%</span>
             </div>
-            <Slider value={gameVol} min={0} max={100} onChange={setGameVol} />
+            <Slider value={gameVol} min={0} max={100} label="Game Audio Volume" onChange={setGameVol} />
             <div className="h-1 w-full rounded-full bg-[#262940] overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-[#22D3EE] to-[#00FFFF] shadow-[0_0_10px_rgba(34,211,238,0.4)]"
@@ -389,21 +400,21 @@ function AudioMixerTab() {
               <span className="text-[#94A3B8] text-xs">Master Volume</span>
               <span className="text-[#F8FAFC] font-bold text-sm">100%</span>
             </div>
-            <Slider value={100} min={0} max={100} onChange={() => {}} />
+            <Slider value={100} min={0} max={100} label="Master Volume" onChange={() => {}} />
           </div>
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-[#94A3B8] text-xs">Limiter Ceiling</span>
               <span className="text-[#F8FAFC] font-bold text-sm">-1.0 dB</span>
             </div>
-            <Slider value={-1} min={-6} max={0} step={0.5} onChange={() => {}} />
+            <Slider value={-1} min={-6} max={0} step={0.5} label="Limiter Ceiling" onChange={() => {}} />
           </div>
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-[#94A3B8] text-xs">Audio Sync Offset</span>
               <span className="text-[#F8FAFC] font-bold text-sm">0 ms</span>
             </div>
-            <Slider value={0} min={-500} max={500} step={10} onChange={() => {}} />
+            <Slider value={0} min={-500} max={500} step={10} label="Audio Sync Offset" onChange={() => {}} />
           </div>
 
           <div className="pt-6 border-t border-[#1A1D2E] space-y-3">

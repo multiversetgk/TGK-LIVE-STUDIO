@@ -1042,7 +1042,7 @@ export const MultiStreamView: React.FC<MultiStreamViewProps> = ({
                         <select
                           value={dest.customKeyframeIntervalSec ?? ''}
                           onChange={(e) => {
-                            const v = e.target.value === '' ? undefined : Number(e.target.value);
+                            const v = e.target.value === '' ? undefined : Number(e.target.value) as 1 | 2 | 4 | undefined;
                             onUpdateDestination(dest.id, { customKeyframeIntervalSec: v });
                           }}
                           className="w-full rounded border border-[#2B354B] bg-[#11151E] px-2 py-1.5 font-mono text-xs text-white"

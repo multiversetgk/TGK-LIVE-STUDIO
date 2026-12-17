@@ -35,7 +35,7 @@ export function OverlaysScenes({ onBack }: OverlaysScenesProps) {
             className="flex items-center gap-2 text-[#94A3B8] hover:text-white transition-colors"
             onClick={onBack}
           >
-            <ArrowRight size={18} flipH />
+            <ArrowRight size={18} className="rotate-180" />
           </button>
           <h1 className="text-2xl font-extrabold tracking-tight">Overlays & Scenes</h1>
           <div className="px-3 py-1 rounded-full border border-[#7C3AED]/40 bg-[#1A162C] text-[#CCFF00] text-xs font-bold">
@@ -72,7 +72,7 @@ export function OverlaysScenes({ onBack }: OverlaysScenesProps) {
           ].map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => setActiveTab(tab.id as 'OVERLAYS' | 'SCENES' | 'DUAL')}
               className={`px-4 py-2 mb-[-2px] border-b-2 text-xs font-bold transition-all ${
                 activeTab === tab.id
                   ? 'border-[#CCFF00] text-[#CCFF00] bg-[#CCFF00]/10'
