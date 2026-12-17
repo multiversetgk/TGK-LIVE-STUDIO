@@ -807,9 +807,9 @@ export function analyzeAndroidProject(
         (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"LIVE"') &&
         (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"STUDIO"') &&
         (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"MEDIA"') &&
-        (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"PROFILE"'),
+        (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"Profile"'),
       detail:
-        'Verified 5-tab primary navigation (HOME, LIVE, STUDIO, MEDIA, PROFILE), upgraded Home Dashboard shortcuts (Camera/Screen/VTuber), 7-step BroadcastPrepWizardScreen, and docked Live Studio Chat & Camera controls.',
+        'Verified 4-tab primary navigation (HOME, LIVE, STUDIO, MEDIA; Profile via Home avatar), upgraded Home Dashboard shortcuts (Camera/Screen/VTuber), 7-step BroadcastPrepWizardScreen, and docked Live Studio Chat & Camera controls.',
       category: 'Architecture',
     },
     {
