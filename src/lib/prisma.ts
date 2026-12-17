@@ -1,21 +1,13 @@
 import { PrismaClient } from '@prisma/client';
-import { PrismaSqlite } from 'prisma-adapter-sqlite';
+import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
 
-let adapterFactory: ReturnType<typeof PrismaSqlite> | null = null;
 let prisma: PrismaClient | null = null;
-
-function getAdapterFactory() {
-  if (!adapterFactory) {
-    const databaseUrl = process.env.DATABASE_URL ?? 'file:./dev.db';
-    adapterFactory = new PrismaSqlite({ url: databaseUrl }, {});
-  }
-  return adapterFactory;
-}
 
 export function getPrismaClient(): PrismaClient {
   if (!prisma) {
-    const factory = getAdapterFactory();
-    prisma = new PrismaClient({ adapter: factory });
+    const databaseUrl = process.env.DATABASE_URL ?? 'file:./dev.db';
+    const adapter = new PrismaBetterSqlite3({ url: databaseUrl });
+    prisma = new PrismaClient({ adapter });
   }
   return prisma;
 }
@@ -25,7 +17,4 @@ export async function disconnectPrisma(): Promise<void> {
     await prisma.$disconnect();
     prisma = null;
   }
-  adapterFactory = null;
 }
-
-export default getPrismaClient();

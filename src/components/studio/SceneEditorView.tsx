@@ -115,6 +115,7 @@ export const SceneEditorView: React.FC<SceneEditorViewProps> = ({
   onNavigate,
 }) => {
   const [selectedSceneId, setSelectedSceneId] = useState<string>(activeSceneId);
+  const [, setStatusNotice] = useState<string | null>(null);
   const [newSceneName, setNewSceneName] = useState('');
   const [newOrientation, setNewOrientation] = useState<OutputOrientation>('LANDSCAPE_16_9');
   const [newCaptureMode, setNewCaptureMode] = useState<StudioScene['captureMode']>('CAMERA');

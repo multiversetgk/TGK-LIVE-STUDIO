@@ -25,8 +25,8 @@ import {
 } from './studioEngine.ts';
 
 describe('TGK STUDIO 12-Screen Navigation & Capacity Engine', () => {
-  it('registers all 12 required TGK STUDIO screens', () => {
-    assert.equal(STUDIO_NAV_ITEMS.length, 12);
+  it('registers all 13 required TGK STUDIO screens', () => {
+    assert.equal(STUDIO_NAV_ITEMS.length, 13);
     const ids = new Set(STUDIO_NAV_ITEMS.map((n) => n.id));
     for (const expected of [
       'home',
@@ -41,6 +41,7 @@ describe('TGK STUDIO 12-Screen Navigation & Capacity Engine', () => {
       'analytics',
       'creator-hub',
       'settings',
+      'alert-manager',
     ]) {
       assert.ok(ids.has(expected as never), `Missing nav item ${expected}`);
     }
