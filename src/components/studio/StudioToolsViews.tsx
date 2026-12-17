@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState, useCallback, useRef } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -777,15 +777,17 @@ export const RecordingsView: React.FC<{
   onNavigate: (nav: StudioNavId) => void;
 }> = ({ recordings, onDeleteRecording, onNavigate }) => {
   const [trimStates, setTrimStates] = useState<Map<string, { startSec: number; endSec: number; isTrimming: boolean }>>(new Map());
+  const videoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
   const [exportProgress, setExportProgress] = useState<Map<string, { recordingId: string; stage: string; progress: number; error?: string }>>(new Map());
 
   const getTrimState = useCallback((recordingId: string, durationSec: number) => {
     let state = trimStates.get(recordingId);
     if (!state) {
-      state = { startSec: 0, endSec: durationSec, isTrimming: false };
+      const initial = { startSec: 0, endSec: durationSec, isTrimming: false };
+      state = initial;
       setTrimStates(prev => {
         const next = new Map(prev);
-        next.set(recordingId, state);
+        next.set(recordingId, initial);
         return next;
       });
     }
@@ -983,8 +985,9 @@ export const RecordingsView: React.FC<{
                       type="button"
                       onClick={() => {
                         const url = rec.blobUrl;
+                        if (!url) return;
                         const a = document.createElement('a');
-                        a.href = rec.blobUrl;
+                        a.href = url;
                         a.download = `${rec.title.replace(/\s+/g, '-').toLowerCase()}${true ? '_trimmed' : ''}.webm`;
                         a.click();
                       }}

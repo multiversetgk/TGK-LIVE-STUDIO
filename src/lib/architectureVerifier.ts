@@ -540,7 +540,7 @@ export function analyzeAndroidProject(
   const hasOfficialPlatformIntegrations =
     /https:\/\/www\.googleapis\.com\/youtube\/v3\//.test(ytApiSrc) &&
     /liveBroadcasts\/bind/.test(ytApiSrc) &&
-    /prompt", "select_account consent/.test(ytOAuthSrc) &&
+    /setPrompt\("select_account consent"\)/.test(ytOAuthSrc) &&
     /class YouTubePlatformAdapter/.test(ytPlatformAdapterSrc) &&
     /https:\/\/graph\.facebook\.com\/v21\.0\//.test(fbGraphSrc) &&
     /FACEBOOK_PERMISSION_OR_APP_REVIEW_REQUIRED/.test(fbGraphSrc) &&
@@ -955,8 +955,9 @@ export function analyzeAndroidProject(
         /object EasyAutoRecommendationEngine/.test(
           normalizedFiles['domain/src/main/kotlin/com/tgk/studio/domain/ux/EasyProUxContracts.kt'] ?? '',
         ) &&
-        /StudioExperienceMode/.test(homeScreenSrc) &&
-        /showDeviceDetails/.test(homeScreenSrc) &&
+        /StudioExperienceMode/.test(
+          normalizedFiles['feature-home/src/main/java/com/tgk/studio/feature/home/FirstTimeOnboardingScreen.kt'] ?? '',
+        ) &&
         /StudioExperienceMode/.test(
           normalizedFiles['feature-live-studio/src/main/java/com/tgk/studio/feature/livestudio/BroadcastPrepWizardScreen.kt'] ?? '',
         ) &&

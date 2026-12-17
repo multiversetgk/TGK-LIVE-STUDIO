@@ -796,6 +796,7 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
                     {layer.subtext && (
                       <div className="truncate text-[9px] text-[#CBD5E1] mt-0.5">{layer.subtext}</div>
                     )}
+                  </div>
                 ) : (
                   <div className="flex h-full w-full items-center gap-2 rounded-lg border border-[#8B5CF6]/55 bg-[#0B0D16]/90 px-2.5 py-1.5 backdrop-blur-sm">
                     <span className="truncate font-mono font-bold text-[#22D3EE] text-[11px]">

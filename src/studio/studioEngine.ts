@@ -1,3 +1,5 @@
+import type { OverlayAnchorPoint } from './overlayScreenSettings';
+
 export type StudioNavId =
   | 'home'
   | 'live-studio'
@@ -358,7 +360,10 @@ export type AnimatedTextStyle =
   | 'SOCIAL_USERNAME'
   | 'SCROLLING_TICKER'
   | 'LIVE_ANNOUNCEMENT'
-  | 'LOWER_THIRD';
+  | 'LOWER_THIRD'
+  | 'ALERT_POP'
+  | 'PROGRESS_BAR'
+  | 'CHAT';
 
 export type ExitAnimationType = 'NONE' | 'FADE_OUT' | 'SLIDE_RIGHT' | 'SLIDE_DOWN' | 'ZOOM_OUT';
 export type LoopAnimationType = 'NONE' | 'SCROLL_MARQUEE' | 'PULSE_GLOW';
@@ -396,7 +401,7 @@ export interface SceneSourceGroup {
 export interface OverlayLayer {
   id: string;
   title: string;
-  kind: 'LOWER_THIRD' | 'WATERMARK' | 'TICKER' | 'GRAPHIC' | 'TEXT_BANNER';
+  kind: 'LOWER_THIRD' | 'WATERMARK' | 'TICKER' | 'GRAPHIC' | 'TEXT_BANNER' | 'CHAT';
   mediaType: OverlayMediaType;
   content: string;
   subtext: string;
@@ -1693,7 +1698,7 @@ export function addParticipantToRoom(
     username,
     avatarUrl,
     role,
-    isMuted: settings.autoMuteOnJoin,
+    isMuted: room.settings.autoMuteOnJoin,
     isDeafened: false,
     isStreamer,
     isSubscriber,
