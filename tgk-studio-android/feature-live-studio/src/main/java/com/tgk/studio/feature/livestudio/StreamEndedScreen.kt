@@ -98,7 +98,7 @@ fun StreamEndedScreen(
         ) {
             SuccessCheck()
             Text(TgkI18n.t("Stream Ended", "Stream Khatam"), color = Prism.TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp)
-            Text("TGK STUDIO  •  ${TgkI18n.t("Multi-Stream Completed", "Multi-Stream Poori Hui")}", color = Prism.TextSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
+            Text("TGK LIVE  •  ${TgkI18n.t("Multi-Stream Completed", "Multi-Stream Poori Hui")}", color = Prism.TextSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
             if (s == null) {
                 Text(
                     TgkI18n.t("No summary is available for this session.", "Is session ka summary available nahi hai."),

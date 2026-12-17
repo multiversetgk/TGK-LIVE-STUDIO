@@ -99,7 +99,7 @@ fun TgkAdaptiveScaffold(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
-                                text = "TGK STUDIO",
+                                text = "TGK LIVE",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.neonCyan,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),

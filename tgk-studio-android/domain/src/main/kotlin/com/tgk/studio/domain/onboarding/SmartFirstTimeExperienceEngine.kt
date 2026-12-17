@@ -16,7 +16,7 @@ enum class FirstTimeStep(
 ) {
     WELCOME(
         1,
-        "Welcome to TGK STUDIO",
+        "Welcome to TGK LIVE",
         "Welcome",
         "Let's get your first live stream ready in under a minute with simple automatic settings.",
         "You can skip this guide anytime or switch to Pro Mode in the top bar whenever you want full manual controls.",
@@ -60,7 +60,7 @@ enum class FirstTimeStep(
         7,
         "Choose Automatic Video Quality",
         "Quality",
-        "TGK STUDIO automatically picks safe resolution, frame rate, and bitrate for your phone.",
+        "TGK LIVE automatically picks safe resolution, frame rate, and bitrate for your phone.",
         "Balanced is the recommended default for most phones. Performance keeps older phones cool and smooth.",
     ),
     SHOW_PREVIEW(
@@ -81,7 +81,7 @@ enum class FirstTimeStep(
         10,
         "How to Start & End Live",
         "Start & End",
-        "Tap Start Live when ready. When finished, tap End Stream once — TGK STUDIO stops cleanly and saves your recording.",
+        "Tap Start Live when ready. When finished, tap End Stream once — TGK LIVE stops cleanly and saves your recording.",
         "Your choices are remembered so next time you can launch in one tap with Quick Setup.",
     ),
 }

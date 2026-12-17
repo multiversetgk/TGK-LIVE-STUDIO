@@ -1,7 +1,7 @@
 package com.tgk.studio.domain.compatibility
 
 /**
- * Three automatic device compatibility profiles for TGK STUDIO.
+ * Three automatic device compatibility profiles for TGK LIVE.
  */
 enum class CompatibilityProfileTier(val displayLabel: String) {
     PERFORMANCE("PERFORMANCE"),

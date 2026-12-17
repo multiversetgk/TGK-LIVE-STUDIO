@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * Pure Kotlin real-time 16-bit PCM DSP processing chain for TGK STUDIO AudioMixerEngine.
+ * Pure Kotlin real-time 16-bit PCM DSP processing chain for TGK LIVE AudioMixerEngine.
  *
  * Implements per-bus:
  * 1. Ring-buffer delay line (0..500ms) for acoustic & A/V lip-sync alignment

@@ -570,7 +570,7 @@ class MultiTargetGlEsSceneCompositor(
             textAlign = Paint.Align.CENTER
             isFakeBoldText = true
         }
-        canvas.drawText("TGK STUDIO", 640f, 260f, brandPaint)
+        canvas.drawText("TGK LIVE", 640f, 260f, brandPaint)
         canvas.drawText(title, 640f, 355f, titlePaint)
         canvas.drawText(subtitle, 640f, 420f, subtitlePaint)
 

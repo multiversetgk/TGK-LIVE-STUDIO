@@ -214,7 +214,7 @@ data class GamingScreencastState(
 }
 
 /**
- * Pure JVM stateful coordinator for TGK STUDIO Advanced Gaming Screencast.
+ * Pure JVM stateful coordinator for TGK LIVE Advanced Gaming Screencast.
  *
  * Enforces Android MediaProjection consent & revocation rules, API 34+ selected-app capture
  * discovery, API 29+ internal audio capture policy, independent 9:16 + 16:9 encoder limits,

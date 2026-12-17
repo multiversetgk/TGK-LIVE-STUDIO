@@ -139,7 +139,7 @@ fun PrismPillChip(
     }
 }
 
-/** Bordered glass pill such as "TGK STUDIO ●". */
+/** Bordered glass pill such as "TGK LIVE ●". */
 @Composable
 fun PrismBadge(text: String, modifier: Modifier = Modifier, dot: Color? = Prism.NeonLime) {
     val shape = RoundedCornerShape(50)

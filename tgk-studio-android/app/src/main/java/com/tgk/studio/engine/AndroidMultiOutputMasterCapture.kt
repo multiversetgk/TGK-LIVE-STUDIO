@@ -39,7 +39,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Single master capture & audio mixing controller feeding TGK STUDIO's
+ * Single master capture & audio mixing controller feeding TGK LIVE's
  * MultiTargetGlEsSceneCompositor and all active SharedEncoderPipelines.
  *
  * Guarantees ONE master video capture source (CameraX or MediaProjection),

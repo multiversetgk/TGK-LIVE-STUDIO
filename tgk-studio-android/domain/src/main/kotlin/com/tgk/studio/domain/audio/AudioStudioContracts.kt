@@ -393,7 +393,7 @@ data class AudioStudioState(
 }
 
 /**
- * Pure domain contract for TGK STUDIO's Professional Audio Console.
+ * Pure domain contract for TGK LIVE's Professional Audio Console.
  * Manages 4 independent input channels (Microphone, Internal Gameplay, External Audio,
  * Media Playback) feeding a Master output bus with real DSP processing, solo/mute,
  * per-channel monitoring, presets, profiles, automatic clipping warnings, and persisted preferences.

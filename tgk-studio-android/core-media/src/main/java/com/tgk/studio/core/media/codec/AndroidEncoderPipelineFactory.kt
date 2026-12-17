@@ -17,7 +17,7 @@ import javax.inject.Singleton
 
 /**
  * Native Android EncoderPipelineFactory backed by MediaCodecVideoEncoder + MediaCodecAudioEncoder
- * and attached to TGK STUDIO's single MultiTargetGlEsSceneCompositor.
+ * and attached to TGK LIVE's single MultiTargetGlEsSceneCompositor.
  *
  * All PCM audio frames from the master audio mixer can be fanned into active pipelines via
  * [submitMasterAudioPcm], while video frames arrive zero-copy via OpenGL ES EGLWindowSurfaces.

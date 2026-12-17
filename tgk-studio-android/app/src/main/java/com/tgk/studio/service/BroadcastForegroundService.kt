@@ -378,7 +378,7 @@ class BroadcastForegroundService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "TGK STUDIO Live Broadcast",
+                "TGK LIVE Live Broadcast",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
                 description = "Active camera, screen capture, and live streaming session status"
@@ -418,7 +418,7 @@ class BroadcastForegroundService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("TGK STUDIO")
+            .setContentTitle("TGK LIVE")
             .setContentText(statusText)
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setOngoing(true)

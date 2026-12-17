@@ -50,7 +50,7 @@ import com.tgk.studio.feature.settings.navigation.settingsScreen
 import com.tgk.studio.feature.video.navigation.videoScreen
 
 /**
- * Primary 5-tab TGK STUDIO navigation architecture:
+ * Primary 5-tab TGK LIVE navigation architecture:
  * HOME | LIVE | STUDIO | MEDIA | PROFILE
  * Secondary studio sub-tools remain accessible in the expanded tablet drawer and inside STUDIO/PROFILE hubs.
  */

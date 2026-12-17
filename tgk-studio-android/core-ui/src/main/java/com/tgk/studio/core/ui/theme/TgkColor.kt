@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 /**
- * Unified TGK 5.0 brand and surface palette shared across TGK STUDIO and TGK RETRO.
+ * Unified TGK 5.0 brand and surface palette shared across TGK LIVE and TGK RETRO.
  * Tuned for midnight obsidian legibility with vibrant purple, magenta, cyan, and coral accents.
  */
 object TgkPalette {

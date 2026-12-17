@@ -4,7 +4,7 @@ import com.tgk.studio.core.result.TgkResult
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Pure domain contract for TGK STUDIO's Dynamic Multi-Output Engine.
+ * Pure domain contract for TGK LIVE's Dynamic Multi-Output Engine.
  * Consumed by :feature-multistream Jetpack Compose UI without coupling UI to
  * MediaCodec, OpenGL ES, or RTMP transport internals.
  */

@@ -14,7 +14,7 @@ import javax.inject.Singleton
  * Runtime hardware MediaCodec concurrent initialization probe (Spec v2.0 §24.1).
  *
  * Many OEM chipsets declare `maxSupportedInstances >= 2` in `MediaCodecInfo` yet fail when two
- * real H.264 surface encoders are allocated simultaneously. TGK STUDIO tests real parallel
+ * real H.264 surface encoders are allocated simultaneously. TGK LIVE tests real parallel
  * initialization cleanly (always releasing every test codec) before enabling Dual-Orientation
  * or Live + Local Recording modes.
  */

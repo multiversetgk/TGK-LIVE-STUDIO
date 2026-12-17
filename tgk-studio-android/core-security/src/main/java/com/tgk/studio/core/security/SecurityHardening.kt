@@ -7,7 +7,7 @@ import java.net.InetAddress
 import java.net.URI
 
 /**
- * Production input and API request validator for TGK STUDIO.
+ * Production input and API request validator for TGK LIVE.
  * Blocks malformed schemes, CRLF header injection, oversized payloads,
  * and SSRF attempts against loopback, link-local metadata, or private RFC1918 ranges.
  */
@@ -193,7 +193,7 @@ object InputAndApiRequestValidator {
             return TgkResult.Failure(
                 TgkError.Security(
                     code = "UNTRUSTED_OAUTH_REDIRECT_SCHEME",
-                    userMessage = "OAuth redirect URI scheme is not registered for TGK STUDIO.",
+                    userMessage = "OAuth redirect URI scheme is not registered for TGK LIVE.",
                 ),
             )
         }

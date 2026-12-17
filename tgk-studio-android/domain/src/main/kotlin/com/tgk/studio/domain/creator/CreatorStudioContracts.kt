@@ -103,7 +103,7 @@ data class AssetLicenseRecord(
 object LicensedAssetCatalog {
     val TGK_ORIGINAL_VECTOR = AssetLicenseRecord(
         licenseId = "TGK-Original-Vector-1.0",
-        attribution = "TGK STUDIO Original Procedural Graphics",
+        attribution = "TGK LIVE Original Procedural Graphics",
         origin = "bundled://tgk-vectors",
         commercialStreamingPermitted = true,
     )
@@ -918,7 +918,7 @@ class CreatorStudioManager(
             CreatorStudioPresetId.STARTING_SOON -> Quad(
                 "STREAM STARTING SOON",
                 "Audio & Multi-Platform Check Complete",
-                "WELCOME TO TGK STUDIO · Broadcast goes live shortly · Scan QR to join Discord",
+                "WELCOME TO TGK LIVE · Broadcast goes live shortly · Scan QR to join Discord",
                 SceneTransitionType.CROSSFADE,
             )
             CreatorStudioPresetId.BRB -> Quad(
@@ -941,7 +941,7 @@ class CreatorStudioManager(
                 title = "Channel Brand Logo",
                 sourceType = CreatorMediaSourceType.LOGO,
                 textStyle = AnimatedTextStyle.CHANNEL_BRANDING,
-                content = "TGK STUDIO",
+                content = "TGK LIVE",
                 subtext = presetId.name.replace('_', ' '),
                 xPercent = 3f,
                 yPercent = 4f,

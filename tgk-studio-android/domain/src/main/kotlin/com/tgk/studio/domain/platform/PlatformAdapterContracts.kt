@@ -3,6 +3,7 @@ package com.tgk.studio.domain.platform
 import com.tgk.studio.core.result.TgkError
 import com.tgk.studio.core.result.TgkResult
 import com.tgk.studio.domain.multioutput.DestinationPlatform
+import com.tgk.studio.domain.multioutput.LowLatencyConfig
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -129,7 +130,7 @@ data class BroadcastCreateRequest(
     val scheduledStartTimeIso: String? = null,
     val resolutionLabel: String = "1080p",
     val frameRateLabel: String = "60fps",
-    val lowLatency: Boolean = true,
+    val lowLatencyConfig: LowLatencyConfig = LowLatencyConfig(),
     val enableDvr: Boolean = true,
     /** YouTube "Made for kids" audience declaration. */
     val madeForKids: Boolean = false,

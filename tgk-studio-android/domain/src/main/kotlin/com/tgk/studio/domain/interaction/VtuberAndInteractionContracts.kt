@@ -357,7 +357,7 @@ data class ActiveReactionBurst(
 
 data class AnimatedTextTemplateState(
     val templateId: AnimatedTextTemplateId = AnimatedTextTemplateId.CREATOR_LOWER_THIRD,
-    val headline: String = "TGK STUDIO LIVE",
+    val headline: String = "TGK LIVE LIVE",
     val subtext: String = "Interactive Broadcast · Multi-Platform 1080p60",
     val accentHex: String = "#00E5FF",
     val visible: Boolean = false,

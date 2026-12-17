@@ -1,7 +1,7 @@
 package com.tgk.studio.domain.testing
 
 /**
- * Strict 6-state feature maturity lifecycle required by TGK STUDIO Continuous Testing.
+ * Strict 6-state feature maturity lifecycle required by TGK LIVE Continuous Testing.
  *
  * CRITICAL HONESTY RULE:
  * [VERIFIED_ON_DEVICE] can NEVER be assigned unless genuine physical Android hardware
@@ -221,7 +221,7 @@ object ContinuousTestingGateEngine {
     ): String {
         val summary = evaluateBuildStability(features, latestGates)
         val sb = StringBuilder()
-        sb.appendLine("# TGK STUDIO — Feature Status & Continuous Testing Report")
+        sb.appendLine("# TGK LIVE — Feature Status & Continuous Testing Report")
         sb.appendLine()
         sb.appendLine("- **Build Stability Verdict**: `${summary.verdict.name}`")
         sb.appendLine("- **Features Tested**: `${summary.testedCount} / ${summary.totalFeatures}`")

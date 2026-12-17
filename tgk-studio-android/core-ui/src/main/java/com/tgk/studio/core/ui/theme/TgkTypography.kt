@@ -7,7 +7,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * Professional typography hierarchy for TGK STUDIO.
+ * Professional typography hierarchy for TGK LIVE.
  * Numeric studio telemetry uses tabular numerals ("tnum") with Monospace alignment.
  */
 object TgkTypographyTokens {

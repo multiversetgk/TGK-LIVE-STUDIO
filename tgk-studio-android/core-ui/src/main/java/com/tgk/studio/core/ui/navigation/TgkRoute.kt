@@ -3,7 +3,7 @@ package com.tgk.studio.core.ui.navigation
 import kotlinx.serialization.Serializable
 
 /**
- * Type-safe Jetpack Compose Navigation route hierarchy for all 11 TGK STUDIO feature modules.
+ * Type-safe Jetpack Compose Navigation route hierarchy for all 11 TGK LIVE feature modules.
  * Hosted in :core-ui so feature modules navigate via callbacks without cross-feature dependencies.
  */
 @Serializable

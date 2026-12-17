@@ -146,7 +146,7 @@ class BoundedMediaBufferPool(
 }
 
 /**
- * Pure deterministic performance engine enforcing TGK STUDIO's 10 lightweight principles:
+ * Pure deterministic performance engine enforcing TGK LIVE's 10 lightweight principles:
  * 1. Avoid duplicate video encoding
  * 2. Share compatible encoded streams
  * 3. Prefer hardware encoding

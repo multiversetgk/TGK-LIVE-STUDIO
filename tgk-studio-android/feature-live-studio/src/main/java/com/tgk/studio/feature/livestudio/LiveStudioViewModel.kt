@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.tgk.studio.core.recording.RecordingPaths
 import com.tgk.studio.core.result.TgkResult
 import com.tgk.studio.domain.multioutput.DestinationPlatform
+import com.tgk.studio.domain.multioutput.LowLatencyConfig
 import com.tgk.studio.domain.multioutput.MasterCaptureController
 import com.tgk.studio.domain.multioutput.OutputDestinationConfig
 import com.tgk.studio.domain.multioutput.OutputEncodingProfile
@@ -14,6 +15,8 @@ import com.tgk.studio.domain.multioutput.StreamSecretProtector
 import java.util.UUID
 import com.tgk.studio.domain.audio.AudioMixerEngine
 import com.tgk.studio.domain.audio.AudioStudioState
+import com.tgk.studio.domain.multioutput.LowLatencyMode
+import com.tgk.studio.domain.multioutput.MasterCaptureController
 import com.tgk.studio.domain.multioutput.MultiOutputEngine
 import com.tgk.studio.domain.multioutput.MultiOutputEngineSnapshot
 import com.tgk.studio.domain.multioutput.OutputConnectionStatus
@@ -40,6 +43,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import javax.inject.Inject
 
 enum class HealthSeverity { OK, INFO, WARNING, CRITICAL }
@@ -102,7 +107,7 @@ data class GoLiveForm(
     /** Only the 9:16 output goes live (no 16:9). Chosen on the Stream Setup screen. */
     val portraitOnly: Boolean = false,
     val madeForKids: Boolean = false,
-    val lowLatency: Boolean = true,
+    val lowLatencyConfig: LowLatencyConfig = LowLatencyConfig(),
     val dvr: Boolean = true,
     val description: String = "",
     /** Local copy of the picked thumbnail (null = YouTube picks a frame). */
@@ -769,7 +774,13 @@ class LiveStudioViewModel @Inject constructor(
         alsoVertical = gamePrefs.getBoolean("lf_vertical", false),
         portraitOnly = gamePrefs.getBoolean("lf_portrait_only", false),
         madeForKids = gamePrefs.getBoolean("lf_kids", false),
-        lowLatency = gamePrefs.getBoolean("lf_lowlat", true),
+        lowLatencyConfig = try {
+            gamePrefs.getString("lf_lowlat_config", "").let {
+                if (it.isBlank()) LowLatencyConfig() else it.decodeFromString<LowLatencyConfig>()
+            }
+        } catch (e: Exception) {
+            LowLatencyConfig()
+        },
         dvr = gamePrefs.getBoolean("lf_dvr", true),
         description = gamePrefs.getString("lf_desc", "").orEmpty(),
         thumbnailPath = gamePrefs.getString("lf_thumb", null)?.takeIf { java.io.File(it).exists() },
@@ -783,7 +794,7 @@ class LiveStudioViewModel @Inject constructor(
             .putBoolean("lf_vertical", f.alsoVertical)
             .putBoolean("lf_portrait_only", f.portraitOnly)
             .putBoolean("lf_kids", f.madeForKids)
-            .putBoolean("lf_lowlat", f.lowLatency)
+            .putString("lf_lowlat_config", f.lowLatencyConfig.encodeToString())
             .putBoolean("lf_dvr", f.dvr)
             .putString("lf_desc", f.description)
             .putString("lf_thumb", f.thumbnailPath)
@@ -821,7 +832,7 @@ class LiveStudioViewModel @Inject constructor(
     fun setLiveTitle(title: String) = updateLiveForm { it.copy(title = title.take(95)) }
 
     fun setLiveMadeForKids(on: Boolean) = updateLiveForm { it.copy(madeForKids = on) }
-    fun setLiveLowLatency(on: Boolean) = updateLiveForm { it.copy(lowLatency = on) }
+    fun setLiveLowLatency(config: LowLatencyConfig) = updateLiveForm { it.copy(lowLatencyConfig = config) }
     fun setLiveDvr(on: Boolean) = updateLiveForm { it.copy(dvr = on) }
     fun setLiveDescription(text: String) = updateLiveForm { it.copy(description = text.take(1000)) }
 
@@ -903,7 +914,7 @@ class LiveStudioViewModel @Inject constructor(
                 alsoVertical = alsoVertical,
                 portraitOnly = portraitOnly,
                 madeForKids = form.madeForKids,
-                lowLatency = form.lowLatency,
+                lowLatencyConfig = form.lowLatencyConfig,
                 enableDvr = form.dvr,
                 width = maxOf(c.resolution.width, c.resolution.height),
                 height = minOf(c.resolution.width, c.resolution.height),

@@ -68,7 +68,7 @@ class AndroidMediaCodecCapabilityProvider @Inject constructor() : EncoderCapabil
 }
 
 /**
- * Tracks active hardware encoder reservations per codec name so TGK STUDIO NEVER assumes
+ * Tracks active hardware encoder reservations per codec name so TGK LIVE NEVER assumes
  * a device supports multiple concurrent hardware encoders.
  *
  * When a hardware codec hits its maxSupportedInstances limit, allocation returns a structured

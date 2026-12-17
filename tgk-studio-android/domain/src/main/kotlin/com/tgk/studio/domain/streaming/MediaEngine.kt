@@ -121,7 +121,7 @@ data class StreamRuntimeTelemetry(
 )
 
 /**
- * Pure domain contract for TGK STUDIO's layered native media & streaming engine.
+ * Pure domain contract for TGK LIVE's layered native media & streaming engine.
  * Independent capture, OpenGL ES composition, MediaCodec encoding, and RTMP/RTMPS transport
  * layers sit behind this boundary so Jetpack Compose UI never touches low-level media APIs.
  */

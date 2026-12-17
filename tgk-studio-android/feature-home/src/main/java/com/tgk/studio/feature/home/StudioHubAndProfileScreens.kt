@@ -39,7 +39,7 @@ import com.tgk.studio.core.ui.navigation.TgkRoute
 import com.tgk.studio.core.ui.theme.TgkPalette
 
 /**
- * Primary STUDIO tab hub providing organized access to every TGK STUDIO production workspace:
+ * Primary STUDIO tab hub providing organized access to every TGK LIVE production workspace:
  * Scene Editor, Overlay Editor, Audio Studio, Video Studio, Multi-Stream Manager, Chat Studio, and Live Console.
  */
 private data class StudioTile(

@@ -182,7 +182,7 @@ fun BroadcastPrepWizardScreen(
                     when (draft.currentStep) {
                         BroadcastPrepStep.STREAMING_MODE -> {
                             Text(
-                                text = "Select how TGK STUDIO captures your master broadcast feed.",
+                                text = "Select how TGK LIVE captures your master broadcast feed.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TgkPalette.TextSecondary,
                             )

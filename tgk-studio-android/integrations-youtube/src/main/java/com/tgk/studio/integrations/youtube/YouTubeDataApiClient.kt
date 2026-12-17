@@ -3,6 +3,8 @@ package com.tgk.studio.integrations.youtube
 import com.tgk.studio.core.logging.StreamKeyRedactor
 import com.tgk.studio.core.result.TgkError
 import com.tgk.studio.core.result.TgkResult
+import com.tgk.studio.domain.multioutput.LowLatencyConfig
+import com.tgk.studio.domain.multioutput.LowLatencyMode
 import com.tgk.studio.domain.platform.BroadcastCreateRequest
 import com.tgk.studio.domain.platform.BroadcastLifecycleStatus
 import com.tgk.studio.domain.platform.BroadcastMetadataUpdate
@@ -126,7 +128,7 @@ class YouTubeDataApiClient @Inject constructor(
                 "contentDetails",
                 JSONObject().apply {
                     put("enableDvr", request.enableDvr)
-                    put("latencyPreference", if (request.lowLatency) "low" else "normal")
+                    put("latencyPreference", if (request.lowLatencyConfig.mode == LowLatencyMode.LL_HLS) "low" else "normal")
                     put("enableAutoStart", false)
                     put("enableAutoStop", false)
                 },

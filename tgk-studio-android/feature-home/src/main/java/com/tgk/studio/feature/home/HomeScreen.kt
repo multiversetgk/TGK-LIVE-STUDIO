@@ -94,7 +94,7 @@ fun HomeDashboardScreen(
                     ) {
                         Text("TGK", style = MaterialTheme.typography.labelLarge, color = Prism.ObsidianBg, fontWeight = FontWeight.ExtraBold)
                     }
-                    Text("TGK STUDIO", style = MaterialTheme.typography.titleLarge, color = Prism.TextPrimary, fontWeight = FontWeight.ExtraBold)
+                    Text("TGK LIVE", style = MaterialTheme.typography.titleLarge, color = Prism.TextPrimary, fontWeight = FontWeight.ExtraBold)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (state.isLive) {

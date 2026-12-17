@@ -67,6 +67,7 @@ import com.tgk.studio.core.ui.components.PrismPrimaryButton
 import com.tgk.studio.core.ui.components.PrismTopBar
 import com.tgk.studio.core.ui.navigation.TgkRoute
 import com.tgk.studio.core.ui.theme.Prism
+import com.tgk.studio.domain.multioutput.LowLatencyConfig
 import com.tgk.studio.domain.studio.BroadcastPreparationService
 import com.tgk.studio.domain.studio.BroadcastStreamingMode
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -152,7 +153,12 @@ class StreamSetupViewModel @Inject constructor(
                 .getOrDefault(com.tgk.studio.domain.platform.BroadcastPrivacy.PUBLIC),
             description = prefs.getString("lf_desc", "").orEmpty(),
             madeForKids = prefs.getBoolean("lf_kids", false),
-            lowLatency = prefs.getBoolean("lf_lowlat", true),
+            lowLatencyConfig = try {
+                prefs.getString("lf_lowlat_config", "").let {
+                    if (it.isBlank()) LowLatencyConfig() else it.decodeFromString<LowLatencyConfig>()
+                } catch (e: Exception) {
+                    LowLatencyConfig()
+                },
             dvr = prefs.getBoolean("lf_dvr", true),
         ),
     )
@@ -174,7 +180,7 @@ class StreamSetupViewModel @Inject constructor(
             .putString("lf_desc", f.description)
             .putString("lf_privacy", f.privacy.name)
             .putBoolean("lf_kids", f.madeForKids)
-            .putBoolean("lf_lowlat", f.lowLatency)
+            .putString("lf_lowlat_config", f.lowLatencyConfig.encodeToString())
             .putBoolean("lf_dvr", f.dvr)
             .apply()
     }
@@ -186,7 +192,7 @@ class StreamSetupViewModel @Inject constructor(
     fun setTitle(t: String) = editForm { it.copy(title = t.take(95)) }
     fun setDescription(t: String) = editForm { it.copy(description = t.take(1000)) }
     fun setMadeForKids(on: Boolean) = editForm { it.copy(madeForKids = on) }
-    fun setLowLatency(on: Boolean) = editForm { it.copy(lowLatency = on) }
+    fun setLowLatency(config: LowLatencyConfig) = editForm { it.copy(lowLatencyConfig = config) }
     fun setDvr(on: Boolean) = editForm { it.copy(dvr = on) }
     fun setPrivacy(p: com.tgk.studio.domain.platform.BroadcastPrivacy) = editForm { it.copy(privacy = p) }
 
@@ -386,7 +392,7 @@ fun StreamSetupScreen(
         PrismTopBar(
             title = "Stream Setup",
             onBack = { onNavigate(TgkRoute.Home) },
-            trailing = { PrismBadge("TGK STUDIO") },
+            trailing = { PrismBadge("TGK LIVE") },
         )
         Column(
             modifier = Modifier

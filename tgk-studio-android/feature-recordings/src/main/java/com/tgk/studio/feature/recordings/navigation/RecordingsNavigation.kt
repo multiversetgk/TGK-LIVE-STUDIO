@@ -116,7 +116,7 @@ fun RecordingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(Icons.Outlined.SportsEsports, null, tint = Prism.ObsidianBg, modifier = Modifier.size(18.dp))
-                    Text("TGK STUDIO", color = Prism.ObsidianBg, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                    Text("TGK LIVE", color = Prism.ObsidianBg, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
                 }
             }
         }

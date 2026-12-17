@@ -7,6 +7,7 @@ import com.tgk.studio.domain.interaction.ChatPlatformSource
 import com.tgk.studio.domain.interaction.LiveChatPlatformProvider
 import com.tgk.studio.domain.interaction.VtuberAndInteractionManager
 import com.tgk.studio.domain.multioutput.DestinationPlatform
+import com.tgk.studio.domain.multioutput.LowLatencyConfig
 import com.tgk.studio.domain.multioutput.MultiOutputEngine
 import com.tgk.studio.domain.multioutput.OutputConnectionStatus
 import com.tgk.studio.domain.multioutput.OutputDestinationConfig
@@ -144,7 +145,7 @@ class AccountLiveController @Inject constructor(
         thumbnailPath: String? = null,
         portraitOnly: Boolean = false,
         madeForKids: Boolean = false,
-        lowLatency: Boolean = true,
+        lowLatencyConfig: LowLatencyConfig = LowLatencyConfig(),
         enableDvr: Boolean = true,
     ): TgkResult<Unit> {
         if (selected.isEmpty()) return fail(TgkI18n.t("Choose at least one account (log in in Settings > Accounts).", "Kam se kam ek account chuno (Settings > Accounts me login karo)."))
@@ -184,7 +185,7 @@ class AccountLiveController @Inject constructor(
                     thumbnailPath = if (vertical) null else thumbnailPath,
                     privacy = privacy,
                     madeForKids = madeForKids,
-                    lowLatency = lowLatency,
+                    lowLatencyConfig = lowLatencyConfig,
                     enableDvr = enableDvr,
                     resolutionLabel = if (minOf(w, h) >= 1080) "1080p" else "720p",
                     frameRateLabel = if (fps >= 60) "60fps" else "30fps",

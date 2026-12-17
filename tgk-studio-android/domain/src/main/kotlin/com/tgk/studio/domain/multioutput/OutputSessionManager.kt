@@ -120,7 +120,7 @@ interface StreamSecretDecryptor {
 }
 
 /**
- * TGK STUDIO Dynamic Multi-Output Session Manager.
+ * TGK LIVE Dynamic Multi-Output Session Manager.
  *
  * Architecture guarantees:
  * 1. One master capture source + one OpenGL ES scene composition system.

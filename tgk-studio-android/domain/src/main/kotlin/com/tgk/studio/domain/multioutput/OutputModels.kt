@@ -5,6 +5,56 @@ import com.tgk.studio.core.result.TgkResult
 import com.tgk.studio.domain.streaming.ReconnectPolicy
 import kotlinx.serialization.Serializable
 
+/* ───────────────────── LOW LATENCY MODE TYPES ───────────────────── */
+
+@Serializable
+enum class LowLatencyMode {
+    OFF,
+    LL_HLS,
+    SRT,
+}
+
+@Serializable
+data class SrtConfig(
+    val mode: SrtMode = SrtMode.CALLER,
+    val host: String = "",
+    val port: Int = 5000,
+    val latencyMs: Int = 120,
+    val passphrase: String? = null,
+    val streamId: String? = null,
+)
+
+@Serializable
+enum class SrtMode {
+    CALLER,
+    LISTENER,
+    RENDEZVOUS,
+}
+
+@Serializable
+data class LlHlsConfig(
+    val segmentDurationSec: Int = 2,
+    val targetLatencyMs: Int = 3000,
+    val partDurationMs: Int = 200,
+    val playlistType: LlHlsPlaylistType = LlHlsPlaylistType.EVENT,
+    val hlsVersion: Int = 8,
+)
+
+@Serializable
+enum class LlHlsPlaylistType {
+    EVENT,
+    VOD,
+}
+
+@Serializable
+data class LowLatencyConfig(
+    val mode: LowLatencyMode = LowLatencyMode.OFF,
+    val srt: SrtConfig? = null,
+    val llHls: LlHlsConfig? = null,
+    val fallbackToRtmp: Boolean = true,
+    val rtmpUrl: String = "",
+)
+
 @Serializable
 enum class DestinationPlatform {
     YOUTUBE,
@@ -179,6 +229,7 @@ data class OutputDestinationConfig(
     val profile: OutputEncodingProfile = OutputEncodingProfile(),
     val selectedForBatchStart: Boolean = true,
     val reconnectPolicy: ReconnectPolicy = ReconnectPolicy(),
+    val lowLatencyConfig: LowLatencyConfig = LowLatencyConfig(),
 )
 
 sealed interface OutputConnectionStatus {
