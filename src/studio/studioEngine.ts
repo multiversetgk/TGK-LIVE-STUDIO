@@ -12,7 +12,15 @@ export type StudioNavId =
   | 'creator-hub'
   | 'settings'
   | 'scene-collections'
-  | 'alert-manager';
+  | 'alert-manager'
+  | 'stream-setup'
+  | 'destinations'
+  | 'live-prisma'
+  | 'overlays-prisma'
+  | 'dual-layout'
+  | 'stream-health'
+  | 'studio-library'
+  | 'stream-ended';
 
 /* ───────────────────── ALERT SYSTEM TYPES ───────────────────── */
 

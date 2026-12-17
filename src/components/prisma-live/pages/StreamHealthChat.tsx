@@ -18,7 +18,7 @@ export function StreamHealthChat({ onBack }: StreamHealthChatProps) {
             className="flex items-center gap-2 text-[#94A3B8] hover:text-white transition-colors"
             onClick={onBack}
           >
-            <ArrowRight size={18} flipH />
+            <ArrowRight size={18} className="rotate-180" />
           </button>
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight">Stream Health & Chat</h1>

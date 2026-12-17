@@ -19,6 +19,7 @@ import {
   INITIAL_DESTINATIONS,
   INITIAL_OVERLAYS,
   INITIAL_SCENES,
+  INITIAL_SCENE_COLLECTIONS,
   INITIAL_VIDEO_CONFIG,
   LocalRecordingItem,
   OutputOrientation,
@@ -31,6 +32,7 @@ import {
   StudioScene,
   VideoStudioConfig,
   addSceneSource,
+  addSceneToCollection,
   clampOverlayTransform,
   classifyBrowserAudioDevice,
   createSavedSceneProfile,
@@ -40,7 +42,9 @@ import {
   duplicateStudioScene,
   evaluateMonitoringSafety,
   evaluateOutputCapacity,
+  getScenesInCollection,
   moveOverlayLayer,
+  removeSceneFromCollection,
   removeSceneSource,
   renameStudioScene,
   switchSceneCollection,
@@ -1100,6 +1104,14 @@ export default function App() {
     }
   };
 
+  const handleAddSceneToCollection = (collectionId: string, sceneId: string) => {
+    setSceneCollections((prev) => addSceneToCollection(prev, collectionId, sceneId));
+  };
+
+  const handleRemoveSceneFromCollection = (collectionId: string, sceneId: string) => {
+    setSceneCollections((prev) => removeSceneFromCollection(prev, collectionId, sceneId));
+  };
+
   const handleUpdateOverlay = (id: string, patch: Partial<OverlayLayer>) => {
     setOverlays((prev) =>
       prev.map((layer) => (layer.id === id ? clampOverlayTransform({ ...layer, ...patch }) : layer)),
@@ -1598,6 +1610,8 @@ export default function App() {
                   onSwitchCollection={handleSwitchCollection}
                   onCreateCollection={handleCreateCollection}
                   onDeleteCollection={handleDeleteCollection}
+                  onAddSceneToCollection={handleAddSceneToCollection}
+                  onRemoveSceneFromCollection={handleRemoveSceneFromCollection}
                   onNavigate={navigateByStudioId}
                 />
               )}

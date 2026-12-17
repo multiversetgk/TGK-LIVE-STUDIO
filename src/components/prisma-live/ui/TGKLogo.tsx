@@ -112,24 +112,26 @@ export function TGKLogo({
       </defs>
 
       {/* Background rounded hexagon - streaming screen shape */}
-      <roundedRect
+      <rect
         x="4"
         y="4"
         width="56"
         height="56"
         rx="10"
+        ry="10"
         fill="url(#brandGradient)"
         filter="url(#iconGlow)"
         opacity="0.95"
       />
 
       {/* Inner screen area */}
-      <roundedRect
+      <rect
         x="10"
         y="10"
         width="44"
         height="44"
         rx="6"
+        ry="6"
         fill={BRAND.dark}
         filter="url(#innerGlow)"
       />

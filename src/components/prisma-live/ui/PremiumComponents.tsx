@@ -1,4 +1,4 @@
-import React, { forwardRef, useState, useRef, useEffect } from 'react';
+import React, { forwardRef, useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   premiumColors,
@@ -333,6 +333,7 @@ export const PremiumInput = forwardRef<HTMLInputElement, PremiumInputProps>(
       className = '',
       style: userStyle = {},
       id,
+      style: inputStyle,
       ...props
     },
     ref
@@ -340,6 +341,11 @@ export const PremiumInput = forwardRef<HTMLInputElement, PremiumInputProps>(
     const [isFocused, setIsFocused] = useState(false);
     const [hasValue, setHasValue] = useState(false);
     const inputId = id || `input-${Math.random().toString(36).slice(2, 9)}`;
+
+    const clearInput = useCallback(() => {
+      const input = (ref as React.RefObject<HTMLInputElement>).current;
+      if (input) input.value = '';
+    }, []);
 
     const variantStyles: Record<string, React.CSSProperties> = {
       default: {
@@ -408,7 +414,7 @@ export const PremiumInput = forwardRef<HTMLInputElement, PremiumInputProps>(
               fontWeight: 400,
               letterSpacing: '0.01em',
               caretColor: premiumColors.brand.primary,
-              ...props.style,
+              ...(inputStyle || {}),
             }}
           />
 
@@ -421,7 +427,7 @@ export const PremiumInput = forwardRef<HTMLInputElement, PremiumInputProps>(
           {hasValue && !props.readOnly && !props.disabled && (
             <button
               type="button"
-              onClick={(e) => { e.preventDefault(); props.onChange?.({ target: { value: '' } } as any); (ref.current as HTMLInputElement).value = ''; }}
+              onClick={(e) => { e.preventDefault(); props.onChange?.({ target: { value: '' } } as any); clearInput(); }}
               style={{
                 position: 'absolute',
                 right: spacing.md,
@@ -1000,10 +1006,10 @@ interface PremiumTooltipProps {
 
 export function PremiumTooltip({ children, content, position = 'top', delay = 200 }: PremiumTooltipProps) {
   const [visible, setVisible] = useState(false);
-  const timeoutRef = useRef<NodeJS.Timeout>();
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const show = () => { timeoutRef.current = setTimeout(() => setVisible(true), delay); };
-  const hide = () => { clearTimeout(timeoutRef.current); setVisible(false); };
+  const hide = () => { if (timeoutRef.current) clearTimeout(timeoutRef.current); setVisible(false); };
 
   const positionStyles: Record<string, React.CSSProperties> = {
     top: { bottom: '100%', left: '50%', transform: 'translateX(-50%) translateY(-8px)' },
@@ -1079,7 +1085,7 @@ export function PremiumDropdown({ trigger, items, align = 'right' }: PremiumDrop
 
   return (
     <div ref={ref} style={{ position: 'relative', display: 'inline-flex' }}>
-      {React.cloneElement(trigger, { onClick: () => setOpen(!open) })}
+      {React.cloneElement(trigger, { onClick: (e: React.MouseEvent) => { e.stopPropagation(); setOpen(!open); } } as any)}
       <AnimatePresence>
         {open && (
           <motion.div
@@ -1096,7 +1102,7 @@ export function PremiumDropdown({ trigger, items, align = 'right' }: PremiumDrop
               minWidth: 200,
             }}
           >
-            <PremiumCard variant="elevated" padding="xs" style={{ overflow: 'hidden' }}>
+            <PremiumCard variant="elevated" padding="sm" style={{ overflow: 'hidden' }}>
               {items.map((item, i) => (
                 <React.Fragment key={i}>
                   {item.divider && i > 0 && <div style={{ height: 1, background: premiumColors.surface.border, margin: `${spacing.xs}px 0` }} />}

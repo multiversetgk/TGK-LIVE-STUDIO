@@ -117,6 +117,12 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
   onDragMoveLayer,
   onResizeLayer,
   onRotateLayer,
+  onMoveLayer,
+  onToggleVisibility,
+  onToggleLock,
+  onDuplicateLayer,
+  onDeleteLayer,
+  showLayerStack = false,
   showSafeGuides = false,
   safeMarginPercent = 6,
   snapToGrid = false,
@@ -790,58 +796,13 @@ export const OverlayCanvasRenderer: React.FC<OverlayCanvasRendererProps> = ({
                     {layer.subtext && (
                       <div className="truncate text-[9px] text-[#CBD5E1] mt-0.5">{layer.subtext}</div>
                     )}
-                  </div>
-                ) : layer.animatedTextStyle === 'SOCIAL_USERNAME' ? (
-                  <div className="flex h-full w-full items-center gap-2 rounded-lg border border-[#8B5CF6]/55 bg-[#0B0D16]/90 px-2.5 py-1.5 backdrop-blur-sm">
-                    <span className="truncate font-mono font-bold text-[#22D3EE] text-[11px]">
-                      {layer.content || '@tgkstudio'}
-                    </span>
-                    {layer.subtext && (
-                      <span className="truncate text-[9px] text-[#CBD5E1]">{layer.subtext}</span>
-                    )}
-                  </div>
-                ) : layer.animatedTextStyle === 'LIVE_ANNOUNCEMENT' ? (
-                  <div className="flex h-full w-full flex-col justify-center rounded-lg border border-[#EF4444]/65 bg-[#120B14]/92 px-3 py-1.5 backdrop-blur-sm">
-                    <div className="font-mono text-[8px] font-bold uppercase tracking-widest text-[#FCA5A5]">
-                      LIVE ANNOUNCEMENT
-                    </div>
-                    <div
-                      className={`truncate font-bold text-white leading-tight ${
-                        compact ? 'text-[10px]' : 'text-xs'
-                      }`}
-                    >
-                      {layer.content}
-                    </div>
-                    {layer.subtext && (
-                      <div className="truncate text-[9px] text-[#CBD5E1] mt-0.5">{layer.subtext}</div>
-                    )}
-                  </div>
-                ) : layer.animatedTextStyle === 'SOCIAL_USERNAME' ? (
-                  <div className="flex h-full w-full items-center gap-2 rounded-lg border border-[#8B5CF6]/55 bg-[#0B0D16]/90 px-2.5 py-1.5 backdrop-blur-sm">
-                    <span className="truncate font-mono font-bold text-[#22D3EE] text-[11px]">
-                      {layer.content || '@tgkstudio'}
-                    </span>
-                    {layer.subtext && (
-                      <span className="truncate text-[9px] text-[#CBD5E1]">{layer.subtext}</span>
-                    )}
-                  </div>
                 ) : (
-                  <div className="flex h-full w-full flex-col justify-center rounded-lg border border-[#7C3AED]/55 bg-[#0B0D16]/90 px-3 py-1.5 backdrop-blur-sm">
-                    <div
-                      className={`truncate font-bold text-white leading-tight ${
-                        compact ? 'text-[10px]' : 'text-xs'
-                      }`}
-                    >
-                      {layer.content}
-                    </div>
+                  <div className="flex h-full w-full items-center gap-2 rounded-lg border border-[#8B5CF6]/55 bg-[#0B0D16]/90 px-2.5 py-1.5 backdrop-blur-sm">
+                    <span className="truncate font-mono font-bold text-[#22D3EE] text-[11px]">
+                      {layer.content || '@tgkstudio'}
+                    </span>
                     {layer.subtext && (
-                      <div
-                        className={`truncate text-[#22D3EE] leading-tight mt-0.5 ${
-                          compact ? 'text-[8px]' : 'text-[10px]'
-                        }`}
-                      >
-                        {layer.subtext}
-                      </div>
+                      <span className="truncate text-[9px] text-[#CBD5E1]">{layer.subtext}</span>
                     )}
                   </div>
                 )}
