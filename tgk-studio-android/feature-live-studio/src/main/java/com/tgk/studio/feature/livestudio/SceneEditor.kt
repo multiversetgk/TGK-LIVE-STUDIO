@@ -101,10 +101,18 @@ fun SceneEditorDialog(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = onClose) { Text("< Done", color = TgkPalette.NeonCyan) }
-                Text("Scene edit", style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = onClose) { Text(TgkI18n.t("< Done", "< Ho gaya"), color = TgkPalette.NeonCyan) }
+                val canUndo by viewModel.canUndoOverlay.collectAsStateWithLifecycle()
+                val canRedo by viewModel.canRedoOverlay.collectAsStateWithLifecycle()
+                TextButton(onClick = viewModel::undoOverlay, enabled = canUndo) {
+                    Text(TgkI18n.t("Undo", "Wapas"), color = if (canUndo) TgkPalette.NeonCyan else TgkPalette.TextSecondary)
+                }
+                TextButton(onClick = viewModel::redoOverlay, enabled = canRedo) {
+                    Text(TgkI18n.t("Redo", "Aage"), color = if (canRedo) TgkPalette.NeonCyan else TgkPalette.TextSecondary)
+                }
+                Text(TgkI18n.t("Scene edit", "Scene edit"), style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = viewModel::copyLayoutToOtherCanvas) {
-                    Text(if (portrait) "Copy > 16:9" else "Copy > 9:16", color = TgkPalette.NeonCyan)
+                    Text(if (portrait) TgkI18n.t("Copy > 16:9", "16:9 me copy") else TgkI18n.t("Copy > 9:16", "9:16 me copy"), color = TgkPalette.NeonCyan)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -169,12 +177,12 @@ fun SceneEditorDialog(
 
             // ---- Panels ----
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TabButton("Layers (${layers.size})", tab == EditorTab.LAYERS) { tab = EditorTab.LAYERS }
-                TabButton("+ Add source", tab == EditorTab.ADD) { tab = EditorTab.ADD }
+                TabButton(TgkI18n.t("Layers (${layers.size})", "Layers (${layers.size})"), tab == EditorTab.LAYERS) { tab = EditorTab.LAYERS }
+                TabButton(TgkI18n.t("+ Add source", "+ Source jodo"), tab == EditorTab.ADD) { tab = EditorTab.ADD }
             }
             when (tab) {
                 EditorTab.ADD -> AddSourcePanel(
-                    onText = { viewModel.addTextOverlay("Mera text"); tab = EditorTab.LAYERS },
+                    onText = { viewModel.addTextOverlay(TgkI18n.t("My text", "Mera text")); tab = EditorTab.LAYERS },
                     onWeb = { showWebDialog = true },
                     onImage = { onPickImage(); tab = EditorTab.LAYERS },
                     onLogo = { viewModel.addBrandLogo(); tab = EditorTab.LAYERS },
@@ -270,7 +278,7 @@ private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, vi
                     OutlinedButton(onClick = { viewModel.moveOverlayOrder(l.id, 1) }, contentPadding = small) { Text(TgkI18n.t("Up", "Upar")) }
                     OutlinedButton(onClick = { viewModel.moveOverlayOrder(l.id, -1) }, contentPadding = small) { Text(TgkI18n.t("Down", "Neeche")) }
                     OutlinedButton(onClick = { viewModel.updateOverlay(l.id) { it.copy(locked = !it.locked) } }, contentPadding = small) {
-                        Text(if (l.locked) "Unlock" else "Lock")
+                        Text(if (l.locked) TgkI18n.t("Unlock", "Khol do") else TgkI18n.t("Lock", "Lock karo"))
                     }
                     if (l.mediaType != com.tgk.studio.domain.studio.OverlayMediaType.SCREEN) {
                         OutlinedButton(

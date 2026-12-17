@@ -718,6 +718,21 @@ class LiveStudioViewModel @Inject constructor(
         controls.update { it.copy(selectedOverlayId = id) }
     }
 
+    val canUndoOverlay: kotlinx.coroutines.flow.StateFlow<Boolean> get() = overlayService.canUndo
+    val canRedoOverlay: kotlinx.coroutines.flow.StateFlow<Boolean> get() = overlayService.canRedo
+
+    fun undoOverlay() {
+        if (overlayService.undo()) {
+            // The selected layer may no longer exist after undoing an add.
+            val sel = controls.value.selectedOverlayId
+            if (sel != null && overlayService.layers.value.none { it.id == sel }) selectOverlay(null)
+        }
+    }
+
+    fun redoOverlay() {
+        overlayService.redo()
+    }
+
     fun updateOverlay(id: String, transform: (OverlayLayerModel) -> OverlayLayerModel) {
         overlayService.updateLayer(id, transform)
     }

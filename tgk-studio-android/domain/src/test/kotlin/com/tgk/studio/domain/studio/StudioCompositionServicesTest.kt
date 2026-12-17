@@ -104,4 +104,33 @@ class StudioCompositionServicesTest {
         assertThat(copied.heightPercent).isWithin(0.01f).of(10f * 1080f / 1920f)
         assertThat(copied.positionXPercent + copied.widthPercent / 2f).isWithin(0.01f).of(45f)
     }
+
+    @Test
+    fun `overlay undo and redo restore layers and one drag is a single step`() {
+        val service = StudioOverlayService()
+        val startCount = service.layers.value.size
+        assertThat(service.canUndo.value).isFalse()
+
+        service.addLayer(OverlayLayerModel(id = "ov-x", title = "X", mediaType = OverlayMediaType.TEXT, textContent = "X"))
+        assertThat(service.layers.value.size).isEqualTo(startCount + 1)
+        assertThat(service.canUndo.value).isTrue()
+
+        // A drag fires many updates in a row; they must share one undo step.
+        repeat(20) { i -> service.updateLayer("ov-x") { it.copy(positionXPercent = 10f + i) } }
+        assertThat(service.layers.value.first { it.id == "ov-x" }.positionXPercent).isEqualTo(29f)
+
+        assertThat(service.undo()).isTrue()
+        assertThat(service.layers.value.first { it.id == "ov-x" }.positionXPercent).isNotEqualTo(29f)
+        assertThat(service.canRedo.value).isTrue()
+
+        assertThat(service.undo()).isTrue()
+        assertThat(service.layers.value.size).isEqualTo(startCount)
+
+        assertThat(service.redo()).isTrue()
+        assertThat(service.layers.value.size).isEqualTo(startCount + 1)
+
+        // A new edit clears redo.
+        service.removeLayer("ov-x")
+        assertThat(service.canRedo.value).isFalse()
+    }
 }
