@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Storage
@@ -77,7 +76,7 @@ fun NavGraphBuilder.recordingsScreen(layoutMode: StudioLayoutMode) {
     }
 }
 
-private enum class LibraryTab { RECORDINGS, CLIPS, STORAGE }
+private enum class LibraryTab { RECORDINGS, STORAGE }
 
 /** "Studio Library": recordings, overlay/clip assets and storage, in the TGK dark-prism style. */
 @Composable
@@ -123,12 +122,9 @@ fun RecordingsScreen(
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrismPillChip(TgkI18n.t("Recordings", "Recordings"), tab == LibraryTab.RECORDINGS, { tab = LibraryTab.RECORDINGS }, icon = Icons.Outlined.Videocam)
-                PrismPillChip(TgkI18n.t("Overlays & Clips", "Overlays & Clips"), tab == LibraryTab.CLIPS, { tab = LibraryTab.CLIPS }, icon = Icons.Outlined.Layers)
                 PrismPillChip(TgkI18n.t("Storage", "Storage"), tab == LibraryTab.STORAGE, { tab = LibraryTab.STORAGE }, icon = Icons.Outlined.Storage)
             }
         }
-        item { StorageCard(state.deviceTotalBytes, state.freeBytes, state.totalBytes, onClean = viewModel::cleanCache) }
-
         when (tab) {
             LibraryTab.RECORDINGS -> {
                 item {
@@ -144,8 +140,8 @@ fun RecordingsScreen(
                                 Text(TgkI18n.t("No recordings yet", "Abhi koi recording nahi hai"), color = Prism.TextPrimary, fontWeight = FontWeight.Bold)
                                 Text(
                                     TgkI18n.t(
-                                        "Add \"Local MP4 Record\" in Live Studio > Multi-Output and tap Go Live; an MP4 of the same quality as the stream is saved here. The file is finalized when you stop.",
-                                        "Live Studio > Multi-Output me \"Local MP4 Record\" add karo aur Go Live dabao; stream jaisi quality ki MP4 yahan save hoti hai. Stop karne par file final hoti hai.",
+                                        "Open the Live tab and tap Record (works with or without going live). An MP4 of the same quality as the stream is saved here when you stop.",
+                                        "Live tab me Record dabao (live jaye bina bhi chalta hai). Stop karne par stream jaisi quality ki MP4 yahan save ho jati hai.",
                                     ),
                                     color = Prism.TextSecondary, fontSize = 13.sp,
                                 )
@@ -163,27 +159,16 @@ fun RecordingsScreen(
                     )
                 }
             }
-            LibraryTab.CLIPS -> item {
-                PrismGlassCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(TgkI18n.t("Overlays & Clips", "Overlays & Clips"), color = Prism.TextPrimary, fontWeight = FontWeight.Bold)
-                        Text(
-                            TgkI18n.t(
-                                "Overlay packs and highlight clips will appear here. For now, manage overlays in Studio > Overlays.",
-                                "Overlay packs aur highlight clips yahan dikhenge. Abhi overlays Studio > Overlays me manage karo.",
-                            ),
-                            color = Prism.TextSecondary, fontSize = 13.sp,
-                        )
-                    }
-                }
-            }
-            LibraryTab.STORAGE -> item {
+            LibraryTab.STORAGE -> {
+                item { StorageCard(state.deviceTotalBytes, state.freeBytes, state.totalBytes, onClean = viewModel::cleanCache) }
+                item {
                 PrismGlassCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         StorageLine(TgkI18n.t("Recordings", "Recordings"), Formatter.formatShortFileSize(context, state.totalBytes))
                         StorageLine(TgkI18n.t("Temporary cache", "Temporary cache"), Formatter.formatShortFileSize(context, state.cacheBytes))
                         StorageLine(TgkI18n.t("Free on device", "Device me khali"), Formatter.formatShortFileSize(context, state.freeBytes))
                     }
+                }
                 }
             }
         }
@@ -196,9 +181,9 @@ fun RecordingsScreen(
             title = { Text(TgkI18n.t("Delete this recording?", "Recording delete karein?"), color = Prism.TextPrimary) },
             text = { Text(target.name, color = Prism.TextSecondary) },
             confirmButton = {
-                TextButton(onClick = { viewModel.delete(target); pendingDelete = null }) { Text("Delete", color = Prism.BroadcastCrimson) }
+                TextButton(onClick = { viewModel.delete(target); pendingDelete = null }) { Text(TgkI18n.t("Delete", "Hatao"), color = Prism.BroadcastCrimson) }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel", color = Prism.TextSecondary) } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(TgkI18n.t("Cancel", "Nahi"), color = Prism.TextSecondary) } },
         )
     }
 }
