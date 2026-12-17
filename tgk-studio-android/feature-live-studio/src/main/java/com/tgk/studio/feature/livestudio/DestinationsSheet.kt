@@ -122,7 +122,6 @@ fun DestinationsSheet(
             PrismGlassCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Stream Info", color = Prism.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    PrismField(form.title, onTitle, TgkI18n.t("Stream Title (empty = TGK Live)", "Stream Title (khali = TGK Live)"), singleLine = true, enabled = !locked)
                     PrismField(form.description, onDescription, "Description", singleLine = false, enabled = !locked)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         InfoChip(Icons.Outlined.Lock, privacyLabel(form.privacy), Modifier.clickable(enabled = !locked) { onPrivacy(nextPrivacy(form.privacy)) })

@@ -59,7 +59,7 @@ private val StudioNavigationItems = listOf(
     StudioNavItem(TgkRoute.LivePreparation, "LIVE", Icons.Outlined.Videocam, isPrimaryBar = true),
     StudioNavItem(TgkRoute.StudioHub, "STUDIO", Icons.Outlined.Tune, isPrimaryBar = true),
     StudioNavItem(TgkRoute.Recordings, "MEDIA", Icons.Outlined.Movie, isPrimaryBar = true),
-    StudioNavItem(TgkRoute.Profile, "PROFILE", Icons.Outlined.Person, isPrimaryBar = true),
+    StudioNavItem(TgkRoute.Profile, "Profile", Icons.Outlined.Person),
     // Direct studio tool shortcuts for expanded tablet permanent drawer
     StudioNavItem(TgkRoute.LiveStudio, "Live Console", Icons.Outlined.Videocam),
     StudioNavItem(TgkRoute.GamingScreencast, "Gaming Screencast", Icons.Outlined.Videocam),
@@ -90,7 +90,7 @@ private fun resolvePrimaryTabRoute(route: TgkRoute): TgkRoute = when (route) {
     TgkRoute.Analytics,
     TgkRoute.CreatorHub,
     TgkRoute.Settings,
-    -> TgkRoute.Profile
+    -> TgkRoute.Home
 }
 
 @Composable
