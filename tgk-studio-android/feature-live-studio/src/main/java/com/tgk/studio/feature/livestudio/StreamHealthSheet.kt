@@ -91,7 +91,7 @@ fun StreamHealthSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(TgkI18n.t("Stream Health & Chat", "Stream Health aur Chat")), color = Prism.TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, modifier = Modifier.weight(1f))
+                Text(TgkI18n.t("Stream Health & Chat", "Stream Health aur Chat"), color = Prism.TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, modifier = Modifier.weight(1f))
                 Row(
                     Modifier.clip(RoundedCornerShape(50)).border(1.dp, ratingColor, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -104,7 +104,7 @@ fun StreamHealthSheet(
             PrismGlassCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(TgkI18n.t("Bitrate & Performance", "Bitrate aur Performance")), color = Prism.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        Text(TgkI18n.t("Bitrate & Performance", "Bitrate aur Performance"), color = Prism.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
                         Text(
                             "%.1f Mbps • %s fps • %.1f%% Drop".format(nowMbps, if (sample.fps > 0) sample.fps.toString() else "—", drop),
                             color = Prism.NeonLime, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, style = Prism.Tabular,
@@ -122,7 +122,7 @@ fun StreamHealthSheet(
 
             PrismGlassCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(TgkI18n.t("Live Channels Status", "Live channels ka status")), color = Prism.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(TgkI18n.t("Live Channels Status", "Live channels ka status"), color = Prism.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     if (rows.isEmpty()) {
                         Text(
                             TgkI18n.t("No login-based live is running.", "Abhi koi login wali live nahi chal rahi."),
@@ -158,12 +158,12 @@ fun StreamHealthSheet(
             PrismGlassCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(TgkI18n.t("Unified Chat Moderation", "Chat moderation (sab ek jagah)")), color = Prism.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                        Text(TgkI18n.t("Chat on video", "Video par chat")), color = Prism.TextSecondary, fontSize = 12.sp)
+                        Text(TgkI18n.t("Unified Chat Moderation", "Chat moderation (sab ek jagah)"), color = Prism.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        Text(TgkI18n.t("Chat on video", "Video par chat"), color = Prism.TextSecondary, fontSize = 12.sp)
                         Box(Modifier.padding(start = 8.dp)) { PrismToggleSwitch(ui.controls.chatOnVideo, onChatOnVideo) }
                     }
                     if (chat.isEmpty()) {
-                        Text(TgkI18n.t("No messages yet.", "Abhi koi message nahi.")), color = Prism.TextSecondary, fontSize = 13.sp)
+                        Text(TgkI18n.t("No messages yet.", "Abhi koi message nahi."), color = Prism.TextSecondary, fontSize = 13.sp)
                     }
                     chat.takeLast(4).forEach { m ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

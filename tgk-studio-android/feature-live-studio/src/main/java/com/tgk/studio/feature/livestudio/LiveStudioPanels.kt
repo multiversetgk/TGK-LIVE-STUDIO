@@ -94,7 +94,7 @@ fun OverlayEditorPanel(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(TgkI18n.t("Overlays (shown in the stream)", "Overlays (stream me dikhte hain)")), style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
+            Text(TgkI18n.t("Overlays (shown in the stream)", "Overlays (stream me dikhte hain)"), style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
             Text(
                 TgkI18n.t("Whatever you change here shows immediately in both the preview and the live stream.", "Yahan jo badlo wo preview aur live stream dono me turant dikhta hai."),
                 style = MaterialTheme.typography.labelSmall,
@@ -125,7 +125,7 @@ fun OverlayEditorPanel(
                             OutlinedTextField(
                                 value = layer.subtext,
                                 onValueChange = { v -> onUpdate(layer.id) { it.copy(subtext = v.take(48)) } },
-                                label = { Text(TgkI18n.t("Small text", "Chhota text"))) },
+                                label = { Text(TgkI18n.t("Small text", "Chhota text")) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -133,7 +133,7 @@ fun OverlayEditorPanel(
                             LabeledSlider(TgkI18n.t("Up-Down", "Upar-Neeche"), layer.positionYPercent, 0f..100f) { v -> onUpdate(layer.id) { it.copy(positionYPercent = v) } }
                             LabeledSlider("Size", layer.scale, 0.25f..2.5f) { v -> onUpdate(layer.id) { it.copy(scale = v) } }
                             LabeledSlider("Opacity", layer.opacity, 0f..1f) { v -> onUpdate(layer.id) { it.copy(opacity = v) } }
-                            TextButton(onClick = { onRemove(layer.id) }) { Text(TgkI18n.t("Delete overlay", "Overlay hatao")), color = TgkPalette.SignalCritical) }
+                            TextButton(onClick = { onRemove(layer.id) }) { Text(TgkI18n.t("Delete overlay", "Overlay hatao"), color = TgkPalette.SignalCritical) }
                         }
                     }
                 }
@@ -149,7 +149,7 @@ fun OverlayEditorPanel(
                 OutlinedButton(
                     onClick = { onAddText(newText); newText = "" },
                     border = BorderStroke(1.dp, TgkPalette.NeonCyan),
-                ) { Text(TgkI18n.t("Add", "Jodo")), color = TgkPalette.NeonCyan) }
+                ) { Text(TgkI18n.t("Add", "Jodo"), color = TgkPalette.NeonCyan) }
             }
         }
     }
@@ -177,18 +177,18 @@ fun GamePickerDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(TgkI18n.t("Which game do you want to stream?", "Kaunsa game live karna hai?"))) },
+        title = { Text(TgkI18n.t("Which game do you want to stream?", "Kaunsa game live karna hai?")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text(TgkI18n.t("Search", "Dhundo"))) },
+                    label = { Text(TgkI18n.t("Search", "Dhundo")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (apps.isEmpty()) {
-                    Text(TgkI18n.t("Loading apps...", "Apps load ho rahe hain...")), style = MaterialTheme.typography.bodySmall)
+                    Text(TgkI18n.t("Loading apps...", "Apps load ho rahe hain..."), style = MaterialTheme.typography.bodySmall)
                 }
                 LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
                     items(filtered, key = { it.packageName }) { app ->
@@ -202,7 +202,7 @@ fun GamePickerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onSkip) { Text(TgkI18n.t("No game (entire screen)", "Bina game ke (poori screen)"))) } },
+        confirmButton = { TextButton(onClick = onSkip) { Text(TgkI18n.t("No game (entire screen)", "Bina game ke (poori screen)")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
