@@ -127,6 +127,7 @@ export const SceneEditorView: React.FC<SceneEditorViewProps> = ({
   const [newGroupName, setNewGroupName] = useState('');
 
   const [profileName, setProfileName] = useState('');
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const [collectionsOpen, setCollectionsOpen] = useState(false);
   const [newCollectionName, setNewCollectionName] = useState('');

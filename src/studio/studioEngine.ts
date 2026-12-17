@@ -22,6 +22,19 @@ export type StudioNavId =
   | 'studio-library'
   | 'stream-ended';
 
+/* ───────────────────── OVERLAY ANCHOR POINT ───────────────────── */
+
+export type OverlayAnchorPoint =
+  | 'TOP_LEFT'
+  | 'TOP_CENTER'
+  | 'TOP_RIGHT'
+  | 'MID_LEFT'
+  | 'CENTER'
+  | 'MID_RIGHT'
+  | 'BOTTOM_LEFT'
+  | 'BOTTOM_CENTER'
+  | 'BOTTOM_RIGHT';
+
 /* ───────────────────── ALERT SYSTEM TYPES ───────────────────── */
 
 export type AlertType =
@@ -1693,7 +1706,7 @@ export function addParticipantToRoom(
     username,
     avatarUrl,
     role,
-    isMuted: settings.autoMuteOnJoin,
+    isMuted: room.settings.autoMuteOnJoin,
     isDeafened: false,
     isStreamer,
     isSubscriber,

@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState, useCallback, useRef } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -778,18 +778,20 @@ export const RecordingsView: React.FC<{
 }> = ({ recordings, onDeleteRecording, onNavigate }) => {
   const [trimStates, setTrimStates] = useState<Map<string, { startSec: number; endSec: number; isTrimming: boolean }>>(new Map());
   const [exportProgress, setExportProgress] = useState<Map<string, { recordingId: string; stage: string; progress: number; error?: string }>>(new Map());
+  const videoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
 
-  const getTrimState = useCallback((recordingId: string, durationSec: number) => {
-    let state = trimStates.get(recordingId);
-    if (!state) {
-      state = { startSec: 0, endSec: durationSec, isTrimming: false };
-      setTrimStates(prev => {
-        const next = new Map(prev);
-        next.set(recordingId, state);
-        return next;
-      });
+  const getTrimState = useCallback((recordingId: string, durationSec: number): { startSec: number; endSec: number; isTrimming: boolean } => {
+    const existing = trimStates.get(recordingId);
+    if (existing) {
+      return existing;
     }
-    return state;
+    const newState = { startSec: 0, endSec: durationSec, isTrimming: false };
+    setTrimStates(prev => {
+      const next = new Map(prev);
+      next.set(recordingId, newState);
+      return next;
+    });
+    return newState;
   }, [trimStates]);
 
   const updateTrim = useCallback((recordingId: string, patch: Partial<{ startSec: number; endSec: number; isTrimming: boolean }>) => {
@@ -983,8 +985,9 @@ export const RecordingsView: React.FC<{
                       type="button"
                       onClick={() => {
                         const url = rec.blobUrl;
+                        if (!url) return;
                         const a = document.createElement('a');
-                        a.href = rec.blobUrl;
+                        a.href = url;
                         a.download = `${rec.title.replace(/\s+/g, '-').toLowerCase()}${true ? '_trimmed' : ''}.webm`;
                         a.click();
                       }}
