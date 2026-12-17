@@ -64,6 +64,7 @@ import com.tgk.studio.core.ui.components.PrismPillChip
 import com.tgk.studio.core.ui.navigation.StudioLayoutMode
 import com.tgk.studio.core.ui.navigation.TgkRoute
 import com.tgk.studio.core.ui.theme.Prism
+import com.tgk.studio.feature.recordings.MarkerListItem
 import com.tgk.studio.feature.recordings.RecordingItem
 import com.tgk.studio.feature.recordings.RecordingsViewModel
 import java.text.SimpleDateFormat
@@ -158,6 +159,17 @@ fun RecordingsScreen(
                         onDelete = { pendingDelete = item },
                     )
                 }
+                if (state.markerLists.isNotEmpty()) {
+                    item {
+                        Text(
+                            "${TgkI18n.t("MARKERS", "MARKERS")} (${state.markerLists.size})",
+                            color = Prism.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp,
+                        )
+                    }
+                    items(state.markerLists, key = { it.file.absolutePath }) { m ->
+                        MarkerListCard(m, onDelete = { viewModel.deleteMarkerList(m) })
+                    }
+                }
             }
             LibraryTab.STORAGE -> {
                 item { StorageCard(state.deviceTotalBytes, state.freeBytes, state.totalBytes, onClean = viewModel::cleanCache) }
@@ -185,6 +197,38 @@ fun RecordingsScreen(
             },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(TgkI18n.t("Cancel", "Nahi"), color = Prism.TextSecondary) } },
         )
+    }
+}
+
+@Composable
+private fun MarkerListCard(item: MarkerListItem, onDelete: () -> Unit) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    val date = remember(item.modifiedMs) { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(Date(item.modifiedMs)) }
+    PrismGlassCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(date, color = Prism.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(item.text.trim(), color = Prism.TextSecondary, fontSize = 13.sp, maxLines = 8)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (copied) TgkI18n.t("Copied", "Copy ho gaya") else TgkI18n.t("Copy chapters", "Chapters copy karo"),
+                    color = Prism.NeonLime, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .border(1.dp, Prism.NeonLime.copy(alpha = 0.6f), RoundedCornerShape(50))
+                        .clickable {
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(item.text.trim()))
+                            copied = true
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                )
+                Text(
+                    TgkI18n.t("Delete", "Hatao"),
+                    color = Prism.BroadcastCrimson, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onDelete).padding(horizontal = 12.dp, vertical = 7.dp),
+                )
+            }
+        }
     }
 }
 

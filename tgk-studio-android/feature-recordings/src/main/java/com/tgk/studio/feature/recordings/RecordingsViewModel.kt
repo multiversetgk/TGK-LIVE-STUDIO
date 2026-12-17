@@ -25,8 +25,12 @@ data class RecordingItem(
     val durationMs: Long?,
 )
 
+/** A saved list of stream markers (YouTube-chapters text). */
+data class MarkerListItem(val file: File, val modifiedMs: Long, val text: String)
+
 data class RecordingsUiState(
     val items: List<RecordingItem> = emptyList(),
+    val markerLists: List<MarkerListItem> = emptyList(),
     val totalBytes: Long = 0,
     val freeBytes: Long = 0,
     val deviceTotalBytes: Long = 0,
@@ -57,8 +61,14 @@ class RecordingsViewModel @Inject constructor(
                 val items = files.map { f ->
                     RecordingItem(f, f.name, f.length(), f.lastModified(), readDuration(f))
                 }
+                val markerLists = dir.listFiles { f ->
+                    f.isFile && f.name.startsWith("TGK_markers_") && f.extension.equals("txt", true)
+                }?.sortedByDescending { it.lastModified() }
+                    ?.map { MarkerListItem(it, it.lastModified(), runCatching { it.readText() }.getOrDefault("")) }
+                    .orEmpty()
                 RecordingsUiState(
                     items = items,
+                    markerLists = markerLists,
                     totalBytes = items.sumOf { it.sizeBytes },
                     freeBytes = (if (dir.exists()) dir else context.filesDir).usableSpace,
                     deviceTotalBytes = (if (dir.exists()) dir else context.filesDir).totalSpace,
@@ -71,6 +81,13 @@ class RecordingsViewModel @Inject constructor(
     }
 
     fun delete(item: RecordingItem) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { item.file.delete() }
+            refresh()
+        }
+    }
+
+    fun deleteMarkerList(item: MarkerListItem) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { item.file.delete() }
             refresh()
