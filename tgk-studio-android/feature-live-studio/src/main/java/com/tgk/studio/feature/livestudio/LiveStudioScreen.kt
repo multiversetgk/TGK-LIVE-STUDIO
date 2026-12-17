@@ -82,12 +82,12 @@ fun LiveStudioScreen(
             },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = { confirmEnd = null; doEnd() }) {
-                    Text(TgkI18n.t("End Live", "Live band karo"), color = com.tgk.studio.core.ui.theme.Prism.BroadcastCrimson)
+                    Text(TgkI18n.t("End Live", "Live band karo")), color = com.tgk.studio.core.ui.theme.Prism.BroadcastCrimson)
                 }
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(onClick = { confirmEnd = null }) {
-                    Text(TgkI18n.t("Cancel", "Nahi"), color = com.tgk.studio.core.ui.theme.Prism.TextSecondary)
+                    Text(TgkI18n.t("Cancel", "Nahi")), color = com.tgk.studio.core.ui.theme.Prism.TextSecondary)
                 }
             },
         )
@@ -397,7 +397,7 @@ fun LiveStudioScreen(
                         onClick = { showSceneEditor = true },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
                         border = BorderStroke(1.dp, TgkPalette.NeonCyan),
-                    ) { Text("Scene edit (full screen)", color = TgkPalette.NeonCyan) }
+                    ) { Text(TgkI18n.t("Scene edit (full screen)", "Scene edit (poori screen)")), color = TgkPalette.NeonCyan) }
 
                     if (showMore || state.controls.selectedOverlayId != null) {
                     OverlayToolbar(
@@ -640,7 +640,7 @@ fun LiveStudioScreen(
                     }
                     var showDest by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
                     OutlinedButton(onClick = { showDest = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(TgkI18n.t("Channels & stream info", "Channels aur stream info"), color = TgkPalette.NeonCyan)
+                        Text(TgkI18n.t("Channels & stream info", "Channels aur stream info")), color = TgkPalette.NeonCyan)
                     }
                     if (showDest) {
                         DestinationsSheet(
@@ -685,7 +685,7 @@ fun LiveStudioScreen(
                     if (showMore) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Auto quality", color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                            Text(TgkI18n.t("Auto quality", "Auto quality (khud set)")), color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
                             Text(
                                 if (state.controls.autoQualityPercent < 100) TgkI18n.t("Phone is hot: bitrate at ${state.controls.autoQualityPercent}%", "Phone garam: bitrate ${state.controls.autoQualityPercent}% par")
                                 else TgkI18n.t("Bitrate drops by itself when the phone is hot and returns when it cools", "Phone garam ho to bitrate khud kam, thanda ho to wapas"),
@@ -700,7 +700,7 @@ fun LiveStudioScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(TgkI18n.t("Show chat on video", "Video par chat dikhao"), color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                            Text(TgkI18n.t("Show chat on video", "Video par chat dikhao")), color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
                             Text(
                                 TgkI18n.t("Viewers' chat appears on the stream video (change its position in Scene edit)", "Viewers ki chat stream ke video par aayegi (Scene edit me jagah badlo)"),
                                 color = TgkPalette.TextSecondary,
@@ -717,7 +717,7 @@ fun LiveStudioScreen(
                         androidx.compose.material3.OutlinedTextField(
                             value = form.title,
                             onValueChange = viewModel::setLiveTitle,
-                            label = { Text(TgkI18n.t("Live title (empty = TGK Live)", "Live ka title (khali = TGK Live)")) },
+                            label = { Text(TgkI18n.t("Live title (empty = TGK Live)", "Live ka title (khali = TGK Live)"))) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -735,8 +735,8 @@ fun LiveStudioScreen(
                                 Text(if (form.thumbnailPath == null) TgkI18n.t("Choose thumbnail (optional)", "Thumbnail chuno (optional)") else TgkI18n.t("Change thumbnail", "Thumbnail badlo"))
                             }
                             if (form.thumbnailPath != null) {
-                                Text(TgkI18n.t("Selected \u2713", "Chuna hua \u2713"), color = TgkPalette.NeonCyan, style = MaterialTheme.typography.labelMedium)
-                                androidx.compose.material3.TextButton(onClick = viewModel::clearLiveThumbnail) { Text(TgkI18n.t("Remove", "Hatao")) }
+                                Text(TgkI18n.t("Selected \u2713", "Chuna hua \u2713")), color = TgkPalette.NeonCyan, style = MaterialTheme.typography.labelMedium)
+                                androidx.compose.material3.TextButton(onClick = viewModel::clearLiveThumbnail) { Text(TgkI18n.t("Remove", "Hatao"))) }
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -801,7 +801,7 @@ fun LiveStudioScreen(
                                 containerColor = TgkPalette.SignalCritical,
                                 contentColor = TgkPalette.TextPrimary,
                             ),
-                        ) { Text(TgkI18n.t("End live", "Live band karo (End)")) }
+                        ) { Text(TgkI18n.t("End live", "Live band karo (End)"))) }
                     }
                     acct.notice?.let {
                         Text(it, color = TgkPalette.SignalCritical, style = MaterialTheme.typography.bodySmall)
@@ -857,7 +857,7 @@ fun LiveStudioScreen(
             val chat by viewModel.chatMessages.collectAsStateWithLifecycle()
             if (acct.sessions.isNotEmpty()) {
                 OutlinedButton(onClick = { showHealth = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(TgkI18n.t("Stream Health & Chat", "Stream Health aur Chat"), color = TgkPalette.NeonCyan)
+                    Text(TgkI18n.t("Stream Health & Chat", "Stream Health aur Chat")), color = TgkPalette.NeonCyan)
                 }
                 Surface(
                     color = TgkPalette.SurfacePanel,
@@ -968,7 +968,7 @@ fun LiveStudioScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(TgkI18n.t("Which game do you want to stream?", "Kaunsa game live karna hai?"), style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
+                        Text(TgkI18n.t("Which game do you want to stream?", "Kaunsa game live karna hai?")), style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
                         Text(
                             text = state.controls.selectedGame?.let { "Game: ${it.label}. Go Live dabane par ye game khud khul jayega." }
                                 ?: if (state.controls.skipGamePick) TgkI18n.t("The entire screen will go live (no game selected).", "Poori screen live hogi (koi game select nahi).") else TgkI18n.t("No game selected yet.", "Abhi koi game select nahi hai."),
@@ -981,7 +981,7 @@ fun LiveStudioScreen(
                                 border = BorderStroke(1.dp, TgkPalette.NeonCyan),
                             ) { Text(if (state.controls.selectedGame == null) TgkI18n.t("Choose game", "Game chuno") else TgkI18n.t("Change game", "Game badlo"), color = TgkPalette.NeonCyan) }
                             if (state.controls.selectedGame != null) {
-                                TextButton(onClick = viewModel::clearGame) { Text(TgkI18n.t("Remove", "Hatao"), color = TgkPalette.SignalCritical) }
+                                TextButton(onClick = viewModel::clearGame) { Text(TgkI18n.t("Remove", "Hatao")), color = TgkPalette.SignalCritical) }
                             }
                         }
                     }
@@ -1213,7 +1213,7 @@ fun LiveStudioScreen(
                         }
 
                         OutlinedButton(onClick = { showMixer = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text(TgkI18n.t("Open Audio Mixer", "Audio Mixer kholo"), color = TgkPalette.NeonCyan)
+                            Text(TgkI18n.t("Open Audio Mixer", "Audio Mixer kholo")), color = TgkPalette.NeonCyan)
                         }
                         Text(
                             text = "Microphone Volume: ${micBus?.volumePercent ?: 100}% (${"%.1f".format(micBus?.rmsDbfs ?: -96f)} dBFS)",
@@ -1361,7 +1361,7 @@ fun LiveStudioScreen(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 TextButton(onClick = { onNavigate(TgkRoute.Chat) }) {
-                                    Text("Full Chat Studio", color = TgkPalette.NeonCyan)
+                                    Text(TgkI18n.t("Full Chat Studio", "Poora Chat Studio")), color = TgkPalette.NeonCyan)
                                 }
                             }
                             Text(

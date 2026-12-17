@@ -89,7 +89,7 @@ fun AudioMixerSheet(
         AlertDialog(
             onDismissRequest = { showSync = false },
             containerColor = Prism.GraphiteCard,
-            title = { Text(TgkI18n.t("Audio Sync", "Audio Sync"), color = Prism.TextPrimary) },
+            title = { Text(TgkI18n.t("Audio Sync", "Audio Sync")), color = Prism.TextPrimary) },
             text = {
                 Column {
                     Text("${v.roundToInt()} ms", color = Prism.NeonLime, fontWeight = FontWeight.Bold)
@@ -104,7 +104,7 @@ fun AudioMixerSheet(
                 }
             },
             confirmButton = { TextButton(onClick = { onAvSync(v.roundToInt()); showSync = false }) { Text("OK", color = Prism.NeonLime) } },
-            dismissButton = { TextButton(onClick = { showSync = false }) { Text(TgkI18n.t("Cancel", "Nahi"), color = Prism.TextSecondary) } },
+            dismissButton = { TextButton(onClick = { showSync = false }) { Text(TgkI18n.t("Cancel", "Nahi")), color = Prism.TextSecondary) } },
         )
     }
 
@@ -114,7 +114,7 @@ fun AudioMixerSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Audio Mixer", color = Prism.TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, modifier = Modifier.weight(1f))
+                Text(TgkI18n.t("Audio Mixer", "Audio Mixer (awaaz)")), color = Prism.TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, modifier = Modifier.weight(1f))
                 if (live) {
                     Row(
                         Modifier.clip(RoundedCornerShape(10.dp)).border(1.dp, Prism.NeonMint, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
@@ -122,7 +122,7 @@ fun AudioMixerSheet(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Box(Modifier.size(7.dp).clip(CircleShape).background(Prism.NeonMint))
-                        Text("Live Output", color = Prism.NeonMint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(TgkI18n.t("Live Output", "Live output")), color = Prism.NeonMint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

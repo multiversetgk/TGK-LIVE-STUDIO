@@ -316,19 +316,19 @@ fun OverlayToolbar(
             }
             if (selected != null && selected.mediaType == OverlayMediaType.SCREEN) {
                 OutlinedButton(onClick = { onScreenFit(false) }, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) {
-                    Text(TgkI18n.t("Fit (whole game)", "Fit (poori game)"), color = TgkPalette.NeonCyan)
+                    Text(TgkI18n.t("Fit (whole game)", "Fit (poori game)")), color = TgkPalette.NeonCyan)
                 }
                 OutlinedButton(onClick = { onScreenFit(true) }, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) {
-                    Text(TgkI18n.t("Fill (crop to fill)", "Fill (bhar do)"), color = TgkPalette.NeonCyan)
+                    Text(TgkI18n.t("Fill (crop to fill)", "Fill (bhar do)")), color = TgkPalette.NeonCyan)
                 }
-                OutlinedButton(onClick = onCenter, contentPadding = pad) { Text("Center") }
+                OutlinedButton(onClick = onCenter, contentPadding = pad) { Text(TgkI18n.t("Center", "Beech me"))) }
             } else if (selected != null) {
                 OutlinedButton(onClick = onDuplicate, contentPadding = pad) { Text("Copy") }
-                OutlinedButton(onClick = onFront, contentPadding = pad) { Text(TgkI18n.t("Forward", "Aage")) }
-                OutlinedButton(onClick = onBack, contentPadding = pad) { Text(TgkI18n.t("Back", "Peeche")) }
-                OutlinedButton(onClick = onCenter, contentPadding = pad) { Text("Center") }
+                OutlinedButton(onClick = onFront, contentPadding = pad) { Text(TgkI18n.t("Forward", "Aage"))) }
+                OutlinedButton(onClick = onBack, contentPadding = pad) { Text(TgkI18n.t("Back", "Peeche"))) }
+                OutlinedButton(onClick = onCenter, contentPadding = pad) { Text(TgkI18n.t("Center", "Beech me"))) }
                 OutlinedButton(onClick = onDelete, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.SignalCritical)) {
-                    Text("Delete", color = TgkPalette.SignalCritical)
+                    Text(TgkI18n.t("Delete", "Hatao")), color = TgkPalette.SignalCritical)
                 }
             }
         }
@@ -453,7 +453,7 @@ fun WebOverlayDialog(
 ) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(TgkI18n.t("Add HTML overlay", "HTML overlay add karo")) },
+        title = { Text(TgkI18n.t("Add HTML overlay", "HTML overlay add karo"))) },
         text = {
             var accent by remember { mutableStateOf(DEFAULT_ACCENT) }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -461,7 +461,7 @@ fun WebOverlayDialog(
                     TgkI18n.t("Choose a template. After adding, you can enter your own URL/HTML in the 'URL or HTML' box.", "Template chuno. Add hone ke baad 'URL ya HTML' box me apna URL/HTML daal sakte ho."),
                     style = MaterialTheme.typography.labelSmall,
                 )
-                Text(TgkI18n.t("Choose colour", "Rang chuno"), style = MaterialTheme.typography.labelSmall)
+                Text(TgkI18n.t("Choose colour", "Rang chuno")), style = MaterialTheme.typography.labelSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     accentChoices.forEach { (name, hex) ->
                         val chosen = hex == accent

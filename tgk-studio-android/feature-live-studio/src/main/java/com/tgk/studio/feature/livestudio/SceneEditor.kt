@@ -215,7 +215,7 @@ private fun AddSourcePanel(
         SourceRow("Image", "Gallery se PNG/JPG (frame, logo, sticker)", onImage)
         SourceRow("TGK Logo", TgkI18n.t("Put the TGK logo back", "TGK logo wapas lagao"), onLogo)
         SourceRow("Facecam", TgkI18n.t("Your camera over the game (front/back)", "Apna camera game ke upar (front/back)"), onFacecam)
-        Text(TgkI18n.t("Ready templates (applied to both canvases)", "Ready templates (dono canvas me lagte hain)"), style = MaterialTheme.typography.labelMedium, color = TgkPalette.NeonCyan)
+        Text(TgkI18n.t("Ready templates (applied to both canvases)", "Ready templates (dono canvas me lagte hain)")), style = MaterialTheme.typography.labelMedium, color = TgkPalette.NeonCyan)
         SourceRow("Playing: game badge", "Aap kaunsa game khel rahe ho", { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.STREAM_TITLE) })
         SourceRow("LIVE badge (blink)", TgkI18n.t("Red LIVE tag that blinks", "Laal LIVE tag, blink karta hai"), { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.LIVE_ANNOUNCEMENT) })
         SourceRow("Subscribe / Follow", TgkI18n.t("Colourful button-style text", "Rangeen button jaisa text"), { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.CHANNEL_BRANDING) })
@@ -267,8 +267,8 @@ private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, vi
                     Switch(checked = l.visible, onCheckedChange = { v -> viewModel.updateOverlay(l.id) { it.copy(visible = v) } })
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { viewModel.moveOverlayOrder(l.id, 1) }, contentPadding = small) { Text(TgkI18n.t("Up", "Upar")) }
-                    OutlinedButton(onClick = { viewModel.moveOverlayOrder(l.id, -1) }, contentPadding = small) { Text(TgkI18n.t("Down", "Neeche")) }
+                    OutlinedButton(onClick = { viewModel.moveOverlayOrder(l.id, 1) }, contentPadding = small) { Text(TgkI18n.t("Up", "Upar"))) }
+                    OutlinedButton(onClick = { viewModel.moveOverlayOrder(l.id, -1) }, contentPadding = small) { Text(TgkI18n.t("Down", "Neeche"))) }
                     OutlinedButton(onClick = { viewModel.updateOverlay(l.id) { it.copy(locked = !it.locked) } }, contentPadding = small) {
                         Text(if (l.locked) "Unlock" else "Lock")
                     }
@@ -277,7 +277,7 @@ private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, vi
                             onClick = { viewModel.removeOverlay(l.id) },
                             contentPadding = small,
                             border = BorderStroke(1.dp, TgkPalette.SignalCritical),
-                        ) { Text("Delete", color = TgkPalette.SignalCritical) }
+                        ) { Text(TgkI18n.t("Delete", "Hatao")), color = TgkPalette.SignalCritical) }
                     }
                 }
                 if (selected) {
