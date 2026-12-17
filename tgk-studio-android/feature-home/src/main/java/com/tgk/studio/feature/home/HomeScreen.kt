@@ -86,15 +86,12 @@ fun HomeDashboardScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .background(Prism.NeonLime, RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("TGK", style = MaterialTheme.typography.labelLarge, color = Prism.ObsidianBg, fontWeight = FontWeight.ExtraBold)
-                    }
-                    Text("TGK STUDIO", style = MaterialTheme.typography.titleLarge, color = Prism.TextPrimary, fontWeight = FontWeight.ExtraBold)
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(com.tgk.studio.core.ui.R.drawable.tgk_logo),
+                        contentDescription = "TGK Studio",
+                        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),
+                    )
+                    Text("TGK STUDIOS", style = MaterialTheme.typography.titleLarge, color = Prism.TextPrimary, fontWeight = FontWeight.ExtraBold)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (state.isLive) {
