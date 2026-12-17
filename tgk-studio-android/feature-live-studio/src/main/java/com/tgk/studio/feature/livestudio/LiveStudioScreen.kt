@@ -530,6 +530,16 @@ fun LiveStudioScreen(
                                 )
                             }
                             OutlinedButton(
+                                onClick = viewModel::addMarker,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = if (state.controls.markersMs.isEmpty()) "Marker" else "Marker (${state.controls.markersMs.size})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TgkPalette.NeonCyan,
+                                )
+                            }
+                            OutlinedButton(
                                 onClick = viewModel::toggleTorch,
                                 modifier = Modifier.weight(1f),
                             ) {
