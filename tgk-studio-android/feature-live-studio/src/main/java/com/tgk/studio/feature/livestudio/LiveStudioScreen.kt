@@ -169,6 +169,7 @@ fun LiveStudioScreen(
     }
 
     var showAdvanced by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showMore by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier
@@ -208,6 +209,363 @@ fun LiveStudioScreen(
             }
         }
 
+        // Real Native Android Dual Landscape 16:9 + Portrait 9:16 Video Preview Surfaces
+        item {
+            Surface(
+                color = TgkPalette.SurfacePanel,
+                border = BorderStroke(
+                    1.dp,
+                    if (state.isStreamingLive) TgkPalette.SignalLive else TgkPalette.BorderHairline,
+                ),
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Telemetry HUD Strip: FPS, Bitrate, Dropped Frames, Recording, Network
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text(
+                                text = if (state.isStreamingLive) "LIVE · $liveCount output(s)" else "PREVIEW · OFFLINE",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (state.isStreamingLive) TgkPalette.SignalLive else TgkPalette.NeonCyan,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "${state.controls.resolution.width}x${state.controls.resolution.height} · ${state.controls.fps} FPS · ${state.controls.bitrateKbps} kbps",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TgkPalette.TextSecondary,
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "Drops: ${state.totalDroppedFrames} · Net: ${state.networkHealthLabel}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (state.totalDroppedFrames > 0) TgkPalette.SignalWarning else TgkPalette.TextPrimary,
+                            )
+                            Text(
+                                text = if (state.isRecording) "REC ● ${"%.1f".format(state.recordingBytes / 1_048_576.0)} MB" else "REC: STANDBY",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (state.isRecording) TgkPalette.SignalLive else TgkPalette.TextSecondary,
+                            )
+                        }
+                    }
+
+                    if (showMore) {
+                    // Preview Mode Selector (Dual 16:9 + 9:16 / Landscape / Portrait)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(
+                            PreviewLayoutMode.DUAL_LANDSCAPE_AND_PORTRAIT to "Dual 16:9 + 9:16",
+                            PreviewLayoutMode.LANDSCAPE_ONLY to "16:9",
+                            PreviewLayoutMode.PORTRAIT_ONLY to "9:16",
+                        ).forEach { (mode, label) ->
+                            val selected = state.controls.previewLayoutMode == mode
+                            OutlinedButton(
+                                onClick = { viewModel.selectPreviewLayoutMode(mode) },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) TgkPalette.NeonCyan else TgkPalette.BorderHairline,
+                                ),
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
+                                )
+                            }
+                        }
+                    }
+
+                    }
+                    // Real preview on/off + live stream health (what the platform is actually receiving)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { if (state.isMasterRunning) viewModel.stopPreview() else viewModel.startPreview() },
+                            enabled = !(state.isStreamingLive || state.isRecording) || !state.isMasterRunning,
+                            border = BorderStroke(1.dp, TgkPalette.NeonCyan),
+                        ) {
+                            Text(
+                                text = if (state.isMasterRunning) TgkI18n.t("Stop preview", "Preview band karo") else TgkI18n.t("Start preview (camera/screen on)", "Preview shuru karo (camera/screen on)"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TgkPalette.NeonCyan,
+                            )
+                        }
+                        state.streamHealth.forEach { line ->
+                            val color = when (line.severity) {
+                                HealthSeverity.OK -> TgkPalette.SignalNominal
+                                HealthSeverity.INFO -> TgkPalette.TextSecondary
+                                HealthSeverity.WARNING -> TgkPalette.SignalWarning
+                                HealthSeverity.CRITICAL -> TgkPalette.SignalCritical
+                            }
+                            Text(
+                                text = "${line.name}: ${line.message}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = color,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (line.detail.isNotBlank()) {
+                                Text(line.detail, style = MaterialTheme.typography.labelSmall, color = TgkPalette.TextSecondary)
+                            }
+                        }
+                    }
+
+                    // Native SurfaceView Render Targets
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (state.controls.previewLayoutMode != PreviewLayoutMode.PORTRAIT_ONLY) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(2f)
+                                    .aspectRatio(16f / 9f)
+                                    .background(TgkPalette.SurfaceSubtle),
+                            ) {
+                                ScenePreviewSurface(
+                                    previewId = "landscape",
+                                    controller = viewModel.previewController,
+                                    sceneRunning = state.isMasterRunning,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                OverlayEditCanvas(
+                                    layers = visibleOverlays,
+                                    selectedId = state.controls.selectedOverlayId,
+                                    onSelect = viewModel::selectOverlay,
+                                    onTransform = viewModel::transformSelectedOverlay,
+                                    drawContent = !state.isMasterRunning,
+                                    onGestureEnd = viewModel::endOverlayGesture,
+                    onToggleLock = viewModel::toggleOverlayLock,
+                                    guideVertical = state.controls.snapGuideVertical,
+                                    guideHorizontal = state.controls.snapGuideHorizontal,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                Text(
+                                    text = "16:9 LANDSCAPE · ${visibleOverlays.size} overlay(s)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TgkPalette.NeonCyan,
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(8.dp),
+                                )
+                            }
+                        }
+
+                        if (state.controls.previewLayoutMode != PreviewLayoutMode.LANDSCAPE_ONLY) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(9f / 16f)
+                                    .background(TgkPalette.SurfaceSubtle),
+                            ) {
+                                ScenePreviewSurface(
+                                    previewId = "portrait",
+                                    controller = viewModel.previewController,
+                                    sceneRunning = state.isMasterRunning,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                Text(
+                                    text = "9:16 PORTRAIT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TgkPalette.AccentPurple,
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(8.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { showSceneEditor = true },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                        border = BorderStroke(1.dp, TgkPalette.NeonCyan),
+                    ) { Text("Scene edit (full screen)", color = TgkPalette.NeonCyan) }
+
+                    if (showMore || state.controls.selectedOverlayId != null) {
+                    OverlayToolbar(
+                        onScreenFit = viewModel::fitScreenLayer,
+                        layers = state.overlayLayers,
+                        selectedId = state.controls.selectedOverlayId,
+                        onAddText = { viewModel.addTextOverlay("Mera text") },
+                        onAddImage = { pickImage.launch("image/*") },
+                        onAddWeb = { showWebDialog = true },
+                        onDuplicate = viewModel::duplicateSelectedOverlay,
+                        onFront = { viewModel.moveSelectedOverlayOrder(1) },
+                        onBack = { viewModel.moveSelectedOverlayOrder(-1) },
+                        onCenter = {
+                            val id = state.controls.selectedOverlayId
+                            if (id != null) viewModel.updateOverlay(id) { l ->
+                                l.copy(
+                                    positionXPercent = (100f - l.widthPercent * l.scale) / 2f,
+                                    positionYPercent = (100f - l.heightPercent * l.scale) / 2f,
+                                )
+                            }
+                        },
+                        onDelete = { state.controls.selectedOverlayId?.let(viewModel::removeOverlay) },
+                        onUpdate = viewModel::updateOverlay,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    )
+
+                    }
+                    if (showMore || state.isStreamingLive) {
+                    // Live Microphone Activity Meter
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "Microphone Activity",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TgkPalette.TextSecondary,
+                            )
+                            Text(
+                                text = if (micBus?.isMuted == true) "MUTED" else "${"%.1f".format(state.micLevelDbfs)} dBFS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (micBus?.isMuted == true) TgkPalette.SignalCritical else TgkPalette.NeonCyan,
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { if (micBus?.isMuted == true) 0f else micActivityFraction },
+                            color = TgkPalette.NeonCyan,
+                            trackColor = TgkPalette.SurfaceSubtle,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    }
+                    // Primary Broadcast + Camera Toggle + Mic Mute + Recording + Chat Toggle Bar
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (showMore || state.isStreamingLive) {
+                            Button(
+                                onClick = {
+                                    if (state.isStreamingLive && com.tgk.studio.core.ui.settings.TgkSettings.confirmStop(screenContext)) {
+                                        confirmEnd = viewModel::toggleStreaming
+                                    } else {
+                                        viewModel.toggleStreaming()
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (state.isStreamingLive) TgkPalette.SignalCritical else TgkPalette.NeonCyan,
+                                    contentColor = if (state.isStreamingLive) TgkPalette.TextPrimary else TgkPalette.OnNeonCyan,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = if (state.isStreamingLive) "End Stream" else "Start (stream key se)",
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+
+                            }
+                            OutlinedButton(
+                                onClick = viewModel::toggleLocalRecording,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (state.isRecording) TgkPalette.SignalLive else TgkPalette.BorderHairline,
+                                ),
+                            ) {
+                                Text(
+                                    text = if (state.isRecording) "Stop REC" else "Record",
+                                    color = if (state.isRecording) TgkPalette.SignalLive else TgkPalette.TextPrimary,
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = viewModel::toggleMicMute,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = if (micBus?.isMuted == true) "Unmute" else "Mute Mic",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (micBus?.isMuted == true) TgkPalette.SignalCritical else TgkPalette.NeonCyan,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = viewModel::toggleCameraEnabled,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = if (state.controls.cameraEnabled) "Cam On" else "Cam Off",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (state.controls.cameraEnabled) TgkPalette.NeonCyan else TgkPalette.SignalWarning,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = viewModel::toggleTorch,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = if (state.controls.torchOn) "Flash On" else "Flash",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (state.controls.torchOn) TgkPalette.SignalWarning else TgkPalette.TextPrimary,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = viewModel::flipCameraFacing,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = "Flip Cam",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TgkPalette.TextPrimary,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = viewModel::toggleChatPanel,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = if (state.controls.showChatPanel) "Hide Chat" else "Chat",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TgkPalette.AccentPurple,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Video Source Selector (Camera Front / Back / Screen Capture)
         item {
             val acct by viewModel.accountLiveState.collectAsStateWithLifecycle()
             val form by viewModel.liveForm.collectAsStateWithLifecycle()
@@ -324,6 +682,7 @@ fun LiveStudioScreen(
                             }
                         }
                     }
+                    if (showMore) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Auto quality", color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
@@ -353,6 +712,7 @@ fun LiveStudioScreen(
                             onCheckedChange = viewModel::setChatOnVideo,
                         )
                     }
+                    }
                     if (acct.sessions.isEmpty()) {
                         androidx.compose.material3.OutlinedTextField(
                             value = form.title,
@@ -361,6 +721,7 @@ fun LiveStudioScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        if (showMore) {
                         androidx.compose.material3.OutlinedTextField(
                             value = form.description,
                             onValueChange = viewModel::setLiveDescription,
@@ -390,6 +751,7 @@ fun LiveStudioScreen(
                                     border = BorderStroke(1.dp, if (sel) TgkPalette.ElectricBlue else TgkPalette.BorderHairline),
                                 ) { Text(label, color = if (sel) TgkPalette.ElectricBlue else TgkPalette.TextSecondary) }
                             }
+                        }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             androidx.compose.material3.Checkbox(
@@ -444,379 +806,33 @@ fun LiveStudioScreen(
                     acct.notice?.let {
                         Text(it, color = TgkPalette.SignalCritical, style = MaterialTheme.typography.bodySmall)
                     }
+                    if (showMore) {
                     Text(
                         text = TgkI18n.t("Game live: choose \"Game (Screen)\", pick the game below, then tap Go Live. In screen capture choose \"Single app\" (open the game first) or \"Entire screen\". * = recommended for this phone. The app creates the stream key itself and never shows it.", "Game live: \"Game (Screen)\" chuno, neeche game select karo, phir Go Live. Screen capture me \"Single app\" chuno (game pehle khol lo) ya \"Entire screen\". * = is phone ke liye recommended. Stream key app khud banata hai, kabhi dikhata nahi."),
                         style = MaterialTheme.typography.labelSmall,
                         color = TgkPalette.TextSecondary,
                     )
+                    }
+                    androidx.compose.material3.TextButton(
+                        onClick = { showMore = !showMore },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            if (showMore) TgkI18n.t("Fewer options", "Kam options") else TgkI18n.t("More options (facecam, overlays, audio, RTMP...)", "Aur options (facecam, overlays, audio, RTMP...)"),
+                            color = TgkPalette.TextSecondary,
+                        )
+                    }
                 }
             }
         }
 
-        item {
+        if (showMore) item {
             Text(
                 text = TgkI18n.t("Live with a stream key (separate, advanced): preview + Start button below", "Stream key se live (alag, advanced): neeche ke preview + Start button"),
                 style = MaterialTheme.typography.labelSmall,
                 color = TgkPalette.TextSecondary,
             )
         }
-        // Real Native Android Dual Landscape 16:9 + Portrait 9:16 Video Preview Surfaces
-        item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(
-                    1.dp,
-                    if (state.isStreamingLive) TgkPalette.SignalLive else TgkPalette.BorderHairline,
-                ),
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // Telemetry HUD Strip: FPS, Bitrate, Dropped Frames, Recording, Network
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column {
-                            Text(
-                                text = if (state.isStreamingLive) "LIVE · $liveCount output(s)" else "PREVIEW · OFFLINE",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (state.isStreamingLive) TgkPalette.SignalLive else TgkPalette.NeonCyan,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = "${state.controls.resolution.width}x${state.controls.resolution.height} · ${state.controls.fps} FPS · ${state.controls.bitrateKbps} kbps",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TgkPalette.TextSecondary,
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = "Drops: ${state.totalDroppedFrames} · Net: ${state.networkHealthLabel}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (state.totalDroppedFrames > 0) TgkPalette.SignalWarning else TgkPalette.TextPrimary,
-                            )
-                            Text(
-                                text = if (state.isRecording) "REC ● ${"%.1f".format(state.recordingBytes / 1_048_576.0)} MB" else "REC: STANDBY",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (state.isRecording) TgkPalette.SignalLive else TgkPalette.TextSecondary,
-                            )
-                        }
-                    }
-
-                    // Preview Mode Selector (Dual 16:9 + 9:16 / Landscape / Portrait)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        listOf(
-                            PreviewLayoutMode.DUAL_LANDSCAPE_AND_PORTRAIT to "Dual 16:9 + 9:16",
-                            PreviewLayoutMode.LANDSCAPE_ONLY to "16:9",
-                            PreviewLayoutMode.PORTRAIT_ONLY to "9:16",
-                        ).forEach { (mode, label) ->
-                            val selected = state.controls.previewLayoutMode == mode
-                            OutlinedButton(
-                                onClick = { viewModel.selectPreviewLayoutMode(mode) },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (selected) TgkPalette.NeonCyan else TgkPalette.BorderHairline,
-                                ),
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (selected) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
-                                )
-                            }
-                        }
-                    }
-
-                    // Real preview on/off + live stream health (what the platform is actually receiving)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = { if (state.isMasterRunning) viewModel.stopPreview() else viewModel.startPreview() },
-                            enabled = !(state.isStreamingLive || state.isRecording) || !state.isMasterRunning,
-                            border = BorderStroke(1.dp, TgkPalette.NeonCyan),
-                        ) {
-                            Text(
-                                text = if (state.isMasterRunning) TgkI18n.t("Stop preview", "Preview band karo") else TgkI18n.t("Start preview (camera/screen on)", "Preview shuru karo (camera/screen on)"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TgkPalette.NeonCyan,
-                            )
-                        }
-                        state.streamHealth.forEach { line ->
-                            val color = when (line.severity) {
-                                HealthSeverity.OK -> TgkPalette.SignalNominal
-                                HealthSeverity.INFO -> TgkPalette.TextSecondary
-                                HealthSeverity.WARNING -> TgkPalette.SignalWarning
-                                HealthSeverity.CRITICAL -> TgkPalette.SignalCritical
-                            }
-                            Text(
-                                text = "${line.name}: ${line.message}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = color,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            if (line.detail.isNotBlank()) {
-                                Text(line.detail, style = MaterialTheme.typography.labelSmall, color = TgkPalette.TextSecondary)
-                            }
-                        }
-                    }
-
-                    // Native SurfaceView Render Targets
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (state.controls.previewLayoutMode != PreviewLayoutMode.PORTRAIT_ONLY) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(2f)
-                                    .aspectRatio(16f / 9f)
-                                    .background(TgkPalette.SurfaceSubtle),
-                            ) {
-                                ScenePreviewSurface(
-                                    previewId = "landscape",
-                                    controller = viewModel.previewController,
-                                    sceneRunning = state.isMasterRunning,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                                OverlayEditCanvas(
-                                    layers = visibleOverlays,
-                                    selectedId = state.controls.selectedOverlayId,
-                                    onSelect = viewModel::selectOverlay,
-                                    onTransform = viewModel::transformSelectedOverlay,
-                                    drawContent = !state.isMasterRunning,
-                                    onGestureEnd = viewModel::endOverlayGesture,
-                    onToggleLock = viewModel::toggleOverlayLock,
-                                    guideVertical = state.controls.snapGuideVertical,
-                                    guideHorizontal = state.controls.snapGuideHorizontal,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                                Text(
-                                    text = "16:9 LANDSCAPE · ${visibleOverlays.size} overlay(s)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TgkPalette.NeonCyan,
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(8.dp),
-                                )
-                                Text(
-                                    text = "Source: ${state.controls.selectedVideoSource.name}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TgkPalette.TextSecondary,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .padding(8.dp),
-                                )
-                            }
-                        }
-
-                        if (state.controls.previewLayoutMode != PreviewLayoutMode.LANDSCAPE_ONLY) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .aspectRatio(9f / 16f)
-                                    .background(TgkPalette.SurfaceSubtle),
-                            ) {
-                                ScenePreviewSurface(
-                                    previewId = "portrait",
-                                    controller = viewModel.previewController,
-                                    sceneRunning = state.isMasterRunning,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                                Text(
-                                    text = "9:16 PORTRAIT",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TgkPalette.AccentPurple,
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(8.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = { showSceneEditor = true },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-                        border = BorderStroke(1.dp, TgkPalette.NeonCyan),
-                    ) { Text("Scene edit (full screen)", color = TgkPalette.NeonCyan) }
-
-                    OverlayToolbar(
-                        onScreenFit = viewModel::fitScreenLayer,
-                        layers = state.overlayLayers,
-                        selectedId = state.controls.selectedOverlayId,
-                        onAddText = { viewModel.addTextOverlay("Mera text") },
-                        onAddImage = { pickImage.launch("image/*") },
-                        onAddWeb = { showWebDialog = true },
-                        onDuplicate = viewModel::duplicateSelectedOverlay,
-                        onFront = { viewModel.moveSelectedOverlayOrder(1) },
-                        onBack = { viewModel.moveSelectedOverlayOrder(-1) },
-                        onCenter = {
-                            val id = state.controls.selectedOverlayId
-                            if (id != null) viewModel.updateOverlay(id) { l ->
-                                l.copy(
-                                    positionXPercent = (100f - l.widthPercent * l.scale) / 2f,
-                                    positionYPercent = (100f - l.heightPercent * l.scale) / 2f,
-                                )
-                            }
-                        },
-                        onDelete = { state.controls.selectedOverlayId?.let(viewModel::removeOverlay) },
-                        onUpdate = viewModel::updateOverlay,
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                    )
-
-                    // Live Microphone Activity Meter
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "Microphone Activity",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TgkPalette.TextSecondary,
-                            )
-                            Text(
-                                text = if (micBus?.isMuted == true) "MUTED" else "${"%.1f".format(state.micLevelDbfs)} dBFS",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (micBus?.isMuted == true) TgkPalette.SignalCritical else TgkPalette.NeonCyan,
-                            )
-                        }
-                        LinearProgressIndicator(
-                            progress = { if (micBus?.isMuted == true) 0f else micActivityFraction },
-                            color = TgkPalette.NeonCyan,
-                            trackColor = TgkPalette.SurfaceSubtle,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    // Primary Broadcast + Camera Toggle + Mic Mute + Recording + Chat Toggle Bar
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Button(
-                                onClick = {
-                                    if (state.isStreamingLive && com.tgk.studio.core.ui.settings.TgkSettings.confirmStop(screenContext)) {
-                                        confirmEnd = viewModel::toggleStreaming
-                                    } else {
-                                        viewModel.toggleStreaming()
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (state.isStreamingLive) TgkPalette.SignalCritical else TgkPalette.NeonCyan,
-                                    contentColor = if (state.isStreamingLive) TgkPalette.TextPrimary else TgkPalette.OnNeonCyan,
-                                ),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(
-                                    text = if (state.isStreamingLive) "End Stream" else "Start (stream key se)",
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-
-                            OutlinedButton(
-                                onClick = viewModel::toggleLocalRecording,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (state.isRecording) TgkPalette.SignalLive else TgkPalette.BorderHairline,
-                                ),
-                            ) {
-                                Text(
-                                    text = if (state.isRecording) "Stop REC" else "Record",
-                                    color = if (state.isRecording) TgkPalette.SignalLive else TgkPalette.TextPrimary,
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = viewModel::toggleMicMute,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(
-                                    text = if (micBus?.isMuted == true) "Unmute" else "Mute Mic",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (micBus?.isMuted == true) TgkPalette.SignalCritical else TgkPalette.NeonCyan,
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = viewModel::toggleCameraEnabled,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(
-                                    text = if (state.controls.cameraEnabled) "Cam On" else "Cam Off",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (state.controls.cameraEnabled) TgkPalette.NeonCyan else TgkPalette.SignalWarning,
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = viewModel::toggleTorch,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(
-                                    text = if (state.controls.torchOn) "Flash On" else "Flash",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (state.controls.torchOn) TgkPalette.SignalWarning else TgkPalette.TextPrimary,
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = viewModel::flipCameraFacing,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(
-                                    text = "Flip Cam",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TgkPalette.TextPrimary,
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = viewModel::toggleChatPanel,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(
-                                    text = if (state.controls.showChatPanel) "Hide Chat" else "Chat",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TgkPalette.AccentPurple,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Video Source Selector (Camera Front / Back / Screen Capture)
         item {
             val audioNotice by viewModel.audioNotice.collectAsStateWithLifecycle()
             audioNotice?.let { msg ->
@@ -900,7 +916,7 @@ fun LiveStudioScreen(
         }
 
 
-        item {
+        if (showMore) item {
             Surface(
                 color = TgkPalette.SurfacePanel,
                 border = BorderStroke(1.dp, TgkPalette.BorderHairline),
@@ -973,7 +989,7 @@ fun LiveStudioScreen(
             }
         }
 
-        item {
+        if (showMore) item {
             Surface(
                 color = TgkPalette.SurfacePanel,
                 border = BorderStroke(1.dp, TgkPalette.BorderHairline),
@@ -1016,7 +1032,7 @@ fun LiveStudioScreen(
             }
         }
 
-        item {
+        if (showMore) item {
             OutlinedButton(
                 onClick = { showAdvanced = !showAdvanced },
                 modifier = Modifier.fillMaxWidth(),
@@ -1028,7 +1044,7 @@ fun LiveStudioScreen(
                 )
             }
         }
-        if (showAdvanced) {
+        if (showMore && showAdvanced) {
             item {
                 Surface(
                     color = TgkPalette.SurfacePanel,
