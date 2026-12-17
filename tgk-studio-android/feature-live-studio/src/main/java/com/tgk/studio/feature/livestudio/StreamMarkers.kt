@@ -28,3 +28,32 @@ object StreamMarkers {
         }.getOrNull()
     }
 }
+
+/** Shared by the Live screen and the floating in-game panel so both add to the same marker list. */
+@javax.inject.Singleton
+class MarkerRecorder @javax.inject.Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
+) {
+    private val _markers = kotlinx.coroutines.flow.MutableStateFlow<List<Long>>(emptyList())
+    val markers: kotlinx.coroutines.flow.StateFlow<List<Long>> = _markers
+    @Volatile private var startMs = 0L
+
+    /** A new live/recording session started: reset the list and the clock. */
+    fun begin() {
+        startMs = System.currentTimeMillis()
+        _markers.value = emptyList()
+    }
+
+    /** Adds a marker at the current session time and returns that time in ms. */
+    fun add(): Long {
+        val elapsed = System.currentTimeMillis() - startMs
+        _markers.value = _markers.value + elapsed
+        return elapsed
+    }
+
+    /** Saves the list next to the recordings (blocking IO; call off the main thread). Keeps the list. */
+    fun save(): File? {
+        val base = appContext.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES) ?: appContext.filesDir
+        return StreamMarkers.save(File(base, com.tgk.studio.core.recording.RecordingPaths.SUBDIR), _markers.value)
+    }
+}

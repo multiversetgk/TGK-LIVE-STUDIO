@@ -97,6 +97,7 @@ class FloatingGamingOverlayManager @Inject constructor(
     private val masterCapture: com.tgk.studio.domain.multioutput.MasterCaptureController,
     private val audioMixerEngine: com.tgk.studio.domain.audio.AudioMixerEngine,
     private val localRecording: com.tgk.studio.feature.livestudio.LocalRecordingController,
+    private val markerRecorder: com.tgk.studio.feature.livestudio.MarkerRecorder,
     private val accountLive: com.tgk.studio.feature.livestudio.AccountLiveController,
     private val interaction: com.tgk.studio.domain.interaction.VtuberAndInteractionManager,
     private val sceneCompositor: com.tgk.studio.core.media.gl.MultiTargetGlEsSceneCompositor,
@@ -237,6 +238,10 @@ class FloatingGamingOverlayManager @Inject constructor(
                         screencastController.setFloatingPanelExpanded(!state.floatingPanel.expanded)
                     },
                     onSelectTab = { tab -> screencastController.selectFloatingPanelTab(tab) },
+                    markerCount = markerRecorder.markers.collectAsState().value.size,
+                    onAddMarker = {
+                        if (state.isRecording || liveSince != null) markerRecorder.add()
+                    },
                     onToggleRecording = {
                         scope.launch {
                             if (state.isRecording) localRecording.stop() else localRecording.start()
@@ -445,6 +450,8 @@ private fun FloatingGamingOverlayContent(
     onDragEnd: () -> Unit,
     onToggleExpanded: () -> Unit,
     onSelectTab: (FloatingPanelTab) -> Unit,
+    markerCount: Int,
+    onAddMarker: () -> Unit,
     onToggleRecording: () -> Unit,
     onToggleMicMute: () -> Unit,
     onMicVolumeChange: (Float) -> Unit,
@@ -604,6 +611,13 @@ private fun FloatingGamingOverlayContent(
                         ),
                     ) {
                         Text(if (state.isMicEffectivelyMuted) "Mic band" else TgkI18n.t("Mic on", "Mic chalu"), fontSize = 11.sp)
+                    }
+                    Button(
+                        onClick = onAddMarker,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F2737)),
+                    ) {
+                        Text(if (markerCount == 0) "Marker" else "Marker ($markerCount)", fontSize = 11.sp)
                     }
                 }
                 Button(
