@@ -378,11 +378,15 @@ fun OverlayToolbar(
                 )
             }
             LabeledSlider("Opacity", selected.opacity, 0f..1f) { v -> onUpdate(selected.id) { it.copy(opacity = v) } }
-            if (selected.mediaType != OverlayMediaType.SCREEN) {
-                LabeledSlider("Rotation", selected.rotationDegrees, -180f..180f) { v -> onUpdate(selected.id) { it.copy(rotationDegrees = v) } }
-            } else {
+            LabeledSlider(TgkI18n.t("Rotation", "Ghumao (rotation)"), selected.rotationDegrees, -180f..180f) { v -> onUpdate(selected.id) { it.copy(rotationDegrees = v) } }
+            if (selected.mediaType == OverlayMediaType.SCREEN) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0f, 90f, -90f, 180f).forEach { deg ->
+                        OutlinedButton(onClick = { onUpdate(selected.id) { it.copy(rotationDegrees = deg) } }) { Text("${deg.toInt()}°") }
+                    }
+                }
                 Text(
-                    TgkI18n.t("Game screen: unlock to drag, use two fingers to resize. It cannot be rotated. 16:9 and 9:16 are set separately.", "Game screen: unlock karke drag karo, 2 ungli se bada/chhota. Rotate nahi hota. 16:9 aur 9:16 ka alag set hota hai."),
+                    TgkI18n.t("Game screen: unlock to drag, two fingers to resize and rotate. 16:9 and 9:16 are set separately.", "Game screen: unlock karke drag karo, 2 ungli se bada/chhota aur ghumao. 16:9 aur 9:16 ka alag set hota hai."),
                     style = MaterialTheme.typography.labelSmall,
                     color = TgkPalette.TextSecondary,
                 )
