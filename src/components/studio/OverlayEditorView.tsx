@@ -67,7 +67,6 @@ import {
 } from '../../studio/creatorStudio';
 import {
   FloatingWidgetSize,
-  OverlayAnchorPoint,
   OverlayScreenOrientationLock,
   OverlayScreenSettings,
   QUICK_OVERLAY_LAYOUT_PRESETS,
@@ -88,7 +87,6 @@ import {
   PremiumToggle,
   PremiumEmptyState,
   PremiumBadge,
-  CollapsibleSection,
 } from '../prisma-live/ui/PremiumComponents';
 
 interface OverlayEditorViewProps {
@@ -159,9 +157,11 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
   const [showAdvancedCompat, setShowAdvancedCompat] = useState<boolean>(false);
 
   // Alert System State
-  const [alertConfigs, setAlertConfigs] = useState<AlertConfig[]>(DEFAULT_ALERT_CONFIGS);
+  const [alertConfigs, setAlertConfigs] = useState<AlertConfig[]>([...DEFAULT_ALERT_CONFIGS]);
   const [maxQueue, setMaxQueue] = useState<number>(5);
   const [testMode, setTestMode] = useState<boolean>(false);
+  const [showCustomForm, setShowCustomForm] = useState<boolean>(false);
+  const [editingAlertId, setEditingAlertId] = useState<string | null>(null);
 
   const handleUpdateAlertConfig = (id: string, patch: Partial<AlertConfig>) => {
     setAlertConfigs((prev) =>
@@ -178,6 +178,11 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
       .replace('{{message}', 'Thanks!');
     setStatusNotice(`Test alert fired: ${alert.type} - "${preview}"`);
     setAnimationEpoch((n) => n + 1);
+  };
+
+  const handleAddCustomAlert = () => {
+    setShowCustomForm(true);
+    setEditingAlertId(null);
   };
 
   // Add Source Form State
@@ -2207,6 +2212,10 @@ export const OverlayEditorView: React.FC<OverlayEditorViewProps> = ({
               onMaxQueueChange={setMaxQueue}
               testMode={testMode}
               onTestModeChange={setTestMode}
+              showCustomForm={showCustomForm}
+              setShowCustomForm={setShowCustomForm}
+              editingAlertId={editingAlertId}
+              setEditingAlertId={setEditingAlertId}
             />
           )}
         </div>
@@ -2228,6 +2237,11 @@ interface AlertManagerPanelProps {
   onMaxQueueChange: (value: number) => void;
   testMode: boolean;
   onTestModeChange: (enabled: boolean) => void;
+  // State setters from parent
+  showCustomForm: boolean;
+  setShowCustomForm: (show: boolean) => void;
+  editingAlertId: string | null;
+  setEditingAlertId: (id: string | null) => void;
 }
 
 const ALERT_TYPE_ICONS: Record<AlertType, React.ReactNode> = {
@@ -2311,9 +2325,11 @@ function AlertManagerPanel({
   onMaxQueueChange,
   testMode,
   onTestModeChange,
+  showCustomForm,
+  setShowCustomForm,
+  editingAlertId,
+  setEditingAlertId,
 }: AlertManagerPanelProps) {
-  const [editingAlertId, setEditingAlertId] = useState<string | null>(null);
-  const [showCustomForm, setShowCustomForm] = useState(false);
   const [customAlertForm, setCustomAlertForm] = useState<Partial<AlertConfig>>({
     type: 'CUSTOM',
     label: 'Custom Alert',
@@ -2342,11 +2358,6 @@ function AlertManagerPanel({
 
   const handleTestClick = (alert: AlertConfig) => {
     onTestAlert(alert);
-  };
-
-  const handleAddCustom = () => {
-    setShowCustomForm(true);
-    setEditingAlertId(null);
   };
 
   const handleSaveCustom = () => {
@@ -2472,7 +2483,7 @@ function AlertManagerPanel({
         <PremiumButton
           variant="primary"
           size="sm"
-          onClick={handleAddCustom}
+          onClick={onAddCustomAlert}
           iconLeft={<Plus className="h-3.5 w-3.5" />}
         >
           Add Custom Alert
@@ -2489,7 +2500,7 @@ function AlertManagerPanel({
               min={1}
               max={20}
               step={1}
-              valueLabel={maxQueue}
+              valueLabel={String(maxQueue)}
               onChange={onMaxQueueChange}
               unit="alerts"
             />
@@ -2531,7 +2542,7 @@ function AlertManagerPanel({
           title="No Alerts Configured"
           description="Add your first custom alert or use the defaults for Follow, Sub, Donation, Cheer, Raid, and Host events."
           action={
-            <PremiumButton variant="primary" onClick={handleAddCustom} iconLeft={<Plus className="h-4 w-4" />}>
+            <PremiumButton variant="primary" onClick={onAddCustomAlert} iconLeft={<Plus className="h-4 w-4" />}>
               Create Alert
             </PremiumButton>
           }
@@ -2547,7 +2558,7 @@ function AlertManagerPanel({
 
 interface ChatSettingsPanelProps {
   selectedLayer: OverlayLayer | null;
-  onUpdateLayer: (patch: Partial<OverlayLayer>) => void;
+  onUpdateLayer: (id: string, patch: Partial<OverlayLayer>) => void;
   overlays: OverlayLayer[];
 }
 
@@ -2566,8 +2577,8 @@ const BADGE_TYPES: ReadonlyArray<{ value: string; label: string; defaultColor: s
 ];
 
 function ChatSettingsPanel({ selectedLayer, onUpdateLayer, overlays }: ChatSettingsPanelProps) {
-  const chatLayers = overlays.filter((l) => l.animatedTextStyle === 'CHAT' || l.kind === 'CHAT');
-  const targetLayer = selectedLayer && (selectedLayer.animatedTextStyle === 'CHAT' || selectedLayer.kind === 'CHAT') ? selectedLayer : chatLayers[0];
+  const chatLayers = overlays.filter((l) => l.animatedTextStyle === 'CHAT');
+  const targetLayer = selectedLayer && selectedLayer.animatedTextStyle === 'CHAT' ? selectedLayer : chatLayers[0];
   
   const defaults = {
     fontFamily: 'Inter, system-ui, sans-serif',
@@ -2620,7 +2631,7 @@ function ChatSettingsPanel({ selectedLayer, onUpdateLayer, overlays }: ChatSetti
   const updateChatSetting = (key: string, value: any) => {
     if (!targetLayer) return;
     const patchKey = `chat${key.charAt(0).toUpperCase() + key.slice(1)}`;
-    onUpdateLayer({ [patchKey]: value });
+    onUpdateLayer(targetLayer.id, { [patchKey]: value });
   };
 
   if (!targetLayer) {
@@ -2631,7 +2642,7 @@ function ChatSettingsPanel({ selectedLayer, onUpdateLayer, overlays }: ChatSetti
         <p className="text-[#94A3B8] mb-4">Add a Chat widget from the <span className="text-[#22D3EE] font-bold">Widgets</span> tab, then select it to customize.</p>
         <button
           type="button"
-          onClick={() => document.querySelector('[data-testid="overlay-deck-tab-widgets"]')?.click()}
+          onClick={() => (document.querySelector('[data-testid="overlay-deck-tab-widgets"]') as HTMLElement | null)?.click()}
           className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#8B5CF6] to-[#EC4899] px-4 py-2 font-bold text-white cursor-pointer"
         >
           <MessageSquare className="h-4 w-4" />
@@ -3034,7 +3045,7 @@ function AlertEditModal({
                 min={200}
                 max={2000}
                 step={50}
-                valueLabel={formData.durationMs}
+                valueLabel={formData.durationMs != null ? String(formData.durationMs) : ''}
                 onChange={(v) => updateField('durationMs', v)}
               />
             </div>
@@ -3045,7 +3056,7 @@ function AlertEditModal({
                 min={1000}
                 max={10000}
                 step={500}
-                valueLabel={formData.holdTimeMs}
+                valueLabel={formData.holdTimeMs != null ? String(formData.holdTimeMs) : ''}
                 onChange={(v) => updateField('holdTimeMs', v)}
               />
             </div>
@@ -3078,7 +3089,7 @@ function AlertEditModal({
                 min={14}
                 max={48}
                 step={2}
-                valueLabel={formData.fontSize}
+                valueLabel={formData.fontSize != null ? String(formData.fontSize) : ''}
                 unit="px"
                 onChange={(v) => updateField('fontSize', v)}
               />
@@ -3171,7 +3182,7 @@ function AlertEditModal({
               <label className="block text-[11px] text-[#94A3B8] mb-1">Sub Tier Filter</label>
               <select
                 value={formData.filterSubTier ?? ''}
-                onChange={(e) => updateField('filterSubTier', e.target.value || undefined)}
+                onChange={(e) => updateField('filterSubTier', (e.target.value as '1' | '2' | '3' | 'prime' | undefined) || undefined)}
                 className="w-full rounded-lg border border-[#262A40] bg-[#0B0D16] px-2.5 py-2 text-white focus:border-[#22D3EE] focus:outline-none"
               >
                 <option value="">All Tiers</option>

@@ -371,7 +371,10 @@ export type AnimatedTextStyle =
   | 'SOCIAL_USERNAME'
   | 'SCROLLING_TICKER'
   | 'LIVE_ANNOUNCEMENT'
-  | 'LOWER_THIRD';
+  | 'LOWER_THIRD'
+  | 'ALERT_POP'
+  | 'PROGRESS_BAR'
+  | 'CHAT';
 
 export type ExitAnimationType = 'NONE' | 'FADE_OUT' | 'SLIDE_RIGHT' | 'SLIDE_DOWN' | 'ZOOM_OUT';
 export type LoopAnimationType = 'NONE' | 'SCROLL_MARQUEE' | 'PULSE_GLOW';
