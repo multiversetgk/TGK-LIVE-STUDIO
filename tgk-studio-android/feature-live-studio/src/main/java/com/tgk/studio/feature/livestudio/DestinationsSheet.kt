@@ -67,7 +67,7 @@ fun DestinationsSheet(
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    Text("Destinations", color = Prism.TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp)
+                    Text(TgkI18n.t("Destinations", "Kahan live jana hai"), color = Prism.TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp)
                     Text(
                         TgkI18n.t("Multi-stream simultaneously to all active channels.", "Saare active channels par ek saath live."),
                         color = Prism.TextSecondary, fontSize = 13.sp,
@@ -121,7 +121,7 @@ fun DestinationsSheet(
 
             PrismGlassCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Stream Info", color = Prism.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(TgkI18n.t("Stream Info", "Stream ki info"), color = Prism.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     PrismField(form.description, onDescription, "Description", singleLine = false, enabled = !locked)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         InfoChip(Icons.Outlined.Lock, privacyLabel(form.privacy), Modifier.clickable(enabled = !locked) { onPrivacy(nextPrivacy(form.privacy)) })
@@ -161,7 +161,7 @@ private fun ConnectedPill() {
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(Prism.NeonMint))
-        Text("Connected", color = Prism.NeonMint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(TgkI18n.t("Connected", "Juda hua"), color = Prism.NeonMint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

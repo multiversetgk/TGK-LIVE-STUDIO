@@ -397,7 +397,7 @@ fun LiveStudioScreen(
                         onClick = { showSceneEditor = true },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
                         border = BorderStroke(1.dp, TgkPalette.NeonCyan),
-                    ) { Text("Scene edit (full screen)", color = TgkPalette.NeonCyan) }
+                    ) { Text(TgkI18n.t("Scene edit (full screen)", "Scene edit (poori screen)"), color = TgkPalette.NeonCyan) }
 
                     if (showMore || state.controls.selectedOverlayId != null) {
                     OverlayToolbar(
@@ -685,7 +685,7 @@ fun LiveStudioScreen(
                     if (showMore) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Auto quality", color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                            Text(TgkI18n.t("Auto quality", "Auto quality (khud set)"), color = TgkPalette.TextPrimary, style = MaterialTheme.typography.bodyMedium)
                             Text(
                                 if (state.controls.autoQualityPercent < 100) TgkI18n.t("Phone is hot: bitrate at ${state.controls.autoQualityPercent}%", "Phone garam: bitrate ${state.controls.autoQualityPercent}% par")
                                 else TgkI18n.t("Bitrate drops by itself when the phone is hot and returns when it cools", "Phone garam ho to bitrate khud kam, thanda ho to wapas"),
@@ -725,7 +725,7 @@ fun LiveStudioScreen(
                         androidx.compose.material3.OutlinedTextField(
                             value = form.description,
                             onValueChange = viewModel::setLiveDescription,
-                            label = { Text("Description (optional)") },
+                            label = { Text(TgkI18n.t("Description (optional)", "Description (optional)")) },
                             minLines = 1,
                             maxLines = 3,
                             modifier = Modifier.fillMaxWidth(),
@@ -1361,7 +1361,7 @@ fun LiveStudioScreen(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 TextButton(onClick = { onNavigate(TgkRoute.Chat) }) {
-                                    Text("Full Chat Studio", color = TgkPalette.NeonCyan)
+                                    Text(TgkI18n.t("Full Chat Studio", "Poora Chat Studio"), color = TgkPalette.NeonCyan)
                                 }
                             }
                             Text(

@@ -321,14 +321,14 @@ fun OverlayToolbar(
                 OutlinedButton(onClick = { onScreenFit(true) }, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) {
                     Text(TgkI18n.t("Fill (crop to fill)", "Fill (bhar do)"), color = TgkPalette.NeonCyan)
                 }
-                OutlinedButton(onClick = onCenter, contentPadding = pad) { Text("Center") }
+                OutlinedButton(onClick = onCenter, contentPadding = pad) { Text(TgkI18n.t("Center", "Beech me")) }
             } else if (selected != null) {
                 OutlinedButton(onClick = onDuplicate, contentPadding = pad) { Text("Copy") }
                 OutlinedButton(onClick = onFront, contentPadding = pad) { Text(TgkI18n.t("Forward", "Aage")) }
                 OutlinedButton(onClick = onBack, contentPadding = pad) { Text(TgkI18n.t("Back", "Peeche")) }
-                OutlinedButton(onClick = onCenter, contentPadding = pad) { Text("Center") }
+                OutlinedButton(onClick = onCenter, contentPadding = pad) { Text(TgkI18n.t("Center", "Beech me")) }
                 OutlinedButton(onClick = onDelete, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.SignalCritical)) {
-                    Text("Delete", color = TgkPalette.SignalCritical)
+                    Text(TgkI18n.t("Delete", "Hatao"), color = TgkPalette.SignalCritical)
                 }
             }
         }

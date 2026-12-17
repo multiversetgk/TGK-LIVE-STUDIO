@@ -133,7 +133,7 @@ fun OverlayEditorPanel(
                             LabeledSlider(TgkI18n.t("Up-Down", "Upar-Neeche"), layer.positionYPercent, 0f..100f) { v -> onUpdate(layer.id) { it.copy(positionYPercent = v) } }
                             LabeledSlider("Size", layer.scale, 0.25f..2.5f) { v -> onUpdate(layer.id) { it.copy(scale = v) } }
                             LabeledSlider("Opacity", layer.opacity, 0f..1f) { v -> onUpdate(layer.id) { it.copy(opacity = v) } }
-                            TextButton(onClick = { onRemove(layer.id) }) { Text("Delete overlay", color = TgkPalette.SignalCritical) }
+                            TextButton(onClick = { onRemove(layer.id) }) { Text(TgkI18n.t("Delete overlay", "Overlay hatao"), color = TgkPalette.SignalCritical) }
                         }
                     }
                 }
@@ -149,7 +149,7 @@ fun OverlayEditorPanel(
                 OutlinedButton(
                     onClick = { onAddText(newText); newText = "" },
                     border = BorderStroke(1.dp, TgkPalette.NeonCyan),
-                ) { Text("Add", color = TgkPalette.NeonCyan) }
+                ) { Text(TgkI18n.t("Add", "Jodo"), color = TgkPalette.NeonCyan) }
             }
         }
     }
@@ -183,7 +183,7 @@ fun GamePickerDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text("Search") },
+                    label = { Text(TgkI18n.t("Search", "Dhundo")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

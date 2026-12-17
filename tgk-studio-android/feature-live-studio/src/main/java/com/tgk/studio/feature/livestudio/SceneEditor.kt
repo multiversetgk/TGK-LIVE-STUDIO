@@ -277,7 +277,7 @@ private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, vi
                             onClick = { viewModel.removeOverlay(l.id) },
                             contentPadding = small,
                             border = BorderStroke(1.dp, TgkPalette.SignalCritical),
-                        ) { Text("Delete", color = TgkPalette.SignalCritical) }
+                        ) { Text(TgkI18n.t("Delete", "Hatao"), color = TgkPalette.SignalCritical) }
                     }
                 }
                 if (selected) {
