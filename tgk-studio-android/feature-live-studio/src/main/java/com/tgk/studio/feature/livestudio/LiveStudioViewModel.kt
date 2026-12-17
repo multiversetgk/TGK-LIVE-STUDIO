@@ -90,6 +90,8 @@ data class LiveStudioControlsState(
     val chatOnVideo: Boolean = false,
     /** The game on the screen is a portrait game (phone held upright). */
     val gamePortrait: Boolean = false,
+    /** Marker times (ms since this live/recording started). */
+    val markersMs: List<Long> = emptyList(),
 )
 
 data class GameInfo(val packageName: String, val label: String, val isGame: Boolean)
@@ -358,6 +360,19 @@ class LiveStudioViewModel @Inject constructor(
             }
         }
         startThermalGuard()
+        viewModelScope.launch {
+            kotlinx.coroutines.yield()
+            var wasActive = false
+            uiState.map { it.isStreamingLive || it.isRecording }.distinctUntilChanged().collect { active ->
+                if (active && !wasActive) {
+                    markerSessionStartMs = System.currentTimeMillis()
+                    controls.update { it.copy(markersMs = emptyList()) }
+                } else if (!active && wasActive) {
+                    saveMarkers()
+                }
+                wasActive = active
+            }
+        }
         startHealthSampler()
         startChatOverlayFeed()
         if (gamePrefs.getBoolean("game_portrait", false)) {
@@ -570,6 +585,40 @@ class LiveStudioViewModel @Inject constructor(
     fun setMonitoring(on: Boolean) {
         val res = audioMixerEngine.setMonitoringEnabled(on)
         if (res is TgkResult.Failure) controls.update { it.copy(statusNotice = res.error.userMessage) }
+    }
+
+    private var markerSessionStartMs = 0L
+
+    /** One-tap marker at the current live/recording time. */
+    fun addMarker() {
+        val s = uiState.value
+        if (!(s.isStreamingLive || s.isRecording)) {
+            controls.update { it.copy(statusNotice = TgkI18n.t("Markers work while live or recording.", "Marker live ya recording ke dauran lagta hai.")) }
+            return
+        }
+        val elapsed = System.currentTimeMillis() - markerSessionStartMs
+        controls.update {
+            it.copy(
+                markersMs = it.markersMs + elapsed,
+                statusNotice = TgkI18n.t("Marker added at ${StreamMarkers.formatElapsed(elapsed)}", "Marker laga: ${StreamMarkers.formatElapsed(elapsed)}"),
+            )
+        }
+    }
+
+    private fun saveMarkers() {
+        val list = controls.value.markersMs
+        if (list.isEmpty()) return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val base = appContext.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES) ?: appContext.filesDir
+            val f = StreamMarkers.save(java.io.File(base, RecordingPaths.SUBDIR), list)
+            controls.update {
+                it.copy(
+                    statusNotice = if (f != null)
+                        TgkI18n.t("${list.size} markers saved: ${f.name}", "${list.size} marker save hue: ${f.name}")
+                    else it.statusNotice,
+                )
+            }
+        }
     }
 
     fun toggleTorch() {
