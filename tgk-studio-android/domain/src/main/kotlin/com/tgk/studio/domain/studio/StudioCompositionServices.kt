@@ -313,8 +313,63 @@ class StudioOverlayService {
     /** Both layouts (what the outputs draw). */
     val layouts: StateFlow<OverlayLayouts> = _layouts.asStateFlow()
 
+    // ---- Undo / redo (both canvases are snapshotted together) ----
+    private val undoStack = ArrayDeque<OverlayLayouts>()
+    private val redoStack = ArrayDeque<OverlayLayouts>()
+    private var lastCoalesceKey: String? = null
+    private var lastCoalesceAtMs = 0L
+    private val _canUndo = MutableStateFlow(false)
+    private val _canRedo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+    val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
+
+    /**
+     * Saves the current layouts so the next change can be undone. Changes with the same [coalesceKey] within
+     * 800 ms (one drag / slider gesture produces dozens) share a single undo step.
+     * Must be called inside `synchronized(lock)`.
+     */
+    private fun recordUndo(coalesceKey: String? = null) {
+        val now = System.currentTimeMillis()
+        if (coalesceKey != null && coalesceKey == lastCoalesceKey && now - lastCoalesceAtMs < 800L) {
+            lastCoalesceAtMs = now
+            return
+        }
+        lastCoalesceKey = coalesceKey
+        lastCoalesceAtMs = now
+        undoStack.addLast(OverlayLayouts(landscape, portrait))
+        while (undoStack.size > 50) undoStack.removeFirst()
+        redoStack.clear()
+        _canUndo.value = true
+        _canRedo.value = false
+    }
+
+    private fun restore(layouts: OverlayLayouts) {
+        landscape = layouts.landscape
+        portrait = layouts.portrait
+        _layers.value = if (_editing.value == OverlayCanvas.LANDSCAPE) landscape else portrait
+        _layouts.value = OverlayLayouts(landscape, portrait)
+        lastCoalesceKey = null
+        _canUndo.value = undoStack.isNotEmpty()
+        _canRedo.value = redoStack.isNotEmpty()
+    }
+
+    fun undo(): Boolean = synchronized(lock) {
+        val previous = undoStack.removeLastOrNull() ?: return@synchronized false
+        redoStack.addLast(OverlayLayouts(landscape, portrait))
+        restore(previous)
+        true
+    }
+
+    fun redo(): Boolean = synchronized(lock) {
+        val next = redoStack.removeLastOrNull() ?: return@synchronized false
+        undoStack.addLast(OverlayLayouts(landscape, portrait))
+        restore(next)
+        true
+    }
+
     /** Adds or replaces a layer on each canvas (used for the facecam, which should exist in both layouts). */
     fun upsertOnBothCanvases(landscapeLayer: OverlayLayerModel, portraitLayer: OverlayLayerModel) = synchronized(lock) {
+        recordUndo()
         fun upsert(list: List<OverlayLayerModel>, layer: OverlayLayerModel) =
             if (list.any { it.id == layer.id }) list.map { if (it.id == layer.id) layer else it } else list + layer
         landscape = upsert(landscape, landscapeLayer)
@@ -325,6 +380,7 @@ class StudioOverlayService {
 
     /** Applies [transform] to the layer with [id] on both canvases (keeps each canvas's own placement). */
     fun updateOnBothCanvases(id: String, transform: (OverlayLayerModel) -> OverlayLayerModel) = synchronized(lock) {
+        recordUndo("both:$id")
         landscape = landscape.map { if (it.id == id) transform(it) else it }
         portrait = portrait.map { if (it.id == id) transform(it) else it }
         _layers.value = if (_editing.value == OverlayCanvas.LANDSCAPE) landscape else portrait
@@ -336,6 +392,7 @@ class StudioOverlayService {
         landscapeChange: (OverlayLayerModel) -> OverlayLayerModel,
         portraitChange: (OverlayLayerModel) -> OverlayLayerModel,
     ) = synchronized(lock) {
+        recordUndo("screen")
         landscape = landscape.map { if (it.id == SCREEN_LAYER_ID) landscapeChange(it) else it }
         portrait = portrait.map { if (it.id == SCREEN_LAYER_ID) portraitChange(it) else it }
         _layers.value = if (_editing.value == OverlayCanvas.LANDSCAPE) landscape else portrait
@@ -348,7 +405,8 @@ class StudioOverlayService {
         _layers.value = if (canvas == OverlayCanvas.LANDSCAPE) landscape else portrait
     }
 
-    private fun mutate(change: (List<OverlayLayerModel>) -> List<OverlayLayerModel>) = synchronized(lock) {
+    private fun mutate(coalesceKey: String? = null, change: (List<OverlayLayerModel>) -> List<OverlayLayerModel>) = synchronized(lock) {
+        recordUndo(coalesceKey)
         val updated = change(_layers.value)
         if (_editing.value == OverlayCanvas.LANDSCAPE) landscape = updated else portrait = updated
         _layers.value = updated
@@ -365,7 +423,7 @@ class StudioOverlayService {
     }
 
     fun updateLayer(id: String, transform: (OverlayLayerModel) -> OverlayLayerModel) {
-        mutate { list ->
+        mutate("upd:${_editing.value}:$id") { list ->
             list.map { existing ->
                 if (existing.id == id) {
                     val updated = transform(existing)
@@ -408,6 +466,7 @@ class StudioOverlayService {
      * Copies get new ids so the two layouts never share textures.
      */
     fun copyEditingLayoutToOtherCanvas(newId: () -> String) = synchronized(lock) {
+        recordUndo()
         val toPortrait = _editing.value == OverlayCanvas.LANDSCAPE
         val source = _layers.value
         // Pixel ratio between the frames, taking the master as 1920x1080 / 1080x1920.
