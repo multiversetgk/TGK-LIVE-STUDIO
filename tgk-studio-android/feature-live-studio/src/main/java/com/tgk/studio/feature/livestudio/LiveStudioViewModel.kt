@@ -738,18 +738,12 @@ class LiveStudioViewModel @Inject constructor(
             var y = rawY
             if (kotlin.math.abs(rawX + newW / 2f - 50f) < SNAP_PERCENT) { x = 50f - newW / 2f; guideV = true }
             if (kotlin.math.abs(rawY + newH / 2f - 50f) < SNAP_PERCENT) { y = 50f - newH / 2f; guideH = true }
-            val isScreen = l.mediaType == com.tgk.studio.domain.studio.OverlayMediaType.SCREEN
             l.copy(
                 positionXPercent = x,
                 positionYPercent = y,
                 scale = newScale,
-                // Like Prism: the captured screen cannot be rotated.
-                rotationDegrees = if (isScreen) 0f else l.rotationDegrees + rotationDeg,
+                rotationDegrees = ((l.rotationDegrees + rotationDeg).coerceIn(-180f, 180f)),
             )
-        }
-        val sel = overlayService.layers.value.firstOrNull { it.id == id }
-        if (sel?.mediaType == com.tgk.studio.domain.studio.OverlayMediaType.SCREEN && kotlin.math.abs(rotationDeg) > 1f) {
-            controls.update { it.copy(statusNotice = TgkI18n.t("Screen capture cannot be rotated.", "Screen capture rotate nahi hota.")) }
         }
         controls.update { it.copy(snapGuideVertical = guideV, snapGuideHorizontal = guideH) }
     }

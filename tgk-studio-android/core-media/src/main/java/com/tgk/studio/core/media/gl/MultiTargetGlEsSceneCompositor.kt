@@ -64,6 +64,10 @@ class MultiTargetGlEsSceneCompositor(
     )
 
     private val running = AtomicBoolean(false)
+
+    // Diagnostics: which output's eglSwapBuffers the GL thread is currently blocked in (encoder not draining).
+    @Volatile private var swapStartedNs: Long = 0L
+    @Volatile private var swapTargetId: String = ""
     private val framesComposited = AtomicLong(0L)
 
     private var glThread: HandlerThread? = null
@@ -152,7 +156,7 @@ class MultiTargetGlEsSceneCompositor(
     }
 
     /** Where the master capture (game screen) sits in an output, in percent of the output frame. */
-    private data class ScreenRect(val x: Float, val y: Float, val w: Float, val h: Float, val hidden: Boolean)
+    private data class ScreenRect(val x: Float, val y: Float, val w: Float, val h: Float, val hidden: Boolean, val rotationDeg: Float = 0f)
 
     @Volatile private var screenRectLandscape: ScreenRect? = null
     @Volatile private var screenRectPortrait: ScreenRect? = null
@@ -162,7 +166,7 @@ class MultiTargetGlEsSceneCompositor(
 
     private fun screenRectOf(layers: List<CreatorOverlayLayer>): ScreenRect? =
         layers.firstOrNull { it.sourceType == com.tgk.studio.domain.creator.CreatorMediaSourceType.SCREEN }?.let {
-            ScreenRect(it.xPercent, it.yPercent, it.widthPercent * it.scale, it.heightPercent * it.scale, !it.visible)
+            ScreenRect(it.xPercent, it.yPercent, it.widthPercent * it.scale, it.heightPercent * it.scale, !it.visible, it.rotationDegrees)
         }
 
     fun setVtuberAndEffectsState(avatar: VtuberAvatarState, effects: LiveEffectsState) {
@@ -353,7 +357,8 @@ class MultiTargetGlEsSceneCompositor(
         )
         val latch = CountDownLatch(1)
 
-        handler.post {
+        // Front of the queue: a flood of frame callbacks must not delay attaching a surface.
+        handler.postAtFrontOfQueue {
             result = try {
                 detachSurfaceInternalOnGlThread(pipelineId)
                 val cfg = checkNotNull(eglConfig) { "Missing EGLConfig" }
@@ -388,11 +393,12 @@ class MultiTargetGlEsSceneCompositor(
                     mvpMatrix = mvp,
                 )
                 TgkResult.Success(Unit)
-            } catch (_: Exception) {
+            } catch (t: Throwable) {
+                android.util.Log.e("TgkSceneGl", "attach failed for $pipelineId", t)
                 TgkResult.Failure(
                     TgkError.Hardware(
                         code = "GL_ATTACH_FAILED",
-                        userMessage = "Failed to bind EGLWindowSurface for pipeline $pipelineId.",
+                        userMessage = "Failed to bind EGLWindowSurface for pipeline $pipelineId (${t.javaClass.simpleName}: ${t.message?.take(80)}).",
                     ),
                 )
             } finally {
@@ -403,11 +409,13 @@ class MultiTargetGlEsSceneCompositor(
         if (!latch.await(6, TimeUnit.SECONDS)) {
             // Tell the user (and us) where the GL thread is stuck instead of a bare "timed out".
             val where = glThread?.stackTrace?.take(4)?.joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" }
-            android.util.Log.e("TgkSceneGl", "attach timeout, gl thread at: $where")
+            val swapMs = swapStartedNs.takeIf { it > 0L }?.let { (System.nanoTime() - it) / 1_000_000L }
+            val swapInfo = if (swapMs != null) " swap-blocked ${swapMs}ms on $swapTargetId;" else ""
+            android.util.Log.e("TgkSceneGl", "attach timeout,$swapInfo gl thread at: $where")
             return TgkResult.Failure(
                 TgkError.Hardware(
                     code = "GL_ATTACH_TIMEOUT",
-                    userMessage = "Timed out attaching EGL output surface. (GL: ${where ?: "?"})",
+                    userMessage = "Timed out attaching EGL output surface.$swapInfo (GL: ${where ?: "?"})",
                 ),
             )
         }
@@ -664,7 +672,10 @@ class MultiTargetGlEsSceneCompositor(
                 }
 
                 EGLExt.eglPresentationTimeANDROID(eglDisplay, target.eglSurface, ptsNs)
+                swapTargetId = target.pipelineId
+                swapStartedNs = System.nanoTime()
                 EGL14.eglSwapBuffers(eglDisplay, target.eglSurface)
+                swapStartedNs = 0L
             }
             framesComposited.incrementAndGet()
         }.onFailure { t ->
@@ -747,6 +758,13 @@ class MultiTargetGlEsSceneCompositor(
         val cy = 1f - (rect.y + rect.h / 2f) / 100f * 2f
         Matrix.setIdentityM(scratchMvp, 0)
         Matrix.translateM(scratchMvp, 0, cx, cy, 0f)
+        if (rect.rotationDeg != 0f) {
+            // Rotate in pixel space (not NDC) so the picture is not sheared on a non-square frame.
+            val aspect = targetW.toFloat() / targetH.toFloat().coerceAtLeast(1f)
+            Matrix.scaleM(scratchMvp, 0, 1f / aspect, 1f, 1f)
+            Matrix.rotateM(scratchMvp, 0, -rect.rotationDeg, 0f, 0f, 1f)
+            Matrix.scaleM(scratchMvp, 0, aspect, 1f, 1f)
+        }
         Matrix.scaleM(scratchMvp, 0, (rect.w / 100f).coerceAtLeast(0.001f), (rect.h / 100f).coerceAtLeast(0.001f), 1f)
 
         val rectAspect = (rect.w * targetW) / (rect.h * targetH).coerceAtLeast(0.0001f)
