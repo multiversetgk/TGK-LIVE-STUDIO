@@ -139,7 +139,7 @@ fun AccountsSection(viewModel: AccountsViewModel = hiltViewModel()) {
                     Button(
                         onClick = { viewModel.saveClientIds(ytId, fbId) },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Save") }
+                    ) { Text(TgkI18n.t("Save", "Save karo")) }
                     LoginSetupGuide()
                 }
             }
@@ -255,7 +255,7 @@ private fun PlatformLoginCard(
                         )
                     }
                     TextButton(onClick = { onDisconnect(account) }, enabled = !busy) {
-                        Text("Logout", color = TgkPalette.SignalCritical)
+                        Text(TgkI18n.t("Logout", "Logout karo"), color = TgkPalette.SignalCritical)
                     }
                 }
             }
@@ -279,7 +279,7 @@ private fun LoginSetupGuide() {
                 Text(label, style = MaterialTheme.typography.labelSmall, color = TgkPalette.TextSecondary)
                 Text(value, style = MaterialTheme.typography.bodySmall, color = TgkPalette.TextPrimary)
             }
-            TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(value)) }) { Text("Copy") }
+            TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(value)) }) { Text(TgkI18n.t("Copy", "Copy karo")) }
         }
     }
 

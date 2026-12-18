@@ -126,7 +126,8 @@ fun ChatStudioScreen(
     val ui by viewModel.state.collectAsStateWithLifecycle()
     val pad = if (layoutMode == StudioLayoutMode.PHONE_PORTRAIT) 16.dp else 24.dp
     var activeTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Live Chat", "VTuber Rig", "Live Effects")
+    // "Live Effects" (camera filters / stickers) is hidden: those toggles do not render on the video yet.
+    val tabs = listOf("Live Chat", "VTuber Rig")
 
     Column(
         modifier = Modifier

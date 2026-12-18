@@ -243,7 +243,7 @@ fun HomeDashboardScreen(
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("My Scenes (${state.savedScenes.size})", style = MaterialTheme.typography.titleMedium, color = Prism.TextPrimary)
-                            TextButton(onClick = { onNavigate(TgkRoute.Scenes) }) { Text("Edit", color = Prism.NeonLime) }
+                            TextButton(onClick = { onNavigate(TgkRoute.Scenes) }) { Text(TgkI18n.t("Edit", "Badlo"), color = Prism.NeonLime) }
                         }
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -278,7 +278,7 @@ fun HomeDashboardScreen(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Pichhli streams", style = MaterialTheme.typography.titleMedium, color = Prism.TextPrimary)
-                        TextButton(onClick = { onNavigate(TgkRoute.Recordings) }) { Text("Recordings", color = Prism.NeonLime) }
+                        TextButton(onClick = { onNavigate(TgkRoute.Recordings) }) { Text(TgkI18n.t("Recordings", "Recordings"), color = Prism.NeonLime) }
                     }
                     if (state.recentSessions.isEmpty()) {
                         Text(

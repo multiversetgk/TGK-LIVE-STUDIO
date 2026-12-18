@@ -337,7 +337,7 @@ private fun RecordingCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(Icons.Outlined.Share, null, tint = Prism.TextPrimary, modifier = Modifier.size(15.dp))
-                        Text("Share", color = Prism.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(TgkI18n.t("Share", "Bhejo"), color = Prism.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Box {
                         Icon(
@@ -345,8 +345,8 @@ private fun RecordingCard(
                             modifier = Modifier.size(28.dp).clip(CircleShape).clickable { menu = true }.padding(3.dp),
                         )
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text("Play") }, onClick = { menu = false; onPlay() })
-                            DropdownMenuItem(text = { Text("Delete", color = Prism.BroadcastCrimson) }, onClick = { menu = false; onDelete() })
+                            DropdownMenuItem(text = { Text(TgkI18n.t("Play", "Chalao")) }, onClick = { menu = false; onPlay() })
+                            DropdownMenuItem(text = { Text(TgkI18n.t("Delete", "Hatao"), color = Prism.BroadcastCrimson) }, onClick = { menu = false; onDelete() })
                         }
                     }
                 }

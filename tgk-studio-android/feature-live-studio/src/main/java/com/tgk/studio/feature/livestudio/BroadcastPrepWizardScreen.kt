@@ -476,7 +476,7 @@ fun BroadcastPrepWizardScreen(
                         .weight(1f)
                         .height(50.dp),
                 ) {
-                    Text("Back", color = TgkPalette.TextPrimary)
+                    Text(TgkI18n.t("Back", "Peeche"), color = TgkPalette.TextPrimary)
                 }
 
                 if (draft.currentStep == BroadcastPrepStep.PREVIEW_CONFIRM) {
@@ -494,7 +494,7 @@ fun BroadcastPrepWizardScreen(
                             .weight(1.4f)
                             .height(50.dp),
                     ) {
-                        Text("Enter Live Studio", fontWeight = FontWeight.Bold)
+                        Text(TgkI18n.t("Enter Live Studio", "Live Studio kholo"), fontWeight = FontWeight.Bold)
                     }
                 } else {
                     Button(
@@ -507,7 +507,7 @@ fun BroadcastPrepWizardScreen(
                             .weight(1.4f)
                             .height(50.dp),
                     ) {
-                        Text("Next Step", fontWeight = FontWeight.Bold)
+                        Text(TgkI18n.t("Next Step", "Aage"), fontWeight = FontWeight.Bold)
                     }
                 }
             }

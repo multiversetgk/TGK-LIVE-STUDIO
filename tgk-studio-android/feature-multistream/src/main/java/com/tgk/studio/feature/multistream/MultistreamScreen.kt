@@ -686,7 +686,7 @@ private fun DualLiveDialog(
                 enabled = horizontalKey.isNotBlank() && verticalKey.isNotBlank() && ingestUrl.isNotBlank(),
             ) { Text("Add Both") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(TgkI18n.t("Cancel", "Nahi")) } },
     )
 }
 
@@ -729,7 +729,7 @@ private fun AddDestinationDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = TgkPalette.SurfacePanel,
-        title = { Text("Add Streaming Destination", color = TgkPalette.TextPrimary) },
+        title = { Text(TgkI18n.t("Add Streaming Destination", "Naya stream destination jodo"), color = TgkPalette.TextPrimary) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -790,7 +790,7 @@ private fun AddDestinationDialog(
                 OutlinedTextField(
                     value = displayName,
                     onValueChange = { displayName = it },
-                    label = { Text("Destination Name") },
+                    label = { Text(TgkI18n.t("Destination Name", "Destination ka naam")) },
                     singleLine = true,
                 )
                 OutlinedTextField(
@@ -892,12 +892,12 @@ private fun AddDestinationDialog(
                 },
                 enabled = ingestUrl.isNotBlank() && streamKey.isNotBlank(),
             ) {
-                Text("Save")
+                Text(TgkI18n.t("Save", "Save karo"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TgkPalette.TextSecondary)
+                Text(TgkI18n.t("Cancel", "Nahi"), color = TgkPalette.TextSecondary)
             }
         },
     )
