@@ -175,6 +175,20 @@ fun LiveStudioScreen(
     var showAdvanced by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showMore by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
+    // Prism style: the LIVE tab opens on a clean "Ready" launcher; the preparation page sits behind it.
+    var launched by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val sessionActive = state.isStreamingLive || state.isRecording || activeChannels > 0
+    if (!launched && !sessionActive) {
+        LiveLauncher(
+            state = state,
+            viewModel = viewModel,
+            onReady = { launched = true },
+            onOpenSettings = { onNavigate(TgkRoute.Settings) },
+            onOpenProfile = { onNavigate(TgkRoute.Profile) },
+        )
+        return
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -182,6 +196,13 @@ fun LiveStudioScreen(
             .padding(horizontal = horizontalPadding, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (!sessionActive) {
+            item {
+                TextButton(onClick = { launched = false }) {
+                    Text(TgkI18n.t("‹ Back", "‹ Wapas"), color = TgkPalette.TextSecondary)
+                }
+            }
+        }
         // Login se Go Live sabse upar (Prism jaisa easy); stream-key wala system alag, neeche.
         // Honest status / error / permission banner
         state.controls.statusNotice?.let { notice ->
