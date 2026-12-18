@@ -843,7 +843,7 @@ export function analyzeAndroidProject(
         ) &&
         /assignOrientationScenes/.test(sessionMgrSrc) &&
         /DynamicCapacityLevel/.test(capacityMgrSrc) &&
-        /DISCONNECTED/.test(multistreamUiSrc) &&
+        /READY/.test(multistreamUiSrc) &&
         /ENDED/.test(multistreamUiSrc) &&
         /mixed four-platform landscape and portrait scenario/.test(
           normalizedFiles['domain/src/test/kotlin/com/tgk/studio/domain/multioutput/OutputSessionManagerStressAndRecoveryTest.kt'] ?? '',
@@ -852,7 +852,7 @@ export function analyzeAndroidProject(
           normalizedFiles['domain/src/test/kotlin/com/tgk/studio/domain/multioutput/OutputSessionManagerStressAndRecoveryTest.kt'] ?? '',
         ),
       detail:
-        'Verified DynamicCapacityLevel (MediaCodec/bandwidth/thermal/dropped frames), all 6 output status cards (Disconnected/Connecting/Live/Reconnecting/Failed/Ended), independent 16:9 & 9:16 scene assignment, Future Adapter support, and mixed 4-platform 2-encoder unit tests.',
+        'Verified DynamicCapacityLevel (MediaCodec/bandwidth/thermal/dropped frames), all 6 output status cards (Ready/Connecting/Live/Reconnecting/Failed/Ended), independent 16:9 & 9:16 scene assignment, Future Adapter support, and mixed 4-platform 2-encoder unit tests.',
       category: 'Architecture',
     },
     {
