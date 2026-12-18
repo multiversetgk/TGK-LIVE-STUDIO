@@ -57,8 +57,8 @@ import com.tgk.studio.feature.video.navigation.videoScreen
 private val StudioNavigationItems = listOf(
     StudioNavItem(TgkRoute.Home, "HOME", Icons.Outlined.Home, isPrimaryBar = true),
     StudioNavItem(TgkRoute.LivePreparation, "LIVE", Icons.Outlined.Videocam, isPrimaryBar = true),
-    StudioNavItem(TgkRoute.StudioHub, "STUDIO", Icons.Outlined.Tune, isPrimaryBar = true),
-    StudioNavItem(TgkRoute.Recordings, "MEDIA", Icons.Outlined.Movie, isPrimaryBar = true),
+    StudioNavItem(TgkRoute.Recordings, "LIBRARY", Icons.Outlined.Movie, isPrimaryBar = true),
+    StudioNavItem(TgkRoute.StudioHub, "Studio", Icons.Outlined.Tune),
     StudioNavItem(TgkRoute.Profile, "Profile", Icons.Outlined.Person),
     // Direct studio tool shortcuts for expanded tablet permanent drawer
     StudioNavItem(TgkRoute.LiveStudio, "Live Console", Icons.Outlined.Videocam),
@@ -84,7 +84,7 @@ private fun resolvePrimaryTabRoute(route: TgkRoute): TgkRoute = when (route) {
     TgkRoute.Scenes,
     TgkRoute.Overlays,
     TgkRoute.Chat,
-    -> TgkRoute.StudioHub
+    -> TgkRoute.Home
     TgkRoute.Recordings -> TgkRoute.Recordings
     TgkRoute.Profile,
     TgkRoute.Analytics,

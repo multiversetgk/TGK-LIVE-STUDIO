@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Movie
@@ -202,12 +203,17 @@ fun HomeDashboardScreen(
 
         // Quick tiles
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickTile("Scene edit", Icons.Outlined.ViewQuilt, Prism.PrismViolet, Modifier.weight(1f)) { onNavigate(TgkRoute.Scenes) }
-                QuickTile("Overlays", Icons.Outlined.Layers, Prism.PrismCyan, Modifier.weight(1f)) { onNavigate(TgkRoute.Overlays) }
-                QuickTile("Chat", Icons.Outlined.Forum, Prism.NeonLime, Modifier.weight(1f)) { onNavigate(TgkRoute.Chat) }
-                QuickTile("Multi", Icons.Outlined.Hub, Prism.NeonMint, Modifier.weight(1f)) { onNavigate(TgkRoute.Multistream) }
-                QuickTile("Videos", Icons.Outlined.Movie, Prism.SignalAmber, Modifier.weight(1f)) { onNavigate(TgkRoute.Recordings) }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickTile(TgkI18n.t("Scene edit", "Scene edit"), Icons.Outlined.ViewQuilt, Prism.PrismViolet, Modifier.weight(1f)) { onNavigate(TgkRoute.Scenes) }
+                    QuickTile(TgkI18n.t("Overlays", "Overlays"), Icons.Outlined.Layers, Prism.PrismCyan, Modifier.weight(1f)) { onNavigate(TgkRoute.Overlays) }
+                    QuickTile(TgkI18n.t("Audio", "Awaaz"), Icons.Outlined.GraphicEq, Prism.SignalAmber, Modifier.weight(1f)) { onNavigate(TgkRoute.Audio) }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickTile(TgkI18n.t("Chat", "Chat"), Icons.Outlined.Forum, Prism.NeonLime, Modifier.weight(1f)) { onNavigate(TgkRoute.Chat) }
+                    QuickTile(TgkI18n.t("Multi-stream", "Multi-stream"), Icons.Outlined.Hub, Prism.NeonMint, Modifier.weight(1f)) { onNavigate(TgkRoute.Multistream) }
+                    QuickTile(TgkI18n.t("Settings", "Settings"), Icons.Outlined.Settings, Prism.TextSecondary, Modifier.weight(1f)) { onNavigate(TgkRoute.Settings) }
+                }
             }
         }
 

@@ -805,11 +805,11 @@ export function analyzeAndroidProject(
         Boolean(normalizedFiles['feature-home/src/main/java/com/tgk/studio/feature/home/StudioHubAndProfileScreens.kt']) &&
         (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"HOME"') &&
         (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"LIVE"') &&
-        (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"STUDIO"') &&
-        (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"MEDIA"') &&
+        (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"Studio"') &&
+        (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"LIBRARY"') &&
         (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"Profile"'),
       detail:
-        'Verified 4-tab primary navigation (HOME, LIVE, STUDIO, MEDIA; Profile via Home avatar), upgraded Home Dashboard shortcuts (Camera/Screen/VTuber), 7-step BroadcastPrepWizardScreen, and docked Live Studio Chat & Camera controls.',
+        'Verified 3-tab primary navigation (HOME, LIVE, LIBRARY; Studio tools via Home tiles, Profile via Home avatar), upgraded Home Dashboard shortcuts (Camera/Screen/VTuber), 7-step BroadcastPrepWizardScreen, and docked Live Studio Chat & Camera controls.',
       category: 'Architecture',
     },
     {
