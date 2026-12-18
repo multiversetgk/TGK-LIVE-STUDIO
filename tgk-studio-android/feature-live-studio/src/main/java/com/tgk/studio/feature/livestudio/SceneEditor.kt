@@ -3,6 +3,25 @@ package com.tgk.studio.feature.livestudio
 import com.tgk.studio.core.i18n.TgkI18n
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.ScreenShare
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -250,42 +269,100 @@ private fun SourceRow(title: String, subtitle: String, onClick: () -> Unit) {
 
 @Composable
 private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, viewModel: LiveStudioViewModel) {
-    val small = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+    var renaming by remember { mutableStateOf<OverlayLayerModel?>(null) }
+    renaming?.let { target ->
+        var text by remember(target.id) { mutableStateOf(target.title) }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text(TgkI18n.t("Rename layer", "Layer ka naam badlo")) },
+            text = { OutlinedTextField(value = text, onValueChange = { text = it.take(42) }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val name = text.trim()
+                    if (name.isNotEmpty()) viewModel.updateOverlay(target.id) { it.copy(title = name) }
+                    renaming = null
+                }) { Text(TgkI18n.t("Save", "Save karo")) }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text(TgkI18n.t("Cancel", "Nahi")) } },
+        )
+    }
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // Front-most layer first, like Prism's Layers list.
         items(layers.asReversed(), key = { it.id }) { l ->
             val selected = l.id == selectedId
+            val isScreen = l.mediaType == OverlayMediaType.SCREEN
+            var menu by remember { mutableStateOf(false) }
             Column(
                 Modifier
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.medium)
                     .background(TgkPalette.SurfaceSubtle)
-                    .padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .border(1.dp, if (selected) TgkPalette.NeonCyan else Color.Transparent, MaterialTheme.shapes.medium)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
             ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { viewModel.selectOverlay(l.id) }, modifier = Modifier.weight(1f)) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { viewModel.selectOverlay(l.id) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        layerIcon(l.mediaType), null,
+                        tint = if (selected) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
+                        modifier = Modifier.padding(start = 8.dp).size(20.dp),
+                    )
+                    Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 6.dp)) {
                         Text(
-                            (if (l.locked) "[lock] " else "") + l.title,
+                            l.title,
                             color = if (selected) TgkPalette.NeonCyan else TgkPalette.TextPrimary,
-                            maxLines = 1,
-                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 1, fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            layerTypeName(l.mediaType),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TgkPalette.TextSecondary,
                         )
                     }
-                    Switch(checked = l.visible, onCheckedChange = { v -> viewModel.updateOverlay(l.id) { it.copy(visible = v) } })
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { viewModel.moveOverlayOrder(l.id, 1) }, contentPadding = small) { Text(TgkI18n.t("Up", "Upar")) }
-                    OutlinedButton(onClick = { viewModel.moveOverlayOrder(l.id, -1) }, contentPadding = small) { Text(TgkI18n.t("Down", "Neeche")) }
-                    OutlinedButton(onClick = { viewModel.updateOverlay(l.id) { it.copy(locked = !it.locked) } }, contentPadding = small) {
-                        Text(if (l.locked) TgkI18n.t("Unlock", "Khol do") else TgkI18n.t("Lock", "Lock karo"))
+                    IconButton(onClick = { viewModel.updateOverlay(l.id) { it.copy(visible = !it.visible) } }) {
+                        Icon(
+                            if (l.visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+                            TgkI18n.t("Show / hide", "Dikhao / chhupao"),
+                            tint = if (l.visible) TgkPalette.TextPrimary else TgkPalette.TextSecondary,
+                        )
                     }
-                    if (l.mediaType != com.tgk.studio.domain.studio.OverlayMediaType.SCREEN) {
-                        OutlinedButton(
-                            onClick = { viewModel.removeOverlay(l.id) },
-                            contentPadding = small,
-                            border = BorderStroke(1.dp, TgkPalette.SignalCritical),
-                        ) { Text(TgkI18n.t("Delete", "Hatao"), color = TgkPalette.SignalCritical) }
+                    IconButton(onClick = { viewModel.updateOverlay(l.id) { it.copy(locked = !it.locked) } }) {
+                        Icon(
+                            if (l.locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                            TgkI18n.t("Lock", "Lock"),
+                            tint = if (l.locked) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
+                        )
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }) {
+                            Icon(Icons.Outlined.MoreVert, TgkI18n.t("More", "Aur"), tint = TgkPalette.TextSecondary)
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(TgkI18n.t("Bring forward", "Upar lao")) },
+                                onClick = { menu = false; viewModel.moveOverlayOrder(l.id, 1) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(TgkI18n.t("Send back", "Neeche bhejo")) },
+                                onClick = { menu = false; viewModel.moveOverlayOrder(l.id, -1) },
+                            )
+                            if (!isScreen) {
+                                DropdownMenuItem(
+                                    text = { Text(TgkI18n.t("Rename", "Naam badlo")) },
+                                    onClick = { menu = false; renaming = l },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(TgkI18n.t("Duplicate", "Copy banao")) },
+                                    onClick = { menu = false; viewModel.selectOverlay(l.id); viewModel.duplicateSelectedOverlay() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(TgkI18n.t("Delete", "Hatao"), color = TgkPalette.SignalCritical) },
+                                    onClick = { menu = false; viewModel.removeOverlay(l.id) },
+                                )
+                            }
+                        }
                     }
                 }
                 if (selected) {
@@ -316,7 +393,24 @@ private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, vi
     }
 }
 
-/** Prism-style handles on the selected layer: X (delete) top-right, round handle bottom-right (resize + rotate). */
+private fun layerIcon(type: OverlayMediaType) = when (type) {
+    OverlayMediaType.TEXT -> Icons.Outlined.TextFields
+    OverlayMediaType.WEB -> Icons.Outlined.Language
+    OverlayMediaType.FACECAM -> Icons.Outlined.Videocam
+    OverlayMediaType.SCREEN -> Icons.Outlined.ScreenShare
+    else -> Icons.Outlined.Image
+}
+
+private fun layerTypeName(type: OverlayMediaType) = when (type) {
+    OverlayMediaType.TEXT -> TgkI18n.t("Text", "Text")
+    OverlayMediaType.LOGO -> TgkI18n.t("Logo", "Logo")
+    OverlayMediaType.IMAGE_PNG -> TgkI18n.t("Image", "Image")
+    OverlayMediaType.ANIMATED_GIF -> "GIF"
+    OverlayMediaType.WEB -> "Web"
+    OverlayMediaType.FACECAM -> "Facecam"
+    OverlayMediaType.SCREEN -> TgkI18n.t("Game screen", "Game screen")
+    else -> TgkI18n.t("Overlay", "Overlay")
+}
 @Composable
 private fun SelectionHandles(
     layer: OverlayLayerModel,
