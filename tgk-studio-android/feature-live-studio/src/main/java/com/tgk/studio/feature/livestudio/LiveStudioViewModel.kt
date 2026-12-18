@@ -473,6 +473,23 @@ class LiveStudioViewModel @Inject constructor(
         }
     }
 
+    /** Back camera is the default; the Stream Setup choice is remembered in the shared prefs. */
+    fun preferredCameraBack(): Boolean = gamePrefs.getString("setup_source", "BACK") != "FRONT"
+
+    /**
+     * Screen / Camera pill on the LIVE launcher. Switching to Screen first stops a running camera preview, so Android's
+     * screen-capture permission only appears when the person really starts (not while tapping the pill).
+     */
+    fun selectLauncherSource(source: VideoSourceKind) {
+        viewModelScope.launch {
+            val st = uiState.value
+            if (source == VideoSourceKind.SCREEN_CAPTURE && st.isMasterRunning && !st.isStreamingLive && !st.isRecording) {
+                previewController.stopPreviewCapture()
+            }
+            selectVideoSource(source)
+        }
+    }
+
     fun selectPreviewLayoutMode(mode: PreviewLayoutMode) {
         controls.update { it.copy(previewLayoutMode = mode) }
     }
