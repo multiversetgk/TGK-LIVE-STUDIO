@@ -1,7 +1,6 @@
 package com.tgk.studio.feature.settings.navigation
 
 import com.tgk.studio.core.i18n.TgkI18n
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -22,7 +20,22 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.tgk.studio.core.ui.navigation.StudioLayoutMode
 import com.tgk.studio.core.ui.navigation.TgkRoute
-import com.tgk.studio.core.ui.theme.TgkPalette
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import com.tgk.studio.core.i18n.TgkLanguage
+import com.tgk.studio.core.ui.components.PrismGlassCard
+import com.tgk.studio.core.ui.components.PrismPillChip
+import com.tgk.studio.core.ui.components.PrismToggleSwitch
+import com.tgk.studio.core.ui.settings.TgkSettings
+import com.tgk.studio.core.ui.theme.Prism
 import com.tgk.studio.feature.settings.accounts.AccountsSection
 import com.tgk.studio.feature.settings.overlay.OverlaySettingsSection
 
@@ -43,166 +56,148 @@ fun SettingsScreen(layoutMode: StudioLayoutMode, onNavigate: (TgkRoute) -> Unit 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(TgkPalette.Background)
+            .background(Prism.ObsidianBg)
             .padding(pad),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            val lang by TgkI18n.language.collectAsState()
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(TgkI18n.t("Language", "Bhasha (Language)"), style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
-                    Text(
-                        TgkI18n.t("Choose the app language. Hinglish = Hindi written in English letters.", "App ki bhasha chuno. Hinglish = Hindi English akshar me."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TgkPalette.TextSecondary,
-                    )
-                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        com.tgk.studio.core.i18n.TgkLanguage.entries.forEach { option ->
-                            val selected = option == lang
-                            androidx.compose.material3.OutlinedButton(
-                                onClick = {
-                                    if (!selected) {
-                                        com.tgk.studio.core.ui.settings.TgkSettings.setLanguage(ctx, option)
-                                        var c: android.content.Context? = ctx
-                                        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
-                                        (c as? android.app.Activity)?.recreate()
-                                    }
-                                },
-                                border = BorderStroke(1.dp, if (selected) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
-                            ) { Text(option.label, color = if (selected) TgkPalette.NeonCyan else TgkPalette.TextSecondary) }
-                        }
-                    }
-                }
-            }
+            Text(
+                text = TgkI18n.t("Settings", "Settings"),
+                style = MaterialTheme.typography.headlineMedium,
+                color = Prism.TextPrimary,
+                fontWeight = FontWeight.Bold,
+            )
         }
+
         item { AccountsSection() }
 
         item {
-            Text(
-                "GAME PANEL",
-                style = MaterialTheme.typography.labelMedium,
-                color = TgkPalette.TextMuted,
-                modifier = Modifier.padding(start = 4.dp, top = 6.dp),
-            )
+            val ctx = LocalContext.current
+            val lang by TgkI18n.language.collectAsState()
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(TgkI18n.t("Language", "Bhasha (Language)"), style = MaterialTheme.typography.titleSmall, color = Prism.TextPrimary)
+                    Text(
+                        TgkI18n.t("Choose the app language. Hinglish = Hindi written in English letters.", "App ki bhasha chuno. Hinglish = Hindi English akshar me."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Prism.TextSecondary,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TgkLanguage.entries.forEach { option ->
+                            val selected = option == lang
+                            PrismPillChip(
+                                label = option.label,
+                                selected = selected,
+                                onClick = {
+                                    if (!selected) {
+                                        TgkSettings.setLanguage(ctx, option)
+                                        var c: Context? = ctx
+                                        while (c is ContextWrapper && c !is Activity) c = c.baseContext
+                                        (c as? Activity)?.recreate()
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         }
+
+        item { SettingsSectionLabel(TgkI18n.t("LIVE", "LIVE")) }
+        item {
+            val ctx = LocalContext.current
+            var reconnect by remember { mutableStateOf(TgkSettings.autoReconnect(ctx)) }
+            var confirm by remember { mutableStateOf(TgkSettings.confirmStop(ctx)) }
+            var awake by remember { mutableStateOf(TgkSettings.keepScreenOn(ctx)) }
+            var chatOnGame by remember { mutableStateOf(TgkSettings.chatOnGame(ctx)) }
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    SettingsSwitchRow(
+                        TgkI18n.t("Auto reconnect", "Auto reconnect"),
+                        TgkI18n.t("If the net drops, a login live reconnects by itself (applies from the next live)", "Net ruke to login se live apne aap dobara judti hai (agli live se lagega)"),
+                        reconnect,
+                    ) { reconnect = it; TgkSettings.setAutoReconnect(ctx, it) }
+                    SettingsSwitchRow(
+                        TgkI18n.t("Ask before ending", "Band karne se pehle poochho"),
+                        TgkI18n.t("Asks \"End the live?\" when you tap End", "End dabane par \"Live band karein?\" puchta hai"),
+                        confirm,
+                    ) { confirm = it; TgkSettings.setConfirmStop(ctx, it) }
+                    SettingsSwitchRow(
+                        TgkI18n.t("Keep screen on", "Screen on rakho"),
+                        TgkI18n.t("The phone screen stays on while the Live tab is open", "Live tab khula ho to phone ki screen band nahi hoti"),
+                        awake,
+                    ) { awake = it; TgkSettings.setKeepScreenOn(ctx, it) }
+                    SettingsSwitchRow(
+                        TgkI18n.t("Show chat over the game", "Game par chat dikhao"),
+                        TgkI18n.t("Viewers' chat shows faintly over the game during live (needs the floating panel permission). With Entire screen capture it also appears in the stream; with Single app capture it does not", "Live me viewers ki chat game ke upar halki si dikhti hai (floating panel wali permission chahiye). Poori screen capture me ye stream me bhi dikhegi, Single app capture me nahi"),
+                        chatOnGame,
+                    ) { chatOnGame = it; TgkSettings.setChatOnGame(ctx, it) }
+                }
+            }
+        }
+
+        item { SettingsSectionLabel(TgkI18n.t("GAME PANEL", "GAME PANEL")) }
         item { OverlaySettingsSection() }
 
-        item {
-            Text(
-                "LIVE",
-                style = MaterialTheme.typography.labelMedium,
-                color = TgkPalette.TextMuted,
-                modifier = Modifier.padding(start = 4.dp, top = 6.dp),
-            )
-        }
-        item {
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            var reconnect by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.autoReconnect(ctx)) }
-            var confirm by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.confirmStop(ctx)) }
-            var awake by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.keepScreenOn(ctx)) }
-            var chatOnGame by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.chatOnGame(ctx)) }
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    @androidx.compose.runtime.Composable
-                    fun switchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-                        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(title, style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
-                                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TgkPalette.TextSecondary)
-                            }
-                            androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
-                        }
-                    }
-                    switchRow("Auto reconnect", TgkI18n.t("If the net drops, a login live reconnects by itself (applies from the next live)", "Net ruke to login se live apne aap dobara judti hai (agli live se lagega)"), reconnect) {
-                        reconnect = it; com.tgk.studio.core.ui.settings.TgkSettings.setAutoReconnect(ctx, it)
-                    }
-                    switchRow("Band karne se pehle poochho", TgkI18n.t("Asks \"End the live?\" when you tap End", "End dabane par \"Live band karein?\" puchta hai"), confirm) {
-                        confirm = it; com.tgk.studio.core.ui.settings.TgkSettings.setConfirmStop(ctx, it)
-                    }
-                    switchRow("Screen on rakho", TgkI18n.t("The phone screen stays on while the Live tab is open", "Live tab khula ho to phone ki screen band nahi hoti"), awake) {
-                        awake = it; com.tgk.studio.core.ui.settings.TgkSettings.setKeepScreenOn(ctx, it)
-                    }
-                    switchRow(TgkI18n.t("Show chat over the game", "Game par chat dikhao"), TgkI18n.t("Viewers' chat shows faintly over the game during live (needs the floating panel permission). With Entire screen capture it also appears in the stream; with Single app capture it does not", "Live me viewers ki chat game ke upar halki si dikhti hai (floating panel wali permission chahiye). Poori screen capture me ye stream me bhi dikhegi, Single app capture me nahi"), chatOnGame) {
-                        chatOnGame = it; com.tgk.studio.core.ui.settings.TgkSettings.setChatOnGame(ctx, it)
-                    }
-                }
-            }
-        }
-
-        item {
-            Text(
-                "MORE",
-                style = MaterialTheme.typography.labelMedium,
-                color = TgkPalette.TextMuted,
-                modifier = Modifier.padding(start = 4.dp, top = 6.dp),
-            )
-        }
+        item { SettingsSectionLabel(TgkI18n.t("MORE", "AUR")) }
         listOf(
-            Triple("Creator Hub", "Templates, overlays aur creator tools", TgkRoute.CreatorHub),
-            Triple("Analytics", "Bitrate, dropped frames, battery", TgkRoute.Analytics),
-            Triple("Multi-Stream (stream key se)", "Custom RTMP ya manual stream key destinations", TgkRoute.Multistream),
+            Triple(TgkI18n.t("Creator Hub", "Creator Hub"), TgkI18n.t("Templates, overlays and creator tools", "Templates, overlays aur creator tools"), TgkRoute.CreatorHub),
+            Triple(TgkI18n.t("Analytics", "Analytics"), TgkI18n.t("Bitrate, dropped frames, battery", "Bitrate, dropped frames, battery"), TgkRoute.Analytics),
+            Triple(TgkI18n.t("Multi-stream (stream key)", "Multi-stream (stream key se)"), TgkI18n.t("Custom RTMP or manual stream key outputs", "Custom RTMP ya manual stream key destinations"), TgkRoute.Multistream),
         ).forEach { (title, subtitle, route) ->
             item {
-                Surface(
-                    onClick = { onNavigate(route) },
-                    color = TgkPalette.SurfacePanel,
-                    border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    androidx.compose.foundation.layout.Row(
+                PrismGlassCard(modifier = Modifier.fillMaxWidth().clickable { onNavigate(route) }) {
+                    Row(
                         modifier = Modifier.padding(16.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(title, style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
-                            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TgkPalette.TextSecondary)
+                            Text(title, style = MaterialTheme.typography.titleSmall, color = Prism.TextPrimary)
+                            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Prism.TextSecondary)
                         }
-                        Text(">", color = TgkPalette.TextMuted)
+                        Text("›", color = Prism.NeonLime, style = MaterialTheme.typography.titleLarge)
                     }
                 }
             }
         }
 
+        item { SettingsSectionLabel(TgkI18n.t("ABOUT", "ABOUT")) }
         item {
-            Text(
-                "ABOUT",
-                style = MaterialTheme.typography.labelMedium,
-                color = TgkPalette.TextMuted,
-                modifier = Modifier.padding(start = 4.dp, top = 6.dp),
-            )
-        }
-        item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text("TGK Live Studio", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
+                    Text("TGK Live Studio", style = MaterialTheme.typography.titleSmall, color = Prism.TextPrimary)
                     Text(
                         TgkI18n.t("Stream keys and login tokens stay encrypted in this phone's secure storage only and never appear in logs.", "Stream keys aur login tokens sirf is phone ke secure storage me encrypted rehte hain, logs me kabhi nahi aate."),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TgkPalette.TextSecondary,
+                        color = Prism.TextSecondary,
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsSectionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = Prism.TextSecondary,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+    )
+}
+
+@Composable
+private fun SettingsSwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Prism.TextPrimary)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Prism.TextSecondary)
+        }
+        PrismToggleSwitch(checked = checked, onCheckedChange = onChange)
     }
 }
