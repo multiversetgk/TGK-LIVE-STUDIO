@@ -56,12 +56,11 @@ import com.tgk.studio.feature.video.navigation.videoScreen
  */
 private val StudioNavigationItems = listOf(
     StudioNavItem(TgkRoute.Home, "HOME", Icons.Outlined.Home, isPrimaryBar = true),
-    StudioNavItem(TgkRoute.LivePreparation, "LIVE", Icons.Outlined.Videocam, isPrimaryBar = true),
+    StudioNavItem(TgkRoute.LiveStudio, "LIVE", Icons.Outlined.Videocam, isPrimaryBar = true),
     StudioNavItem(TgkRoute.StudioHub, "STUDIO", Icons.Outlined.Tune, isPrimaryBar = true),
     StudioNavItem(TgkRoute.Recordings, "MEDIA", Icons.Outlined.Movie, isPrimaryBar = true),
     StudioNavItem(TgkRoute.Profile, "Profile", Icons.Outlined.Person),
     // Direct studio tool shortcuts for expanded tablet permanent drawer
-    StudioNavItem(TgkRoute.LiveStudio, "Live Console", Icons.Outlined.Videocam),
     StudioNavItem(TgkRoute.GamingScreencast, "Gaming Screencast", Icons.Outlined.Videocam),
     StudioNavItem(TgkRoute.Multistream, "Multi-Stream", Icons.Outlined.Hub),
     StudioNavItem(TgkRoute.Audio, "Audio Studio", Icons.Outlined.GraphicEq),
@@ -76,7 +75,7 @@ private val StudioNavigationItems = listOf(
 
 private fun resolvePrimaryTabRoute(route: TgkRoute): TgkRoute = when (route) {
     TgkRoute.Home -> TgkRoute.Home
-    TgkRoute.LivePreparation, TgkRoute.StreamSetup, TgkRoute.StreamEnded, TgkRoute.LiveStudio, TgkRoute.GamingScreencast -> TgkRoute.LivePreparation
+    TgkRoute.LivePreparation, TgkRoute.StreamSetup, TgkRoute.StreamEnded, TgkRoute.LiveStudio, TgkRoute.GamingScreencast -> TgkRoute.LiveStudio
     TgkRoute.StudioHub,
     TgkRoute.Multistream,
     TgkRoute.Audio,
