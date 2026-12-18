@@ -9,11 +9,11 @@ import androidx.compose.ui.graphics.Color
  */
 object TgkPalette {
     // Unified TGK 5.0 midnight obsidian canvas & glass card surfaces
-    val Background = Color(0xFF08090F)
-    val SurfacePanel = Color(0xFF11131E)
-    val SurfaceElevated = Color(0xFF181B2C)
-    val SurfaceSubtle = Color(0xFF0B0D16)
-    val BorderHairline = Color(0xFF23263A)
+    val Background = Color(0xFF08090D)
+    val SurfacePanel = Color(0xFF14161F)
+    val SurfaceElevated = Color(0xFF1B1E2A)
+    val SurfaceSubtle = Color(0xFF0F1119)
+    val BorderHairline = Color(0xFF2A2E3F)
 
     // Unified TGK 5.0 brand accents (purple-magenta gradient, cyan X accent, coral-red CTA)
     val NeonCyan = Color(0xFF22D3EE)
@@ -29,7 +29,7 @@ object TgkPalette {
 
     // Text hierarchy
     val TextPrimary = Color(0xFFF8FAFC)
-    val TextSecondary = Color(0xFF94A3B8)
+    val TextSecondary = Color(0xFF9CA3B5)
     val TextMuted = Color(0xFF64748B)
 
     // Semantic broadcast telemetry colors (always paired with explicit text labels)

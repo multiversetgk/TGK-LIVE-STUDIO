@@ -196,7 +196,7 @@ fun TgkAdaptiveScaffold(
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = colors.neonCyan,
                                         selectedTextColor = colors.neonCyan,
-                                        indicatorColor = colors.elevatedSurface,
+                                        indicatorColor = colors.neonCyan.copy(alpha = 0.14f),
                                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     ),
