@@ -133,4 +133,19 @@ class StudioCompositionServicesTest {
         service.removeLayer("ov-x")
         assertThat(service.canRedo.value).isFalse()
     }
+
+    @Test
+    fun `any layer including the game screen can be moved in front of or behind any other`() {
+        val service = StudioOverlayService()
+        service.addLayer(OverlayLayerModel(id = "ov-bg", title = "BG", mediaType = OverlayMediaType.IMAGE_PNG))
+        // The new layer is on top; send it all the way behind the game screen.
+        repeat(10) { service.moveLayerOrder("ov-bg", -1) }
+        val ids = service.layers.value.map { it.id }
+        assertThat(ids.first()).isEqualTo("ov-bg")
+        assertThat(ids.indexOf("ov-bg")).isLessThan(ids.indexOf(SCREEN_LAYER_ID))
+
+        // And the game screen can be raised above the logo again.
+        repeat(10) { service.moveLayerOrder(SCREEN_LAYER_ID, 1) }
+        assertThat(service.layers.value.last().id).isEqualTo(SCREEN_LAYER_ID)
+    }
 }
