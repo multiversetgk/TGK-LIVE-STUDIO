@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.tgk.studio.core.ui.components.PrismGlassCard
 
 data class VideoStudioUiState(
     val sourceSelection: VideoSourceKind = VideoSourceKind.CAMERA_FRONT,
@@ -146,12 +147,7 @@ fun VideoStudioScreen(
         }
 
         item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Capture Source", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -176,12 +172,7 @@ fun VideoStudioScreen(
         }
 
         item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "Encoder Profile (${ui.resolutionLabel} · ${ui.fps} FPS · ${ui.bitrateKbps} kbps)",

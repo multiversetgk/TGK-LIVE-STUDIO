@@ -47,6 +47,7 @@ import com.tgk.studio.domain.studio.BroadcastStreamingMode
 import com.tgk.studio.domain.ux.EasyAutoRecommendationEngine
 import com.tgk.studio.domain.ux.EasyStreamSetupStep
 import com.tgk.studio.domain.ux.StudioExperienceMode
+import com.tgk.studio.core.ui.components.PrismGlassCard
 
 @Composable
 fun BroadcastPrepWizardScreen(
@@ -74,12 +75,7 @@ fun BroadcastPrepWizardScreen(
     ) {
         // Wizard Progress Header with Easy / Pro Switch & One-Tap Auto Quality
         item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -169,12 +165,7 @@ fun BroadcastPrepWizardScreen(
 
         // Active Step Body
         item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
