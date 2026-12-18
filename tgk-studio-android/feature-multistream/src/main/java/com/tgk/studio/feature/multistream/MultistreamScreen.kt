@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,10 +16,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -38,6 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tgk.studio.core.ui.navigation.StudioLayoutMode
+import com.tgk.studio.core.ui.components.PrismBadge
+import com.tgk.studio.core.ui.components.PrismGlassCard
+import com.tgk.studio.core.ui.components.PrismPillChip
+import com.tgk.studio.core.ui.components.PrismPrimaryButton
+import com.tgk.studio.core.ui.theme.Prism
 import com.tgk.studio.core.ui.theme.TgkPalette
 import com.tgk.studio.domain.multioutput.AdaptiveQualitySuggestion
 import com.tgk.studio.domain.multioutput.DestinationPlatform
@@ -69,7 +77,7 @@ fun MultistreamScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(TgkPalette.Background)
+            .background(Prism.ObsidianBg)
             .padding(horizontal = horizontalPadding, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -89,15 +97,7 @@ fun MultistreamScreen(
         if (notice != null) {
             item {
                 val activeNotice = checkNotNull(notice)
-                Surface(
-                    color = if (activeNotice.isError) TgkPalette.SurfaceElevated else TgkPalette.SurfacePanel,
-                    border = BorderStroke(
-                        1.dp,
-                        if (activeNotice.isError) TgkPalette.SignalCritical else TgkPalette.NeonCyan,
-                    ),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                PrismGlassCard(modifier = Modifier.fillMaxWidth(), isHighlighted = !activeNotice.isError) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -108,11 +108,11 @@ fun MultistreamScreen(
                         Text(
                             text = activeNotice.message,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TgkPalette.TextPrimary,
+                            color = if (activeNotice.isError) Prism.BroadcastCrimson else Prism.TextPrimary,
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = viewModel::dismissNotice) {
-                            Text(TgkI18n.t("Dismiss", "Band karo"), color = TgkPalette.NeonCyan)
+                            Text(TgkI18n.t("Dismiss", "Band karo"), color = Prism.NeonLime)
                         }
                     }
                 }
@@ -139,23 +139,21 @@ fun MultistreamScreen(
 
         if (snapshot.destinations.isEmpty()) {
             item {
-                Surface(
-                    color = TgkPalette.SurfacePanel,
-                    border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text(
-                            text = TgkI18n.t("No Streaming Destinations Configured", "Koi streaming destination set nahi hai"),
+                            text = TgkI18n.t("No outputs yet", "Abhi koi output nahi hai"),
                             style = MaterialTheme.typography.titleMedium,
-                            color = TgkPalette.TextPrimary,
+                            color = Prism.TextPrimary,
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = TgkI18n.t("Add multiple YouTube channels, Facebook Live Pages, or custom RTMP/RTMPS servers. Compatible profiles share a single hardware MediaCodec pipeline automatically.", "Kai YouTube channel, Facebook Live Page ya custom RTMP/RTMPS server jodo. Compatible profiles ek hi hardware encoder share karte hain."),
+                            text = TgkI18n.t(
+                                "Add YouTube, Facebook or any RTMP/RTMPS server. Compatible outputs share one hardware encoder automatically.",
+                                "YouTube, Facebook ya koi bhi RTMP/RTMPS server jodo. Compatible outputs ek hi hardware encoder share karte hain.",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = TgkPalette.TextSecondary,
+                            color = Prism.TextSecondary,
                         )
                     }
                 }
@@ -227,7 +225,7 @@ private fun MultistreamHeaderToolbar(
     onStartAllSelected: () -> Unit,
     onStopAll: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -235,69 +233,57 @@ private fun MultistreamHeaderToolbar(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Dynamic Multi-Output Engine",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = TgkPalette.TextPrimary,
+                    text = TgkI18n.t("Multi-stream", "Multi-stream"),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = Prism.TextPrimary,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = if (isMasterCaptureActive) {
-                        "Master Capture Active · $activeOutputCount output(s) live"
+                        TgkI18n.t("Capture running · $activeOutputCount output(s) live", "Capture chal raha hai · $activeOutputCount output live")
                     } else {
-                        "Single master capture · Shared packet fan-out for compatible profiles"
+                        TgkI18n.t("One capture, many platforms", "Ek capture, kai platforms")
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (isMasterCaptureActive) TgkPalette.SignalNominal else TgkPalette.TextSecondary,
+                    color = if (isMasterCaptureActive) Prism.NeonMint else Prism.TextSecondary,
                 )
             }
-
-            Button(
-                onClick = onAddDestination,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = TgkPalette.NeonCyan,
-                    contentColor = TgkPalette.OnNeonCyan,
-                ),
-            ) {
-                Text(TgkI18n.t("Add Output", "Output jodo"))
+            if (activeOutputCount > 0) {
+                PrismBadge(text = "LIVE $activeOutputCount", dot = Prism.BroadcastCrimson)
             }
         }
 
+        PrismPrimaryButton(
+            text = TgkI18n.t("+ Add output", "+ Output jodo"),
+            onClick = onAddDestination,
+        )
+
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Button(
-                onClick = onStartAllSelected,
-                enabled = selectedCount > 0,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = TgkPalette.ElectricBlue,
-                    contentColor = TgkPalette.OnElectricBlue,
-                ),
-            ) {
-                Text(TgkI18n.t("Start Selected ($selectedCount)", "Chune hue shuru karo ($selectedCount)"))
-            }
-
-            OutlinedButton(
+            PrismPillChip(
+                label = TgkI18n.t("Start selected ($selectedCount)", "Chune hue shuru ($selectedCount)"),
+                selected = selectedCount > 0,
+                onClick = { if (selectedCount > 0) onStartAllSelected() },
+            )
+            PrismPillChip(
+                label = TgkI18n.t("Dual 16:9 + 9:16", "Dual 16:9 + 9:16"),
+                selected = false,
                 onClick = onAddDual,
-                border = BorderStroke(1.dp, TgkPalette.NeonCyan),
-            ) {
-                Text(TgkI18n.t("Dual Live 16:9 + 9:16", "Dual Live 16:9 + 9:16"), color = TgkPalette.NeonCyan)
-            }
-
-            OutlinedButton(
+            )
+            PrismPillChip(
+                label = TgkI18n.t("Record MP4", "MP4 record"),
+                selected = false,
                 onClick = onAddLocalRecording,
-                border = BorderStroke(1.dp, TgkPalette.ElectricBlue),
-            ) {
-                Text(TgkI18n.t("Local MP4 Record", "Phone me MP4 record"), color = TgkPalette.ElectricBlue)
-            }
-
-            OutlinedButton(
-                onClick = onStopAll,
-                enabled = activeOutputCount > 0 || isMasterCaptureActive,
-                border = BorderStroke(1.dp, TgkPalette.SignalCritical),
-            ) {
-                Text(TgkI18n.t("Stop All", "Sab band karo"), color = TgkPalette.SignalCritical)
-            }
+            )
+            PrismPillChip(
+                label = TgkI18n.t("Stop all", "Sab band"),
+                selected = false,
+                onClick = { if (activeOutputCount > 0 || isMasterCaptureActive) onStopAll() },
+            )
         }
     }
 }
@@ -309,82 +295,66 @@ private fun HardwareCapacityBar(
     landscapeSceneId: String?,
     portraitSceneId: String?,
 ) {
+    var showDetails by remember { mutableStateOf(false) }
     val capacityColor = when (capacity.capacityLevel) {
-        DynamicCapacityLevel.OPTIMAL -> TgkPalette.SignalNominal
-        DynamicCapacityLevel.MODERATE -> TgkPalette.NeonCyan
-        DynamicCapacityLevel.HIGH_LOAD -> TgkPalette.SignalWarning
-        DynamicCapacityLevel.OVERLOADED -> TgkPalette.SignalCritical
+        DynamicCapacityLevel.OPTIMAL -> Prism.NeonMint
+        DynamicCapacityLevel.MODERATE -> Prism.NeonLime
+        DynamicCapacityLevel.HIGH_LOAD -> Prism.SignalAmber
+        DynamicCapacityLevel.OVERLOADED -> Prism.BroadcastCrimson
     }
-    Surface(
-        color = TgkPalette.SurfacePanel,
-        border = BorderStroke(
-            1.dp,
-            if (capacity.overloadWarning != null || capacity.capacityLevel == DynamicCapacityLevel.OVERLOADED) {
-                capacityColor
-            } else {
-                TgkPalette.BorderHairline
-            },
-        ),
-        shape = MaterialTheme.shapes.medium,
+    val capacityLabel = when (capacity.capacityLevel) {
+        DynamicCapacityLevel.OPTIMAL -> TgkI18n.t("PHONE LOAD · OK", "PHONE LOAD · THEEK")
+        DynamicCapacityLevel.MODERATE -> TgkI18n.t("PHONE LOAD · MEDIUM", "PHONE LOAD · MEDIUM")
+        DynamicCapacityLevel.HIGH_LOAD -> TgkI18n.t("PHONE LOAD · HIGH", "PHONE LOAD · ZYADA")
+        DynamicCapacityLevel.OVERLOADED -> TgkI18n.t("PHONE LOAD · OVERLOAD", "PHONE LOAD · OVERLOAD")
+    }
+    PrismGlassCard(
         modifier = Modifier.fillMaxWidth(),
+        isHighlighted = capacity.overloadWarning != null || capacity.capacityLevel == DynamicCapacityLevel.OVERLOADED,
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "Dynamic Capacity · ${capacity.capacityLevel.name}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = capacityColor,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "Thermal: ${capacity.thermalHeadroomPercent}% · Dropped: ${capacity.totalDroppedFrames}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (capacity.totalDroppedFrames > 0L) TgkPalette.SignalWarning else TgkPalette.TextSecondary,
-                )
+                PrismBadge(text = capacityLabel, dot = capacityColor)
+                TextButton(onClick = { showDetails = !showDetails }) {
+                    Text(
+                        if (showDetails) TgkI18n.t("Hide", "Chhupao") else TgkI18n.t("Details", "Details"),
+                        color = Prism.TextSecondary,
+                    )
+                }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "HW Encoders: ${capacity.activeHardwareVideoEncoders} / ${capacity.maxHardwareVideoEncoders} (${capacity.encoderUtilizationPercent}%)",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (capacity.isHardwareEncoderLimitReached) TgkPalette.SignalWarning else TgkPalette.NeonCyan,
-                )
-                Text(
-                    text = "Pipelines: $sharedPipelineCount",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TgkPalette.AccentPurple,
-                )
-                Text(
-                    text = "Uplink: ${capacity.aggregateMeasuredBandwidthBps / 1000} / ${capacity.estimatedUploadBandwidthBps / 1000} kbps",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TgkPalette.TextSecondary,
-                )
-            }
-
-            if (landscapeSceneId != null || portraitSceneId != null) {
-                Text(
-                    text = "Scenes · 16:9 ${landscapeSceneId ?: "Default"} · 9:16 ${portraitSceneId ?: "Default"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TgkPalette.TextSecondary,
-                )
-            }
+            Text(
+                text = "HW encoders ${capacity.activeHardwareVideoEncoders}/${capacity.maxHardwareVideoEncoders}  ·  " +
+                    "Uplink ${capacity.aggregateMeasuredBandwidthBps / 1000}/${capacity.estimatedUploadBandwidthBps / 1000} kbps",
+                style = MaterialTheme.typography.bodySmall.merge(Prism.Tabular),
+                color = if (capacity.isHardwareEncoderLimitReached) Prism.SignalAmber else Prism.TextPrimary,
+            )
 
             capacity.overloadWarning?.let { warning ->
+                Text(text = warning, style = MaterialTheme.typography.bodySmall, color = capacityColor)
+            }
+
+            if (showDetails) {
                 Text(
-                    text = warning,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = capacityColor,
+                    text = "Thermal ${capacity.thermalHeadroomPercent}%  ·  Dropped ${capacity.totalDroppedFrames}  ·  " +
+                        "Pipelines $sharedPipelineCount  ·  Encoder ${capacity.encoderUtilizationPercent}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (capacity.totalDroppedFrames > 0L) Prism.SignalAmber else Prism.TextSecondary,
                 )
+                if (landscapeSceneId != null || portraitSceneId != null) {
+                    Text(
+                        text = "Scenes · 16:9 ${landscapeSceneId ?: "Default"} · 9:16 ${portraitSceneId ?: "Default"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Prism.TextSecondary,
+                    )
+                }
             }
         }
     }
@@ -395,17 +365,12 @@ private fun AdaptiveSuggestionCard(
     suggestion: AdaptiveQualitySuggestion,
     onApply: () -> Unit,
 ) {
-    val borderColor = when (suggestion.severity) {
-        SuggestionSeverity.CRITICAL -> TgkPalette.SignalCritical
-        SuggestionSeverity.WARNING -> TgkPalette.SignalWarning
-        SuggestionSeverity.INFO -> TgkPalette.AccentPurple
+    val accent = when (suggestion.severity) {
+        SuggestionSeverity.CRITICAL -> Prism.BroadcastCrimson
+        SuggestionSeverity.WARNING -> Prism.SignalAmber
+        SuggestionSeverity.INFO -> Prism.PrismViolet
     }
-    Surface(
-        color = TgkPalette.SurfaceElevated,
-        border = BorderStroke(1.dp, borderColor),
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -415,19 +380,20 @@ private fun AdaptiveSuggestionCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Adaptive Quality · ${suggestion.reasonCode}",
+                    text = TgkI18n.t("Quality tip", "Quality tip"),
                     style = MaterialTheme.typography.labelSmall,
-                    color = borderColor,
+                    color = accent,
+                    fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = suggestion.message,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TgkPalette.TextPrimary,
+                    color = Prism.TextPrimary,
                 )
             }
             if (suggestion.recommendedProfile != null && suggestion.targetOutputId != null) {
                 TextButton(onClick = onApply) {
-                    Text(TgkI18n.t("Apply", "Lagao"), color = TgkPalette.NeonCyan)
+                    Text(TgkI18n.t("Apply", "Lagao"), color = Prism.NeonLime, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -447,7 +413,7 @@ private fun DestinationOutputCard(
     onRemove: () -> Unit,
 ) {
     val statusLabel = when (status) {
-        OutputConnectionStatus.Idle -> "DISCONNECTED"
+        OutputConnectionStatus.Idle -> TgkI18n.t("READY", "READY")
         is OutputConnectionStatus.Starting -> "STARTING"
         is OutputConnectionStatus.Connecting -> "CONNECTING (${status.attempt})"
         is OutputConnectionStatus.Live -> "LIVE"
@@ -458,24 +424,23 @@ private fun DestinationOutputCard(
     }
 
     val statusColor = when (status) {
-        is OutputConnectionStatus.Live -> TgkPalette.SignalLive
+        is OutputConnectionStatus.Live -> Prism.BroadcastCrimson
         is OutputConnectionStatus.Connecting,
         is OutputConnectionStatus.Starting,
-        is OutputConnectionStatus.Reconnecting -> TgkPalette.SignalWarning
-        is OutputConnectionStatus.Failed -> TgkPalette.SignalCritical
-        is OutputConnectionStatus.Ended -> TgkPalette.AccentPurple
-        else -> TgkPalette.TextMuted
+        is OutputConnectionStatus.Reconnecting -> Prism.SignalAmber
+        is OutputConnectionStatus.Failed -> Prism.BroadcastCrimson
+        is OutputConnectionStatus.Ended -> Prism.PrismViolet
+        else -> Prism.TextSecondary
     }
+    val pillShape = RoundedCornerShape(50)
 
-    Surface(
-        color = TgkPalette.SurfacePanel,
-        border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-        shape = MaterialTheme.shapes.medium,
+    PrismGlassCard(
         modifier = Modifier.fillMaxWidth(),
+        isHighlighted = status is OutputConnectionStatus.Live,
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -489,132 +454,139 @@ private fun DestinationOutputCard(
                     Checkbox(
                         checked = config.selectedForBatchStart,
                         onCheckedChange = onToggleSelect,
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = Prism.NeonLime,
+                            checkmarkColor = Prism.ObsidianBg,
+                            uncheckedColor = Prism.TextSecondary,
+                        ),
                     )
                     Column {
                         Text(
                             text = config.displayName,
                             style = MaterialTheme.typography.titleMedium,
-                            color = TgkPalette.TextPrimary,
+                            color = Prism.TextPrimary,
+                            maxLines = 1,
                         )
                         Text(
-                            text = "${config.platform.name} (${config.accountOrPageId}) · ${config.profile.orientation.name} · " +
-                                "${config.profile.resolution.width}x${config.profile.resolution.height} @ " +
+                            text = "${config.platform.name} · ${config.profile.orientation.name} · " +
+                                "${config.profile.resolution.width}x${config.profile.resolution.height} · " +
                                 "${config.profile.fps}fps · ${config.profile.videoBitrateBps / 1000} kbps",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TgkPalette.TextSecondary,
+                            style = MaterialTheme.typography.labelSmall.merge(Prism.Tabular),
+                            color = Prism.TextSecondary,
                         )
                     }
                 }
-                Text(
-                    text = statusLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = statusColor,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                PrismBadge(text = statusLabel, dot = statusColor)
             }
 
             if (status is OutputConnectionStatus.Live) {
                 val sinceLastPacketMs = System.currentTimeMillis() - telemetry.lastPacketAtEpochMs
                 val (healthText, healthColor) = when {
                     telemetry.videoPacketsSent == 0L && telemetry.audioPacketsSent > 0L ->
-                        TgkI18n.t("No video frames are going out (audio only). Check the camera/screen source.", "Video frames nahi ja rahe (sirf audio). Camera/screen source check karo.") to TgkPalette.SignalCritical
+                        TgkI18n.t("No video frames are going out (audio only). Check the camera/screen source.", "Video frames nahi ja rahe (sirf audio). Camera/screen source check karo.") to Prism.BroadcastCrimson
                     telemetry.lastPacketAtEpochMs > 0L && sinceLastPacketMs > 5_000L ->
-                        TgkI18n.t("Data stalled (nothing sent for ${sinceLastPacketMs / 1000}s).", "Data ruk gaya (${sinceLastPacketMs / 1000}s se kuch nahi gaya).") to TgkPalette.SignalCritical
+                        TgkI18n.t("Data stalled (nothing sent for ${sinceLastPacketMs / 1000}s).", "Data ruk gaya (${sinceLastPacketMs / 1000}s se kuch nahi gaya).") to Prism.BroadcastCrimson
                     telemetry.videoPacketsSent > 0L && telemetry.currentBandwidthBps < 300_000L ->
-                        TgkI18n.t("Video is going out but the bitrate is low (the scene may be static).", "Video ja raha hai par bitrate kam hai (scene static ho sakta hai).") to TgkPalette.SignalWarning
+                        TgkI18n.t("Video is going out but the bitrate is low (the scene may be static).", "Video ja raha hai par bitrate kam hai (scene static ho sakta hai).") to Prism.SignalAmber
                     telemetry.videoPacketsSent > 0L ->
-                        TgkI18n.t("Stream is running: the platform is receiving data.", "Stream chal rahi hai: platform ko data mil raha hai.") to TgkPalette.SignalNominal
-                    else -> TgkI18n.t("Starting to send data…", "Data bhejna shuru ho raha hai…") to TgkPalette.TextSecondary
+                        TgkI18n.t("Stream is running: the platform is receiving data.", "Stream chal rahi hai: platform ko data mil raha hai.") to Prism.NeonMint
+                    else -> TgkI18n.t("Starting to send data…", "Data bhejna shuru ho raha hai…") to Prism.TextSecondary
                 }
-                Text(
-                    text = "Video: ${telemetry.videoPacketsSent} frames · Audio: ${telemetry.audioPacketsSent} · " +
-                        "Sent: ${"%.1f".format(telemetry.totalBytesSent / 1_048_576.0)} MB",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TgkPalette.TextSecondary,
-                )
                 Text(text = healthText, style = MaterialTheme.typography.labelMedium, color = healthColor)
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = TgkI18n.t("Bandwidth: ${telemetry.currentBandwidthBps / 1000} kbps", "Bandwidth: ${telemetry.currentBandwidthBps / 1000} kbps"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TgkPalette.TextSecondary,
-                )
-                Text(
-                    text = TgkI18n.t("Dropped: ${telemetry.droppedFrames} (${"%.1f".format(telemetry.dropRatePercent)}%)", "Gire frames: ${telemetry.droppedFrames} (${"%.1f".format(telemetry.dropRatePercent)}%)"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (telemetry.droppedFrames > 0) TgkPalette.SignalWarning else TgkPalette.TextSecondary,
-                )
-                Text(
-                    text = if (sharedSubscriberCount > 1) {
-                        "Shared Encoder ($sharedSubscriberCount outputs)"
-                    } else {
-                        telemetry.encoderName ?: "Standby"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (sharedSubscriberCount > 1) TgkPalette.NeonCyan else TgkPalette.TextMuted,
-                )
+            if (status is OutputConnectionStatus.Live || telemetry.droppedFrames > 0 || sharedSubscriberCount > 1) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "${telemetry.currentBandwidthBps / 1000} kbps",
+                        style = MaterialTheme.typography.bodySmall.merge(Prism.Tabular),
+                        color = Prism.TextPrimary,
+                    )
+                    Text(
+                        text = TgkI18n.t(
+                            "Dropped ${telemetry.droppedFrames} (${"%.1f".format(telemetry.dropRatePercent)}%)",
+                            "Gire frames ${telemetry.droppedFrames} (${"%.1f".format(telemetry.dropRatePercent)}%)",
+                        ),
+                        style = MaterialTheme.typography.bodySmall.merge(Prism.Tabular),
+                        color = if (telemetry.droppedFrames > 0) Prism.SignalAmber else Prism.TextSecondary,
+                    )
+                    Text(
+                        text = if (sharedSubscriberCount > 1) {
+                            "Shared encoder ×$sharedSubscriberCount"
+                        } else {
+                            telemetry.encoderName ?: "Standby"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (sharedSubscriberCount > 1) Prism.NeonLime else Prism.TextSecondary,
+                    )
+                }
             }
 
             if (status is OutputConnectionStatus.Failed) {
                 Text(
                     text = status.error.userMessage,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TgkPalette.SignalCritical,
+                    color = Prism.BroadcastCrimson,
                 )
             } else if (status is OutputConnectionStatus.Ended) {
                 Text(
                     text = "Broadcast ended (${status.reason}).",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TgkPalette.TextSecondary,
+                    color = Prism.TextSecondary,
                 )
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 when (status) {
                     is OutputConnectionStatus.Live,
                     is OutputConnectionStatus.Connecting,
                     is OutputConnectionStatus.Reconnecting,
                     is OutputConnectionStatus.Starting -> {
-                        OutlinedButton(onClick = onStop) {
-                            Text(TgkI18n.t("Stop", "Band"), color = TgkPalette.SignalCritical)
+                        OutlinedButton(
+                            onClick = onStop,
+                            shape = pillShape,
+                            border = BorderStroke(1.dp, Prism.BroadcastCrimson),
+                        ) {
+                            Text(TgkI18n.t("Stop", "Band"), color = Prism.BroadcastCrimson, fontWeight = FontWeight.Bold)
                         }
                     }
 
                     is OutputConnectionStatus.Failed -> {
                         Button(
                             onClick = onRetry,
+                            shape = pillShape,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = TgkPalette.ElectricBlue,
-                                contentColor = TgkPalette.OnElectricBlue,
+                                containerColor = Prism.NeonLime,
+                                contentColor = Prism.ObsidianBg,
                             ),
                         ) {
-                            Text(TgkI18n.t("Retry", "Dobara try"))
+                            Text(TgkI18n.t("Retry", "Dobara try"), fontWeight = FontWeight.Bold)
                         }
                     }
 
                     else -> {
                         Button(
                             onClick = onStart,
+                            shape = pillShape,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = TgkPalette.NeonCyan,
-                                contentColor = TgkPalette.OnNeonCyan,
+                                containerColor = Prism.NeonLime,
+                                contentColor = Prism.ObsidianBg,
                             ),
                         ) {
-                            Text(TgkI18n.t("Start", "Shuru"))
+                            Text(TgkI18n.t("Start", "Shuru"), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
 
                 TextButton(onClick = onRemove) {
-                    Text(TgkI18n.t("Remove", "Hatao"), color = TgkPalette.TextSecondary)
+                    Text(TgkI18n.t("Remove", "Hatao"), color = Prism.TextSecondary)
                 }
             }
         }
