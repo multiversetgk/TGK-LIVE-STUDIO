@@ -22,7 +22,7 @@ import org.json.JSONObject
 
 /**
  * Keeps the 16:9 and 9:16 overlay layouts between app launches, so layers do not have to be set up again every time.
- * Stored as one small JSON file in the app's private storage (no keys or tokens are ever part of an overlay).
+ * Stored as one small JSON file in the app's private storage (no keys or tokens are ever part of an overlay). Saves are debounced.
  */
 @Singleton
 class OverlayLayoutStore @Inject constructor(
