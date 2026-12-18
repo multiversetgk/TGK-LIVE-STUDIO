@@ -30,6 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tgk.studio.core.ui.components.PrismGlassCard
+import com.tgk.studio.core.ui.components.PrismPillChip
+import com.tgk.studio.core.ui.components.PrismPrimaryButton
+import com.tgk.studio.core.ui.theme.Prism
 import com.tgk.studio.core.ui.theme.TgkPalette
 
 /** Login rows (Prism style): one tap on Google or Facebook, connected channels/pages listed under each. */
@@ -74,12 +78,7 @@ fun AccountsSection(viewModel: AccountsViewModel = hiltViewModel()) {
         }
 
         state.notice?.let { message ->
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, if (state.noticeIsError) TgkPalette.SignalCritical else TgkPalette.SignalNominal),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth(), isHighlighted = !state.noticeIsError) {
                 Row(
                     modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -102,16 +101,11 @@ fun AccountsSection(viewModel: AccountsViewModel = hiltViewModel()) {
         TextButton(onClick = { showSetup = !showSetup }) {
             Text(
                 if (showSetup) TgkI18n.t("Close login setup", "Login setup band karo") else "Login setup (pehli baar: Client ID)",
-                color = TgkPalette.NeonCyan,
+                color = Prism.NeonLime,
             )
         }
         if (showSetup) {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val saved = remember { viewModel.savedClientIds() }
                     var ytId by rememberSaveable { mutableStateOf(saved.first) }
@@ -136,10 +130,10 @@ fun AccountsSection(viewModel: AccountsViewModel = hiltViewModel()) {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Button(
+                    PrismPrimaryButton(
+                        text = TgkI18n.t("Save", "Save karo"),
                         onClick = { viewModel.saveClientIds(ytId, fbId) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Save") }
+                    )
                     LoginSetupGuide()
                 }
             }
@@ -152,7 +146,8 @@ private fun SectionLabel(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelMedium,
-        color = TgkPalette.TextMuted,
+        color = Prism.TextSecondary,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
         modifier = Modifier.padding(start = 4.dp, top = 6.dp),
     )
 }
@@ -173,19 +168,14 @@ private fun Badge(letter: String, color: androidx.compose.ui.graphics.Color) {
 /** Top card: who is logged in (or a hint to log in), like the profile row in Prism. */
 @Composable
 private fun ProfileHeader(accounts: List<ConnectedAccountUi>) {
-    Surface(
-        color = TgkPalette.SurfacePanel,
-        border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             val first = accounts.firstOrNull()
-            Badge(first?.name?.firstOrNull()?.uppercase() ?: "T", TgkPalette.ElectricBlue)
+            Badge(first?.name?.firstOrNull()?.uppercase() ?: "T", Prism.PrismViolet)
             Column(Modifier.weight(1f)) {
                 Text(
                     first?.name ?: "TGK Studio",
@@ -213,12 +203,7 @@ private fun PlatformLoginCard(
     onDisconnect: (ConnectedAccountUi) -> Unit,
 ) {
     val isYt = platform == LoginPlatform.YOUTUBE
-    Surface(
-        color = TgkPalette.SurfacePanel,
-        border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Badge(if (isYt) "G" else "f", if (isYt) androidx.compose.ui.graphics.Color(0xFFE53935) else androidx.compose.ui.graphics.Color(0xFF1877F2))
@@ -238,7 +223,11 @@ private fun PlatformLoginCard(
                         color = TgkPalette.TextSecondary,
                     )
                 }
-                Button(onClick = onConnect, enabled = !busy) { Text(if (accounts.isEmpty()) "Login" else "+ Add") }
+                PrismPillChip(
+                    label = if (accounts.isEmpty()) "Login" else "+ Add",
+                    selected = true,
+                    onClick = { if (!busy) onConnect() },
+                )
             }
             accounts.forEach { account ->
                 Row(
@@ -284,7 +273,7 @@ private fun LoginSetupGuide() {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Google / YouTube login kaise banaye", style = MaterialTheme.typography.titleSmall, color = TgkPalette.NeonCyan)
+        Text("Google / YouTube login kaise banaye", style = MaterialTheme.typography.titleSmall, color = Prism.NeonLime)
         Text(
             TgkI18n.t("1. Create a project at console.cloud.google.com and enable \"YouTube Data API v3\".\n", "1. console.cloud.google.com par project banao, \"YouTube Data API v3\" Enable karo.\n") +
                 TgkI18n.t("2. OAuth consent screen: choose External and add your Gmail under \"Test users\".\n", "2. OAuth consent screen: External chuno, apna Gmail \"Test users\" me add karo.\n") +
@@ -297,7 +286,7 @@ private fun LoginSetupGuide() {
         CopyRow("Package name", pkg)
         CopyRow("SHA-1 (is test APK ka)", DEBUG_SHA1)
 
-        Text("Facebook login kaise banaye", style = MaterialTheme.typography.titleSmall, color = TgkPalette.NeonCyan)
+        Text("Facebook login kaise banaye", style = MaterialTheme.typography.titleSmall, color = Prism.NeonLime)
         Text(
             TgkI18n.t("1. Create an app at developers.facebook.com and add \"Facebook Login\".\n", "1. developers.facebook.com par app banao, \"Facebook Login\" add karo.\n") +
                 TgkI18n.t("2. Settings > Basic > Add Platform > Android: enter the package and Key Hash.\n", "2. Settings > Basic > Add Platform > Android: package aur Key Hash daalo.\n") +

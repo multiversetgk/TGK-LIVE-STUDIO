@@ -1,34 +1,26 @@
 package com.tgk.studio.feature.chat.navigation
 
 import com.tgk.studio.core.i18n.TgkI18n
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -37,9 +29,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.tgk.studio.core.ui.components.PrismBadge
+import com.tgk.studio.core.ui.components.PrismGlassCard
+import com.tgk.studio.core.ui.components.PrismPillChip
 import com.tgk.studio.core.ui.navigation.StudioLayoutMode
 import com.tgk.studio.core.ui.navigation.TgkRoute
-import com.tgk.studio.core.ui.theme.TgkPalette
+import com.tgk.studio.core.ui.theme.Prism
 import com.tgk.studio.domain.interaction.AnimatedReactionType
 import com.tgk.studio.domain.interaction.AnimatedTextTemplateId
 import com.tgk.studio.domain.interaction.AvatarExpression
@@ -117,7 +112,6 @@ fun NavGraphBuilder.chatScreen(layoutMode: StudioLayoutMode) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChatStudioScreen(
     layoutMode: StudioLayoutMode,
@@ -125,74 +119,82 @@ fun ChatStudioScreen(
 ) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
     val pad = if (layoutMode == StudioLayoutMode.PHONE_PORTRAIT) 16.dp else 24.dp
-    var activeTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Live Chat", "VTuber Rig", "Live Effects")
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(TgkPalette.Background),
+            .background(Prism.ObsidianBg)
+            .padding(horizontal = pad)
+            .padding(top = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TabRow(
-            selectedTabIndex = activeTab,
-            containerColor = TgkPalette.SurfacePanel,
-            contentColor = TgkPalette.NeonCyan,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            tabs.forEachIndexed { idx, title ->
-                Tab(
-                    selected = activeTab == idx,
-                    onClick = { activeTab = idx },
-                    text = { Text(title, fontWeight = FontWeight.SemiBold) },
-                )
+            Text(
+                text = TgkI18n.t("Chat", "Chat"),
+                style = MaterialTheme.typography.headlineMedium,
+                color = Prism.TextPrimary,
+                fontWeight = FontWeight.Bold,
+            )
+            if (ui.activeBroadcastCount > 0) {
+                PrismBadge(text = "LIVE", dot = Prism.BroadcastCrimson)
             }
         }
-
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(pad),
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            when (activeTab) {
-                0 -> {
+            run {
                     item {
-                        Text(
-                            text = "Unified Live Chat & Overlay Studio",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = TgkPalette.TextPrimary,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "Official YouTube Live Chat API & Meta Graph Live Comments — zero simulated viewer messages.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TgkPalette.TextSecondary,
-                        )
-                    }
-
-                    item {
-                        Surface(
-                            color = TgkPalette.SurfacePanel,
-                            border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                            shape = MaterialTheme.shapes.medium,
+                        PrismGlassCard(
                             modifier = Modifier.fillMaxWidth(),
+                            isHighlighted = ui.activeBroadcastCount > 0,
                         ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
-                                    text = if (ui.activeBroadcastCount > 0) "Live Chat Connected" else "Awaiting Authorized Live Broadcast",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = TgkPalette.NeonCyan,
+                                    text = if (ui.activeBroadcastCount > 0) {
+                                        TgkI18n.t("Chat connected", "Chat connected hai")
+                                    } else {
+                                        TgkI18n.t("Waiting for your live", "Aapke live ka intezaar")
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (ui.activeBroadcastCount > 0) Prism.NeonLime else Prism.TextPrimary,
                                 )
                                 Text(
-                                    text = ui.statusNotice,
+                                    text = if (ui.activeBroadcastCount > 0) {
+                                        TgkI18n.t(
+                                            "Listening to chat on ${ui.activeBroadcastCount} live broadcast(s).",
+                                            "${ui.activeBroadcastCount} live broadcast ki chat sun rahe hain.",
+                                        )
+                                    } else {
+                                        TgkI18n.t(
+                                            "Go live (YouTube/Facebook) and chat shows up here. Twitch chat: add your channel in the Live screen's chat sheet.",
+                                            "Live jao (YouTube/Facebook) to chat yahan dikhegi. Twitch chat: Live screen ki chat sheet me apna channel jodo.",
+                                        )
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = TgkPalette.TextSecondary,
+                                    color = Prism.TextSecondary,
                                 )
                                 ui.interaction.chatChannels.forEach { ch ->
-                                    Text(
-                                        text = "${ch.accountLabel}: ${ch.status.name} · ${ch.statusMessage}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TgkPalette.TextPrimary,
-                                    )
+                                    val ok = ch.status.name.contains("CONNECTED", ignoreCase = true) &&
+                                        !ch.status.name.contains("DISCONNECTED", ignoreCase = true)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        PrismBadge(
+                                            text = ch.accountLabel.substringBefore(' ').uppercase(),
+                                            dot = if (ok) Prism.NeonMint else Prism.TextSecondary,
+                                        )
+                                        Text(
+                                            text = ch.status.name.replace('_', ' ').lowercase(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Prism.TextSecondary,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -200,218 +202,81 @@ fun ChatStudioScreen(
 
                     item {
                         val style = ui.interaction.chatOverlayStyle
-                        Surface(
-                            color = TgkPalette.SurfacePanel,
-                            border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(TgkI18n.t("Chat Overlay Customization", "Chat overlay customize karo"), style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
+                        PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = "Message Opacity: ${(style.messageOpacity * 100).toInt()}% · Font: ${style.fontFamily} ${style.fontSizeSp}sp",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TgkPalette.NeonCyan,
+                                    TgkI18n.t("Chat overlay look", "Chat overlay ka look"),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Prism.TextPrimary,
+                                )
+                                Text(
+                                    text = TgkI18n.t(
+                                        "Message opacity ${(style.messageOpacity * 100).toInt()}%",
+                                        "Message opacity ${(style.messageOpacity * 100).toInt()}%",
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall.merge(Prism.Tabular),
+                                    color = Prism.TextSecondary,
                                 )
                                 Slider(
                                     value = style.messageOpacity,
                                     onValueChange = { viewModel.updateChatOverlayStyle(style.copy(messageOpacity = it)) },
                                     valueRange = 0.2f..1.0f,
+                                    colors = prismSliderColors(),
                                 )
                             }
+                        }
+                    }
+
+                    if (ui.interaction.chatMessages.isEmpty()) {
+                        item {
+                            Text(
+                                text = TgkI18n.t("No messages yet.", "Abhi koi message nahi."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Prism.TextSecondary,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
                         }
                     }
 
                     items(ui.interaction.chatMessages, key = { it.id }) { msg ->
-                        Surface(
-                            color = TgkPalette.SurfacePanel,
-                            border = BorderStroke(
-                                1.dp,
-                                if (msg.isHighlighted) TgkPalette.NeonCyan else TgkPalette.BorderHairline,
-                            ),
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
+                        PrismGlassCard(modifier = Modifier.fillMaxWidth(), isHighlighted = msg.isHighlighted) {
                             Row(
                                 modifier = Modifier.padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("${msg.platform.name} · ${msg.authorName}", color = TgkPalette.NeonCyan, fontWeight = FontWeight.SemiBold)
-                                    Text(msg.text, color = TgkPalette.TextPrimary)
-                                }
-                                OutlinedButton(onClick = { viewModel.toggleHighlightMessage(msg.id) }) {
-                                    Text(if (msg.isHighlighted) "Unpin" else "Highlight")
-                                }
-                            }
-                        }
-                    }
-                }
-
-                1 -> {
-                    val vt = ui.interaction.vtuber
-                    item {
-                        Text(
-                            text = "TGK VTuber & PNGTuber Studio",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = TgkPalette.TextPrimary,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "2D PNG, Voice-Responsive PNGTuber, Animated GIF & Expandable 3D Rig Architecture.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TgkPalette.TextSecondary,
-                        )
-                    }
-
-                    item {
-                        Surface(
-                            color = TgkPalette.SurfacePanel,
-                            border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(TgkI18n.t("Avatar Mode", "Avatar mode"), style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    VtuberAvatarMode.entries.forEach { mode ->
-                                        FilterChip(
-                                            selected = vt.mode == mode,
-                                            onClick = { viewModel.selectAvatarMode(mode) },
-                                            label = { Text(mode.name.replace('_', ' ')) },
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        PrismBadge(text = msg.platform.shortTag(), dot = null)
+                                        Text(
+                                            msg.authorName,
+                                            color = Prism.NeonLime,
+                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.bodyMedium,
                                         )
                                     }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(msg.text, color = Prism.TextPrimary, style = MaterialTheme.typography.bodyMedium)
                                 }
-                                Text(vt.threeDAdapterNotice, style = MaterialTheme.typography.bodySmall, color = TgkPalette.TextSecondary)
-
-                                Text(TgkI18n.t("Avatar Expressions", "Avatar expressions"), style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    AvatarExpression.entries.forEach { expr ->
-                                        FilterChip(
-                                            selected = vt.activeExpression == expr,
-                                            onClick = { viewModel.selectExpression(expr) },
-                                            label = { Text(expr.displayName) },
-                                        )
-                                    }
-                                }
-
-                                Text(TgkI18n.t("Custom Background", "Custom background"), style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    VtuberBackgroundMode.entries.forEach { bg ->
-                                        FilterChip(
-                                            selected = vt.backgroundMode == bg,
-                                            onClick = { viewModel.selectBackground(bg) },
-                                            label = { Text(bg.name.replace('_', ' ')) },
-                                        )
-                                    }
-                                }
-
-                                Text("Avatar Scale: ${(vt.transform.scale * 100).toInt()}%", color = TgkPalette.NeonCyan)
-                                Slider(
-                                    value = vt.transform.scale,
-                                    onValueChange = { viewModel.updateAvatarScale(it) },
-                                    valueRange = 0.25f..2.2f,
+                                PrismPillChip(
+                                    label = if (msg.isHighlighted) TgkI18n.t("Unpin", "Hatao") else TgkI18n.t("Pin", "Pin karo"),
+                                    selected = msg.isHighlighted,
+                                    onClick = { viewModel.toggleHighlightMessage(msg.id) },
                                 )
                             }
                         }
                     }
                 }
-
-                else -> {
-                    val fx = ui.interaction.effects
-                    item {
-                        Text(
-                            text = "TGK Live Effects Deck",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = TgkPalette.TextPrimary,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "Camera filters, background effects, animated stickers, reactions, custom TGK effects & text templates.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TgkPalette.TextSecondary,
-                        )
-                    }
-
-                    item {
-                        Surface(
-                            color = TgkPalette.SurfacePanel,
-                            border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Camera Filters", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    CameraFilterPreset.entries.forEach { filter ->
-                                        FilterChip(
-                                            selected = fx.cameraFilter == filter,
-                                            onClick = { viewModel.setCameraFilter(filter) },
-                                            label = { Text(filter.displayName) },
-                                        )
-                                    }
-                                }
-
-                                Text("Background Effects", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    BackgroundEffectMode.entries.forEach { bgFx ->
-                                        FilterChip(
-                                            selected = fx.backgroundEffect == bgFx,
-                                            onClick = { viewModel.setBackgroundEffect(bgFx) },
-                                            label = { Text(bgFx.displayName) },
-                                        )
-                                    }
-                                }
-
-                                Text("Custom TGK Effects", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    CustomTgkEffectId.entries.forEach { tgkFx ->
-                                        FilterChip(
-                                            selected = tgkFx in fx.activeCustomTgkEffects,
-                                            onClick = { viewModel.toggleCustomTgkEffect(tgkFx) },
-                                            label = { Text(tgkFx.displayName) },
-                                        )
-                                    }
-                                }
-
-                                Text("Animated Stickers", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    fx.stickers.forEach { stk ->
-                                        FilterChip(
-                                            selected = stk.active,
-                                            onClick = { viewModel.toggleSticker(stk.id) },
-                                            label = { Text(stk.label) },
-                                        )
-                                    }
-                                }
-
-                                Text("Animated Reactions", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    AnimatedReactionType.entries.forEach { reaction ->
-                                        Button(
-                                            onClick = { viewModel.triggerReaction(reaction) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = TgkPalette.ElectricBlue),
-                                        ) {
-                                            Text(reaction.displayName)
-                                        }
-                                    }
-                                }
-
-                                Text("Animated Text Templates", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    AnimatedTextTemplateId.entries.forEach { tpl ->
-                                        FilterChip(
-                                            selected = fx.textTemplate.visible && fx.textTemplate.templateId == tpl,
-                                            onClick = { viewModel.selectTextTemplate(tpl) },
-                                            label = { Text(tpl.displayName) },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }
+
+@Composable
+private fun prismSliderColors() = SliderDefaults.colors(
+    thumbColor = Prism.NeonLime,
+    activeTrackColor = Prism.NeonLime,
+    inactiveTrackColor = Color(0xFF2A2E3F),
+)
