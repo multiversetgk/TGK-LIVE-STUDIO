@@ -202,6 +202,15 @@ data class VtuberAvatarState(
 enum class ChatPlatformSource {
     YOUTUBE,
     FACEBOOK_LIVE,
+    TWITCH,
+    ;
+
+    /** Two-letter tag shown next to a chat line. */
+    fun shortTag(): String = when (this) {
+        YOUTUBE -> "YT"
+        FACEBOOK_LIVE -> "FB"
+        TWITCH -> "TW"
+    }
 }
 
 enum class ChatModerationAction {
