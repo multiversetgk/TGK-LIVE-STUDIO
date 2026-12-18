@@ -507,7 +507,7 @@ export function analyzeAndroidProject(
     /fun LiveStudioScreen/.test(liveStudioScreenSrc) &&
     /SurfaceView/.test(liveStudioScreenSrc) &&
     /fun AudioStudioScreen/.test(audioStudioScreenSrc) &&
-    /Device Compatibility/.test(audioStudioScreenSrc) &&
+    /Device check/.test(audioStudioScreenSrc) &&
     /StudioNavigationItems/.test(navHostSrc);
 
   // Phase 5 Official Platform Integrations (YouTube Data API v3, Meta Graph API, Custom RTMP Keystore, MockPlatformAdapter)
@@ -906,7 +906,7 @@ export function analyzeAndroidProject(
         /getSharedPreferences/.test(androidAudioMixerSrc) &&
         /autoTrimClippingBus/.test(androidAudioMixerSrc) &&
         /preLimiterPeakDbfs/.test(audioDspSrc) &&
-        /AUTOMATIC CLIPPING WARNING/.test(audioStudioScreenSrc) &&
+        /Audio is clipping/.test(audioStudioScreenSrc) &&
         Boolean(normalizedFiles['core-audio/src/test/java/com/tgk/studio/core/audio/ProfessionalAudioConsoleTest.kt']),
       detail:
         'Verified 4-channel independent audio mixer (Microphone, Internal Gameplay, External Audio, Media Playback), Mute/Solo/Input Monitoring, Voice Clarity/Gaming/Music + custom saved presets, separate AudioProfiles, SharedPreferences device preference persistence & disconnect failover, automatic clipping warning, and unit tests.',
