@@ -148,4 +148,19 @@ class StudioCompositionServicesTest {
         repeat(10) { service.moveLayerOrder(SCREEN_LAYER_ID, 1) }
         assertThat(service.layers.value.last().id).isEqualTo(SCREEN_LAYER_ID)
     }
+
+    @Test
+    fun `restore loads saved layouts, keeps the screen layer and clears undo`() {
+        val service = StudioOverlayService()
+        service.addLayer(OverlayLayerModel(id = "tmp", title = "tmp", mediaType = OverlayMediaType.TEXT))
+        val saved = OverlayLayerModel(id = "mine", title = "Mine", mediaType = OverlayMediaType.TEXT, textContent = "Hi")
+
+        service.restore(listOf(saved), emptyList())
+
+        val layouts = service.layouts.value
+        assertThat(layouts.landscape.any { it.id == "mine" }).isTrue()
+        assertThat(layouts.landscape.any { it.id == SCREEN_LAYER_ID }).isTrue()
+        assertThat(layouts.portrait.any { it.id == SCREEN_LAYER_ID }).isTrue()
+        assertThat(service.canUndo.value).isFalse()
+    }
 }

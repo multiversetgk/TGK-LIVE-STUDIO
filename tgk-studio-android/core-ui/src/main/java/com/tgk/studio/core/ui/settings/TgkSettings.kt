@@ -10,6 +10,7 @@ object TgkSettings {
     private const val KEEP_SCREEN_ON = "keep_screen_on"
     private const val CHAT_ON_GAME = "chat_on_game"
     private const val LANGUAGE = "language"
+    private const val CAPTURE_ENTIRE_SCREEN = "capture_entire_screen"
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -40,4 +41,11 @@ object TgkSettings {
     /** Show viewers' live chat as a transparent overlay over the game (for the streamer). Default on. */
     fun chatOnGame(context: Context): Boolean = prefs(context).getBoolean(CHAT_ON_GAME, true)
     fun setChatOnGame(context: Context, on: Boolean) = prefs(context).edit().putBoolean(CHAT_ON_GAME, on).apply()
+
+    /**
+     * Ask Android for the entire screen (default on). TGK opens the chosen game itself after the permission, so a
+     * single-app capture would otherwise be locked to TGK (or a game that is not open yet) and show a blank picture.
+     */
+    fun captureEntireScreen(context: Context): Boolean = prefs(context).getBoolean(CAPTURE_ENTIRE_SCREEN, true)
+    fun setCaptureEntireScreen(context: Context, on: Boolean) = prefs(context).edit().putBoolean(CAPTURE_ENTIRE_SCREEN, on).apply()
 }

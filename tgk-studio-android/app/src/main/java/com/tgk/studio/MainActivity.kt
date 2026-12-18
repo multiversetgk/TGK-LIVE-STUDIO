@@ -198,10 +198,15 @@ class MainActivity : ComponentActivity() {
 
     fun requestScreenCaptureConsent() {
         mediaProjectionConsentLauncher.launch(
-            // "User choice" lets the person pick ONE app/game (Prism style) or the entire screen. The old default
-            // (default-display config) disabled the single-app option in Android's picker.
+            // Entire screen (default): TGK launches the chosen game itself after this dialog, so a single-app capture
+            // would be locked to TGK / a not-yet-open game and the live would be blank. "User choice" (single app,
+            // Prism style) stays available through Settings > Live.
             permissionManager.createScreenCaptureConsentIntent(
-                com.tgk.studio.domain.gaming.ScreencastCaptureMode.SELECTED_APP,
+                if (com.tgk.studio.core.ui.settings.TgkSettings.captureEntireScreen(this)) {
+                    com.tgk.studio.domain.gaming.ScreencastCaptureMode.FULL_SCREEN
+                } else {
+                    com.tgk.studio.domain.gaming.ScreencastCaptureMode.SELECTED_APP
+                },
             ),
         )
     }
