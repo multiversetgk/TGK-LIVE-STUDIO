@@ -61,6 +61,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 import javax.inject.Inject
+import com.tgk.studio.core.ui.components.PrismGlassCard
 
 @HiltViewModel
 class OverlaysViewModel @Inject constructor(
@@ -302,12 +303,7 @@ fun OverlaysScreen(
 
         // Add Any of the 12 Media Sources + 6 Animated Text Styles
         item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Add Media Source (12 Types)", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

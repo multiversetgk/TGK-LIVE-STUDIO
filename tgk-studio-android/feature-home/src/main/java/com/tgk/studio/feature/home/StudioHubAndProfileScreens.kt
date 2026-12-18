@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tgk.studio.core.ui.navigation.StudioLayoutMode
 import com.tgk.studio.core.ui.navigation.TgkRoute
 import com.tgk.studio.core.ui.theme.TgkPalette
+import com.tgk.studio.core.ui.components.PrismGlassCard
 
 /**
  * Primary STUDIO tab hub providing organized access to every TGK STUDIO production workspace:
@@ -152,12 +153,7 @@ fun ProfileHubScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -205,12 +201,7 @@ fun ProfileHubScreen(
 
         sections.forEach { (title, subtitle, route) ->
             item {
-                Surface(
-                    color = TgkPalette.SurfacePanel,
-                    border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

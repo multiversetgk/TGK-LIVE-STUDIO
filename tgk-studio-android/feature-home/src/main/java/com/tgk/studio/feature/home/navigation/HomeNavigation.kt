@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
+import com.tgk.studio.core.ui.components.PrismGlassCard
 
 fun NavGraphBuilder.homeScreen(
     layoutMode: StudioLayoutMode,
@@ -170,12 +171,7 @@ fun CreatorHubScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -219,12 +215,7 @@ fun CreatorHubScreen(
         }
 
         item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -279,12 +270,7 @@ fun CreatorHubScreen(
 
         if (state.savedProfiles.isEmpty()) {
             item {
-                Surface(
-                    color = TgkPalette.SurfacePanel,
-                    border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "No scene profiles saved yet. Configure scenes in Scene Editor and save a reusable profile snapshot.",
                         style = MaterialTheme.typography.bodySmall,
@@ -295,12 +281,7 @@ fun CreatorHubScreen(
             }
         } else {
             items(state.savedProfiles, key = { it.profileId }) { profile ->
-                Surface(
-                    color = TgkPalette.SurfacePanel,
-                    border = BorderStroke(1.dp, TgkPalette.BorderHairline),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

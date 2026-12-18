@@ -16,14 +16,14 @@ object TgkPalette {
     val BorderHairline = Color(0xFF2A2E3F)
 
     // Unified TGK 5.0 brand accents (purple-magenta gradient, cyan X accent, coral-red CTA)
-    val NeonCyan = Color(0xFF22D3EE)
-    val ElectricBlue = Color(0xFF9333EA)
+    val NeonCyan = Color(0xFFE2FF00) // Prism lime (name kept so every older screen picks it up)
+    val ElectricBlue = Color(0xFF7C5CFF)
     val AccentPurple = Color(0xFFA855F7)
     val AccentMagenta = Color(0xFFEC4899)
     val ActionCoral = Color(0xFFE9453A)
 
     // On-accent foregrounds
-    val OnNeonCyan = Color(0xFF061319)
+    val OnNeonCyan = Color(0xFF111400)
     val OnElectricBlue = Color(0xFFFFFFFF)
     val OnAccentPurple = Color(0xFFFFFFFF)
 
@@ -33,7 +33,7 @@ object TgkPalette {
     val TextMuted = Color(0xFF64748B)
 
     // Semantic broadcast telemetry colors (always paired with explicit text labels)
-    val SignalLive = Color(0xFFE9453A)
+    val SignalLive = Color(0xFFFF2A4B)
     val SignalNominal = Color(0xFF10B981)
     val SignalWarning = Color(0xFFF59E0B)
     val SignalCritical = Color(0xFFEF4444)
