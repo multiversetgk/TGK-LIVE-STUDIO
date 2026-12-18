@@ -181,7 +181,7 @@ class AccountLiveController @Inject constructor(
                 val req = BroadcastCreateRequest(
                     title = if (vertical) "$cleanTitle (Vertical)" else cleanTitle,
                     description = description.trim().take(4900),
-                    thumbnailPath = if (vertical) null else thumbnailPath,
+                    thumbnailPath = thumbnailPath,
                     privacy = privacy,
                     madeForKids = madeForKids,
                     lowLatency = lowLatency,

@@ -110,6 +110,7 @@ fun SettingsScreen(layoutMode: StudioLayoutMode, onNavigate: (TgkRoute) -> Unit 
             var confirm by remember { mutableStateOf(TgkSettings.confirmStop(ctx)) }
             var awake by remember { mutableStateOf(TgkSettings.keepScreenOn(ctx)) }
             var chatOnGame by remember { mutableStateOf(TgkSettings.chatOnGame(ctx)) }
+            var entireScreen by remember { mutableStateOf(TgkSettings.captureEntireScreen(ctx)) }
             PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     SettingsSwitchRow(
@@ -122,6 +123,11 @@ fun SettingsScreen(layoutMode: StudioLayoutMode, onNavigate: (TgkRoute) -> Unit 
                         TgkI18n.t("Asks \"End the live?\" when you tap End", "End dabane par \"Live band karein?\" puchta hai"),
                         confirm,
                     ) { confirm = it; TgkSettings.setConfirmStop(ctx, it) }
+                    SettingsSwitchRow(
+                        TgkI18n.t("Capture entire screen", "Poori screen capture"),
+                        TgkI18n.t("On (recommended): the chosen game is opened for you and always shows in the live. Off: Android asks for a single app, and the game must already be open or the picture stays blank", "On (best): chuna hua game khud khulta hai aur live me hamesha dikhta hai. Off: Android single app puchta hai, game pehle se khula ho warna picture blank aati hai"),
+                        entireScreen,
+                    ) { entireScreen = it; TgkSettings.setCaptureEntireScreen(ctx, it) }
                     SettingsSwitchRow(
                         TgkI18n.t("Keep screen on", "Screen on rakho"),
                         TgkI18n.t("The phone screen stays on while the Live tab is open", "Live tab khula ho to phone ki screen band nahi hoti"),

@@ -399,6 +399,25 @@ class StudioOverlayService {
         _layouts.value = OverlayLayouts(landscape, portrait)
     }
 
+    /**
+     * Loads saved layouts (app start). Not an edit: undo/redo history is cleared and nothing is recorded.
+     * A layout without the game screen layer gets the default one back, so the game picture can never disappear.
+     */
+    fun restore(savedLandscape: List<OverlayLayerModel>, savedPortrait: List<OverlayLayerModel>) = synchronized(lock) {
+        fun withScreen(saved: List<OverlayLayerModel>, defaults: List<OverlayLayerModel>): List<OverlayLayerModel> =
+            if (saved.isEmpty()) defaults
+            else if (saved.any { it.id == SCREEN_LAYER_ID }) saved
+            else defaults.filter { it.id == SCREEN_LAYER_ID } + saved
+        landscape = withScreen(savedLandscape, defaultLandscape())
+        portrait = withScreen(savedPortrait, defaultPortrait())
+        undoStack.clear()
+        redoStack.clear()
+        _canUndo.value = false
+        _canRedo.value = false
+        _layers.value = if (_editing.value == OverlayCanvas.LANDSCAPE) landscape else portrait
+        _layouts.value = OverlayLayouts(landscape, portrait)
+    }
+
     fun setEditingCanvas(canvas: OverlayCanvas) = synchronized(lock) {
         if (_editing.value == canvas) return@synchronized
         _editing.value = canvas
