@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
@@ -287,8 +289,20 @@ private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, vi
         )
     }
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item {
+            Text(
+                TgkI18n.t(
+                    "Top of the list = in front. Use the arrows to put any layer above or behind another (the game screen too).",
+                    "List me sabse upar = sabse aage dikhega. Arrows se koi bhi layer kisi ke upar ya peeche kar sakte ho (game screen bhi).",
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = TgkPalette.TextSecondary,
+            )
+        }
         // Front-most layer first, like Prism's Layers list.
-        items(layers.asReversed(), key = { it.id }) { l ->
+        val order = layers.asReversed()
+        items(order, key = { it.id }) { l ->
+            val pos = order.indexOfFirst { it.id == l.id }
             val selected = l.id == selectedId
             val isScreen = l.mediaType == OverlayMediaType.SCREEN
             var menu by remember { mutableStateOf(false) }
@@ -319,6 +333,20 @@ private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, vi
                             layerTypeName(l.mediaType),
                             style = MaterialTheme.typography.labelSmall,
                             color = TgkPalette.TextSecondary,
+                        )
+                    }
+                    IconButton(onClick = { viewModel.moveOverlayOrder(l.id, 1) }, enabled = pos > 0) {
+                        Icon(
+                            Icons.Outlined.KeyboardArrowUp,
+                            TgkI18n.t("Bring forward", "Aage lao"),
+                            tint = if (pos > 0) TgkPalette.TextPrimary else TgkPalette.TextSecondary.copy(alpha = 0.35f),
+                        )
+                    }
+                    IconButton(onClick = { viewModel.moveOverlayOrder(l.id, -1) }, enabled = pos < order.lastIndex) {
+                        Icon(
+                            Icons.Outlined.KeyboardArrowDown,
+                            TgkI18n.t("Send back", "Peeche bhejo"),
+                            tint = if (pos < order.lastIndex) TgkPalette.TextPrimary else TgkPalette.TextSecondary.copy(alpha = 0.35f),
                         )
                     }
                     IconButton(onClick = { viewModel.updateOverlay(l.id) { it.copy(visible = !it.visible) } }) {

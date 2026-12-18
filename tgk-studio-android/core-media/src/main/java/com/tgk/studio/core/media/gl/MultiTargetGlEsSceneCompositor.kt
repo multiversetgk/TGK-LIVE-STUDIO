@@ -156,7 +156,7 @@ class MultiTargetGlEsSceneCompositor(
     }
 
     /** Where the master capture (game screen) sits in an output, in percent of the output frame. */
-    private data class ScreenRect(val x: Float, val y: Float, val w: Float, val h: Float, val hidden: Boolean, val rotationDeg: Float = 0f)
+    private data class ScreenRect(val x: Float, val y: Float, val w: Float, val h: Float, val hidden: Boolean, val rotationDeg: Float = 0f, val z: Int = -1)
 
     @Volatile private var screenRectLandscape: ScreenRect? = null
     @Volatile private var screenRectPortrait: ScreenRect? = null
@@ -166,7 +166,7 @@ class MultiTargetGlEsSceneCompositor(
 
     private fun screenRectOf(layers: List<CreatorOverlayLayer>): ScreenRect? =
         layers.firstOrNull { it.sourceType == com.tgk.studio.domain.creator.CreatorMediaSourceType.SCREEN }?.let {
-            ScreenRect(it.xPercent, it.yPercent, it.widthPercent * it.scale, it.heightPercent * it.scale, !it.visible, it.rotationDegrees)
+            ScreenRect(it.xPercent, it.yPercent, it.widthPercent * it.scale, it.heightPercent * it.scale, !it.visible, it.rotationDegrees, it.zIndex)
         }
 
     fun setVtuberAndEffectsState(avatar: VtuberAvatarState, effects: LiveEffectsState) {
@@ -630,6 +630,12 @@ class MultiTargetGlEsSceneCompositor(
                 GLES20.glClearColor(0.043f, 0.055f, 0.078f, 1.0f)
                 GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
+                // Layers the user put *behind* the game screen (a frame / background image) are drawn first.
+                val screenZ = (if (target.height > target.width) screenRectPortrait else screenRectLandscape)?.z ?: -1
+                if (!usePrivacySlate && screenZ > 0) {
+                    overlayRenderPipeline.renderOverlaysOnGlThread(target.width, target.height, ptsNs, belowScreen = true, screenZ = screenZ)
+                }
+
                 GLES20.glUseProgram(activeProgram)
                 val aPosition = GLES20.glGetAttribLocation(activeProgram, "aPosition")
                 val aTexCoord = GLES20.glGetAttribLocation(activeProgram, "aTexCoord")
@@ -667,7 +673,7 @@ class MultiTargetGlEsSceneCompositor(
                 GLES20.glDisableVertexAttribArray(aTexCoord)
 
                 if (!usePrivacySlate) {
-                    overlayRenderPipeline.renderOverlaysOnGlThread(target.width, target.height, ptsNs)
+                    overlayRenderPipeline.renderOverlaysOnGlThread(target.width, target.height, ptsNs, belowScreen = false, screenZ = screenZ)
                     vtuberAndEffectsPipeline.renderInteractionPassOnGlThread(target.width, target.height, oesTextureId)
                 }
 

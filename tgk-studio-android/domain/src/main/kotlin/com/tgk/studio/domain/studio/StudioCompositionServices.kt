@@ -448,10 +448,9 @@ class StudioOverlayService {
     fun moveLayerOrder(id: String, delta: Int) {
         mutate { list ->
             val index = list.indexOfFirst { it.id == id }
-            if (index == -1 || id == SCREEN_LAYER_ID) return@mutate list
-            // The game screen always stays at the bottom of the stack.
-            val floor = if (list.firstOrNull()?.id == SCREEN_LAYER_ID) 1 else 0
-            val targetIndex = (index + delta).coerceIn(floor, list.lastIndex)
+            if (index == -1) return@mutate list
+            // Any layer, the game screen included, can go in front of or behind any other.
+            val targetIndex = (index + delta).coerceIn(0, list.lastIndex)
             if (targetIndex == index) return@mutate list
             val mutable = list.toMutableList()
             val item = mutable.removeAt(index)
@@ -473,7 +472,8 @@ class StudioOverlayService {
         val wFactor = if (toPortrait) 1920f / 1080f else 1080f / 1920f
         val hFactor = 1f / wFactor
         val destScreen = (if (toPortrait) portrait else landscape).firstOrNull { it.id == SCREEN_LAYER_ID }
-        val converted = listOfNotNull(destScreen) + source.filter { it.id != SCREEN_LAYER_ID }.map { l ->
+        val screenIndexInSource = source.indexOfFirst { it.id == SCREEN_LAYER_ID }.coerceAtLeast(0)
+        val others = source.filter { it.id != SCREEN_LAYER_ID }.map { l ->
             var w = l.widthPercent * wFactor
             var h = l.heightPercent * hFactor
             val fit = minOf(1f, 100f / (w * l.scale).coerceAtLeast(0.01f))
@@ -488,6 +488,10 @@ class StudioOverlayService {
                 positionXPercent = (cx - w * l.scale / 2f).coerceIn(0f, 100f),
                 positionYPercent = (cy - h * l.scale / 2f).coerceIn(0f, 100f),
             )
+        }
+        // The game screen keeps the same place in the stack as in the layout being copied.
+        val converted = others.toMutableList().also { list ->
+            if (destScreen != null) list.add(screenIndexInSource.coerceAtMost(list.size), destScreen)
         }
         if (toPortrait) portrait = converted else landscape = converted
         _layouts.value = OverlayLayouts(landscape, portrait)

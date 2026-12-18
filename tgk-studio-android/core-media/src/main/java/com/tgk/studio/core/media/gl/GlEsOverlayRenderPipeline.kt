@@ -103,9 +103,14 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         targetWidth: Int,
         targetHeight: Int,
         timestampNs: Long,
+        /** true = draw only the layers *behind* the game screen (before it is drawn); false = the ones in front. */
+        belowScreen: Boolean = false,
+        /** zIndex of the game screen layer in this layout (-1 if it has none: everything is in front). */
+        screenZ: Int = -1,
     ) {
         // Tall outputs (9:16) draw their own layout; wide outputs draw the 16:9 one.
-        val layers = if (targetHeight > targetWidth) activePortraitLayers else activeLayers
+        val all = if (targetHeight > targetWidth) activePortraitLayers else activeLayers
+        val layers = all.filter { if (belowScreen) it.zIndex < screenZ else it.zIndex > screenZ }
         if (layers.isEmpty() || overlayProgramId == 0) return
 
         GLES20.glEnable(GLES20.GL_BLEND)
