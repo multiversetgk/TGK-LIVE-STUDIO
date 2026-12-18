@@ -53,6 +53,10 @@ fun StreamHealthSheet(
     onPin: (String) -> Unit,
     onHide: (String) -> Unit,
     onChatOnVideo: (Boolean) -> Unit,
+    twitch: TwitchChatState,
+    twitchSavedChannel: String,
+    onTwitchConnect: (String) -> Unit,
+    onTwitchDisconnect: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sessions = acct.sessions.filter { it.phase != SessionPhase.FAILED }
@@ -162,12 +166,36 @@ fun StreamHealthSheet(
                         Text(TgkI18n.t("Chat on video", "Video par chat"), color = Prism.TextSecondary, fontSize = 12.sp)
                         Box(Modifier.padding(start = 8.dp)) { PrismToggleSwitch(ui.controls.chatOnVideo, onChatOnVideo) }
                     }
+                    var twitchInput by androidx.compose.runtime.remember(twitchSavedChannel) { androidx.compose.runtime.mutableStateOf(twitchSavedChannel) }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = twitchInput,
+                            onValueChange = { twitchInput = it.take(26) },
+                            label = { Text(TgkI18n.t("Twitch channel (optional)", "Twitch channel (optional)")) },
+                            singleLine = true,
+                            enabled = twitch.channel == null,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            if (twitch.channel == null) TgkI18n.t("Connect", "Jodo") else TgkI18n.t("Stop", "Band"),
+                            color = Prism.NeonLime, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { if (twitch.channel == null) onTwitchConnect(twitchInput) else onTwitchDisconnect() }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                    val twitchLine = when {
+                        twitch.connected -> TgkI18n.t("Twitch chat connected (read-only).", "Twitch chat juda hai (sirf padhta hai).")
+                        else -> twitch.status
+                    }
+                    if (twitchLine != null) Text(twitchLine, color = Prism.TextSecondary, fontSize = 12.sp)
                     if (chat.isEmpty()) {
                         Text(TgkI18n.t("No messages yet.", "Abhi koi message nahi."), color = Prism.TextSecondary, fontSize = 13.sp)
                     }
                     chat.takeLast(4).forEach { m ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val tag = if (m.platform == ChatPlatformSource.YOUTUBE) "YT" else "FB"
+                            val tag = m.platform.shortTag()
                             Text(
                                 "[$tag] ${m.authorName}: ",
                                 color = Prism.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1,

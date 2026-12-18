@@ -219,6 +219,7 @@ class LiveStudioViewModel @Inject constructor(
     private val secretProtector: StreamSecretProtector,
     @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
     private val markerRecorder: MarkerRecorder,
+    private val twitchChat: TwitchChatReader,
 ) : ViewModel() {
 
     /** Warning about game sound being blocked or a low-quality Bluetooth mic (null = fine). */
@@ -591,6 +592,19 @@ class LiveStudioViewModel @Inject constructor(
     }
 
     /** One-tap marker at the current live/recording time. */
+    val twitchState: kotlinx.coroutines.flow.StateFlow<TwitchChatState> get() = twitchChat.state
+
+    /** The channel typed last time (so the field is pre-filled). */
+    fun savedTwitchChannel(): String = gamePrefs.getString("lf_twitch_channel", "").orEmpty()
+
+    fun connectTwitchChat(channel: String) {
+        val clean = channel.trim().removePrefix("#")
+        gamePrefs.edit().putString("lf_twitch_channel", clean).apply()
+        twitchChat.connect(clean)
+    }
+
+    fun disconnectTwitchChat() = twitchChat.disconnect()
+
     fun addMarker() {
         val s = uiState.value
         if (!(s.isStreamingLive || s.isRecording)) {

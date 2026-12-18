@@ -114,6 +114,10 @@ fun LiveStudioScreen(
             onPin = viewModel::toggleChatPin,
             onHide = viewModel::hideChatMessage,
             onChatOnVideo = viewModel::setChatOnVideo,
+            twitch = viewModel.twitchState.collectAsStateWithLifecycle().value,
+            twitchSavedChannel = viewModel.savedTwitchChannel(),
+            onTwitchConnect = viewModel::connectTwitchChat,
+            onTwitchDisconnect = viewModel::disconnectTwitchChat,
             onDismiss = { showHealth = false },
         )
     }
@@ -898,7 +902,7 @@ fun LiveStudioScreen(
                             val labelByChat = acct.sessions.mapNotNull { sess -> sess.liveChatId?.let { it to sess.label } }.toMap()
                             chat.takeLast(12).forEach { m ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    val src = if (m.platform == com.tgk.studio.domain.interaction.ChatPlatformSource.YOUTUBE) "YT" else "FB"
+                                    val src = m.platform.shortTag()
                                     val where = labelByChat[m.platformAccountId]?.let { if (it.contains("· ")) it.substringAfterLast("· ") else "16:9" }
                                     Text(
                                         text = if (where != null) "$src $where" else src,
