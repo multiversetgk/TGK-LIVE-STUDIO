@@ -1,6 +1,8 @@
 package com.tgk.studio.feature.livestudio
 
 import com.tgk.studio.core.i18n.TgkI18n
+import androidx.compose.material3.SliderDefaults
+import com.tgk.studio.core.ui.theme.Prism
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.foundation.BorderStroke
@@ -157,9 +159,22 @@ fun OverlayEditorPanel(
 
 @Composable
 internal fun LabeledSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+    val shown = if (range.endInclusive - range.start > 10f) "%.0f".format(value) else "%.2f".format(value)
     Column {
-        Text("$label: ${"%.2f".format(value)}", style = MaterialTheme.typography.labelSmall, color = TgkPalette.TextSecondary)
-        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = Prism.TextSecondary)
+            Text(shown, style = MaterialTheme.typography.labelMedium, color = Prism.TextPrimary)
+        }
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onChange,
+            valueRange = range,
+            colors = SliderDefaults.colors(
+                thumbColor = Prism.NeonLime,
+                activeTrackColor = Prism.NeonLime.copy(alpha = 0.6f),
+                inactiveTrackColor = Prism.HairlineBorder,
+            ),
+        )
     }
 }
 
