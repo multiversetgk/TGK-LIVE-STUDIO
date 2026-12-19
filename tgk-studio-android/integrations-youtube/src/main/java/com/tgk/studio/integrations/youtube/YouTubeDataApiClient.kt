@@ -288,7 +288,8 @@ class YouTubeDataApiClient @Inject constructor(
         val out = ArrayList<PastBroadcast>(items.length())
         for (i in 0 until items.length()) {
             val o = items.optJSONObject(i) ?: continue
-            val id = o.optString("id").ifBlank { continue }
+            val id = o.optString("id")
+            if (id.isBlank()) continue
             val sn = o.optJSONObject("snippet") ?: continue
             val started = parseIsoMs(sn.optString("actualStartTime")) ?: parseIsoMs(sn.optString("scheduledStartTime"))
                 ?: parseIsoMs(sn.optString("publishedAt")) ?: continue
