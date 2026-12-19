@@ -600,6 +600,7 @@ class MultiTargetGlEsSceneCompositor(
                 st.updateTexImage()
                 st.getTransformMatrix(texMatrix)
                 hasRealFrame = true
+                com.tgk.studio.core.media.capture.CaptureDiagnostics.sourceFrames.incrementAndGet()
             }
 
             // Timestamps must be strictly increasing for the encoder. Real frames use the source clock;
