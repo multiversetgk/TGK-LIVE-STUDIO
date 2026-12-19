@@ -1,6 +1,29 @@
 package com.tgk.studio.feature.livestudio
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VideocamOff
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tgk.studio.core.ui.components.PrismToggleSwitch
+import com.tgk.studio.core.ui.navigation.TgkRoute
+import com.tgk.studio.domain.audio.AudioStudioState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,7 +54,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -49,11 +71,13 @@ internal fun LiveLauncher(
     state: LiveStudioUiState,
     viewModel: LiveStudioViewModel,
     onReady: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenProfile: () -> Unit,
+    onNavigate: (TgkRoute) -> Unit,
 ) {
     val source = state.controls.selectedVideoSource
     val isCamera = source != VideoSourceKind.SCREEN_CAPTURE
+    val form by viewModel.liveForm.collectAsStateWithLifecycle()
+    var showMenu by remember { mutableStateOf(false) }
+    var showScreenSettings by remember { mutableStateOf(false) }
 
     // Camera mode shows the real camera right away; screen mode must not trigger the capture permission yet.
     LaunchedEffect(isCamera) {
@@ -84,28 +108,53 @@ internal fun LiveLauncher(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(Color(0xFF14161F), Color(0xFF08090D)))),
+                    .background(Color(0xFF121212)),
                 contentAlignment = Alignment.Center,
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(horizontal = 36.dp),
-                ) {
+                val portrait = form.portraitOnly
+                val ratioLabel = when {
+                    form.portraitOnly -> "9:16"
+                    form.alsoVertical -> "16:9 + 9:16"
+                    else -> "16:9"
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(modifier = Modifier.padding(bottom = 10.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .then(if (portrait) Modifier.height(170.dp).aspectRatio(9f / 16f) else Modifier.width(170.dp).aspectRatio(16f / 9f))
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF0E1A33))
+                                .border(2.dp, Color(0xFFE8E8E8), RoundedCornerShape(10.dp))
+                                .clickable { showScreenSettings = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(ratioLabel, color = Color(0xFFCFD8F0), style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Prism.NeonLime)
+                                .clickable { showScreenSettings = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Filled.Settings, contentDescription = "Screen settings", tint = Color.Black, modifier = Modifier.size(14.dp))
+                        }
+                    }
                     Text(
-                        TgkI18n.t("Screen live", "Screen live"),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Prism.TextPrimary,
-                        fontWeight = FontWeight.Bold,
+                        TgkI18n.t("Video aspect ratio: $ratioLabel", "Video aspect ratio: $ratioLabel"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Prism.TextSecondary,
                     )
                     Text(
                         TgkI18n.t(
-                            "Go live with your game or whole screen. Tap Ready to pick the game, channels and quality.",
-                            "Apna game ya poori screen live karo. Ready dabao: game, channels aur quality wahan chunna.",
+                            "Capture orientation: ${if (state.controls.gamePortrait) "Portrait" else "Landscape"}",
+                            "Capture orientation: ${if (state.controls.gamePortrait) "Portrait" else "Landscape"}",
                         ),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.labelMedium,
                         color = Prism.TextSecondary,
-                        textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -121,7 +170,7 @@ internal fun LiveLauncher(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RoundIconButton(onClick = onOpenSettings) {
+                RoundIconButton(onClick = { showMenu = true }) {
                     Icon(Icons.Filled.MoreHoriz, contentDescription = "Settings", tint = Color.White)
                 }
                 if (isCamera) {
@@ -130,7 +179,7 @@ internal fun LiveLauncher(
                     }
                 }
             }
-            RoundIconButton(onClick = onOpenProfile) {
+            RoundIconButton(onClick = { onNavigate(TgkRoute.Profile) }) {
                 Icon(Icons.Filled.AccountCircle, contentDescription = "Profile", tint = Color.White)
             }
         }
@@ -168,6 +217,220 @@ internal fun LiveLauncher(
                 )
             }
         }
+    }
+
+    if (showScreenSettings) {
+        ScreenSettingsSheet(
+            state = state,
+            landscape = !form.portraitOnly,
+            portrait = form.portraitOnly || form.alsoVertical,
+            onOutputs = viewModel::setLiveOutputs,
+            onOrientation = viewModel::setGameOrientation,
+            onSceneEditing = { showScreenSettings = false; onNavigate(TgkRoute.Overlays) },
+            onAudioMixer = { showScreenSettings = false; onNavigate(TgkRoute.Audio) },
+            onDismiss = { showScreenSettings = false },
+        )
+    }
+    if (showMenu) {
+        LauncherMenuSheet(
+            state = state,
+            isCamera = isCamera,
+            viewModel = viewModel,
+            onNavigate = { showMenu = false; onNavigate(it) },
+            onDismiss = { showMenu = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SheetScaffold(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF1A1A1A),
+        contentColor = Color.White,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    TgkI18n.t("Close", "Band karo"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Prism.TextSecondary,
+                    modifier = Modifier.clickable(onClick = onDismiss).padding(8.dp),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SheetRow(label: String, hint: String? = null, trailing: @Composable () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = Color.White)
+            if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = Prism.TextSecondary)
+        }
+        trailing()
+    }
+}
+
+@Composable
+private fun NavRow(label: String, hint: String? = null, onClick: () -> Unit) {
+    Box(modifier = Modifier.clickable(onClick = onClick)) {
+        SheetRow(label, hint) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Prism.TextSecondary)
+        }
+    }
+}
+
+@Composable
+private fun Segmented(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
+    Surface(shape = RoundedCornerShape(50), color = Color(0xFF2B2B2B)) {
+        Row(modifier = Modifier.padding(3.dp)) {
+            options.forEachIndexed { i, label ->
+                val sel = i == selectedIndex
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (sel) Color.White else Color.Transparent)
+                        .clickable { onSelect(i) }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        label,
+                        color = if (sel) Color.Black else Color(0xFFBDBDBD),
+                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScreenSettingsSheet(
+    state: LiveStudioUiState,
+    landscape: Boolean,
+    portrait: Boolean,
+    onOutputs: (Boolean, Boolean) -> Unit,
+    onOrientation: (Boolean) -> Unit,
+    onSceneEditing: () -> Unit,
+    onAudioMixer: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    SheetScaffold(TgkI18n.t("Screen settings", "Screen settings"), onDismiss) {
+        SheetRow(
+            TgkI18n.t("Broadcast aspect ratio", "Broadcast aspect ratio"),
+            TgkI18n.t("'16:9 + 9:16' goes live in both at once", "'16:9 + 9:16' dono ek saath live jaate hain"),
+        ) {
+            val idx = if (landscape && portrait) 2 else if (portrait) 1 else 0
+            Segmented(listOf("16:9", "9:16", "16:9 + 9:16"), idx) {
+                when (it) {
+                    0 -> onOutputs(true, false)
+                    1 -> onOutputs(false, true)
+                    else -> onOutputs(true, true)
+                }
+            }
+        }
+        SheetRow(
+            TgkI18n.t("Capture orientation", "Capture orientation"),
+            TgkI18n.t("How your game is held on the phone", "Game phone me kaise chalta hai"),
+        ) {
+            Segmented(
+                listOf(TgkI18n.t("Landscape", "Landscape"), TgkI18n.t("Portrait", "Portrait")),
+                if (state.controls.gamePortrait) 1 else 0,
+            ) { onOrientation(it == 1) }
+        }
+        NavRow(TgkI18n.t("Scene editing", "Scene editing"), TgkI18n.t("Layers, overlays, game box", "Layers, overlays, game box"), onSceneEditing)
+        NavRow(TgkI18n.t("Audio Mixer", "Audio Mixer"), TgkI18n.t("Mic, game audio, effects", "Mic, game audio, effects"), onAudioMixer)
+    }
+}
+
+@Composable
+private fun QuickTile(label: String, sub: String, icon: ImageVector, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(76.dp)
+            .clickable(enabled = enabled, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(if (on && enabled) Color.White else Color(0xFF333333)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = label, tint = if (on && enabled) Color.Black else Color(0xFF9A9A9A))
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = if (enabled) Color.White else Color(0xFF777777))
+        Text(sub, style = MaterialTheme.typography.labelSmall, color = Prism.TextSecondary)
+    }
+}
+
+@Composable
+private fun LauncherMenuSheet(
+    state: LiveStudioUiState,
+    isCamera: Boolean,
+    viewModel: LiveStudioViewModel,
+    onNavigate: (TgkRoute) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val mic = state.audio.inputBuses.firstOrNull { it.busId == AudioStudioState.BUS_MICROPHONE }
+    val micOn = mic?.isMuted != true
+    val noiseOn = mic?.dsp?.noiseSuppressionEnabled ?: true
+    SheetScaffold(TgkI18n.t("Quick menu", "Quick menu"), onDismiss) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            QuickTile(
+                TgkI18n.t("Flash", "Flash"),
+                if (state.controls.torchOn) "on" else "off",
+                if (state.controls.torchOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                on = state.controls.torchOn,
+                enabled = isCamera,
+                onClick = viewModel::toggleTorch,
+            )
+            QuickTile(
+                TgkI18n.t("Mic", "Mic"),
+                if (micOn) "on" else "off",
+                if (micOn) Icons.Filled.Mic else Icons.Filled.MicOff,
+                on = micOn,
+                onClick = viewModel::toggleMicMute,
+            )
+            QuickTile(
+                TgkI18n.t("Camera", "Camera"),
+                if (state.controls.cameraEnabled) "on" else "off",
+                if (state.controls.cameraEnabled) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
+                on = state.controls.cameraEnabled,
+                enabled = isCamera,
+                onClick = viewModel::toggleCameraEnabled,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(TgkI18n.t("Audio", "Audio"), style = MaterialTheme.typography.labelLarge, color = Prism.TextSecondary)
+        SheetRow(TgkI18n.t("Noise suppressor", "Noise suppressor"), TgkI18n.t("Cuts fan / background noise from the mic", "Mic se background shor kam karta hai")) {
+            PrismToggleSwitch(checked = noiseOn, onCheckedChange = viewModel::setNoiseSuppression)
+        }
+        NavRow(TgkI18n.t("Audio Mixer", "Audio Mixer")) { onNavigate(TgkRoute.Audio) }
+        Spacer(Modifier.height(4.dp))
+        Text(TgkI18n.t("More", "More"), style = MaterialTheme.typography.labelLarge, color = Prism.TextSecondary)
+        NavRow(TgkI18n.t("Scene editing", "Scene editing")) { onNavigate(TgkRoute.Overlays) }
+        NavRow(TgkI18n.t("Live chat", "Live chat")) { onNavigate(TgkRoute.Chat) }
+        NavRow(TgkI18n.t("Settings", "Settings")) { onNavigate(TgkRoute.Settings) }
     }
 }
 
