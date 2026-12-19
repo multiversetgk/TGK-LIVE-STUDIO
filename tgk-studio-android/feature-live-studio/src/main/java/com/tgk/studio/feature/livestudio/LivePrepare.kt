@@ -332,6 +332,16 @@ private fun MyChannelsSheet(
     onDismiss: () -> Unit,
 ) {
     val selectedCount = accounts.count { it.formKey() in selectedKeys }
+    var showGrid by remember { mutableStateOf(false) }
+    if (showGrid) {
+        AddPlatformsSheet(
+            connected = accounts.map { it.platform }.toSet(),
+            onLogin = onAddPlatform,
+            onStreamKey = onCustomRtmp,
+            onDismiss = { showGrid = false },
+        )
+        return
+    }
     SheetScaffold(TgkI18n.t("My channels", "Mere channels"), onDismiss) {
         Text(TgkI18n.t("Add platforms", "Platform jodo"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
@@ -344,7 +354,7 @@ private fun MyChannelsSheet(
                 }
             }
             Box(
-                modifier = Modifier.size(56.dp).clip(CircleShape).background(Color(0xFF3A3A3A)).clickable(onClick = onAddPlatform),
+                modifier = Modifier.size(56.dp).clip(CircleShape).background(Color(0xFF3A3A3A)).clickable { showGrid = true },
                 contentAlignment = Alignment.Center,
             ) { Text("+", color = Color.White, style = MaterialTheme.typography.headlineSmall) }
         }
@@ -403,6 +413,72 @@ private fun MyChannelsSheet(
             }
             Text("›", color = Prism.TextSecondary, style = MaterialTheme.typography.titleLarge)
         }
+    }
+}
+
+private data class PlatformTile(val label: String, val glyph: String, val color: Color, val platform: DestinationPlatform?, val viaLogin: Boolean)
+
+@Composable
+private fun AddPlatformsSheet(
+    connected: Set<DestinationPlatform>,
+    onLogin: () -> Unit,
+    onStreamKey: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val tiles = listOf(
+        PlatformTile("Facebook", "f", Color(0xFF1877F2), DestinationPlatform.FACEBOOK_LIVE, true),
+        PlatformTile("YouTube", "▶", Color(0xFFE62117), DestinationPlatform.YOUTUBE, true),
+        PlatformTile("Twitch", "T", Color(0xFF9146FF), null, false),
+        PlatformTile("Kick", "K", Color(0xFF53FC18), null, false),
+        PlatformTile("Instagram", "I", Color(0xFFE1306C), null, false),
+        PlatformTile("Custom RTMP", "+", Color(0xFF6A6A6A), null, false),
+    )
+    SheetScaffold(TgkI18n.t("Add platforms", "Platform jodo"), onDismiss) {
+        Text(
+            TgkI18n.t("Broadcast through TGK Live by connecting a platform.", "Platform jodke TGK Live se broadcast karo."),
+            style = MaterialTheme.typography.bodySmall,
+            color = Prism.TextSecondary,
+        )
+        Spacer(Modifier.height(12.dp))
+        tiles.chunked(3).forEach { row ->
+            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { t ->
+                    val isConnected = t.platform != null && t.platform in connected
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF2A2A2A))
+                            .clickable { if (!isConnected) { if (t.viaLogin) onLogin() else onStreamKey() } }
+                            .padding(vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(38.dp).clip(CircleShape).background(t.color),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(t.glyph, color = if (t.label == "Kick") Color.Black else Color.White, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (isConnected) TgkI18n.t("Connected", "Juda hua") else t.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isConnected) Prism.NeonLime else Color.White,
+                        )
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            TgkI18n.t(
+                "YouTube and Facebook: log in (no stream key). Twitch, Kick, Instagram and custom: add the stream key in Multi-stream.",
+                "YouTube aur Facebook: login karo (stream key nahi). Twitch, Kick, Instagram aur custom: Multi-stream me stream key daalo.",
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = Prism.TextSecondary,
+        )
     }
 }
 
