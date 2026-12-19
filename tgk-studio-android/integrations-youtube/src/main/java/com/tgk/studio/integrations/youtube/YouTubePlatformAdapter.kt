@@ -8,6 +8,7 @@ import com.tgk.studio.domain.platform.AccountAuthStatus
 import com.tgk.studio.domain.platform.BroadcastCreateRequest
 import com.tgk.studio.domain.platform.BroadcastLifecycleStatus
 import com.tgk.studio.domain.platform.BroadcastMetadataUpdate
+import com.tgk.studio.domain.platform.PastBroadcast
 import com.tgk.studio.domain.platform.PlatformAccount
 import com.tgk.studio.domain.platform.PlatformAdapter
 import com.tgk.studio.domain.platform.PlatformBroadcast
@@ -321,6 +322,9 @@ class YouTubePlatformAdapter(
             is TgkResult.Success -> TgkResult.Success(updated.data.toDomainBroadcast(accountId, null))
         }
     }
+
+    override suspend fun listPastBroadcasts(accountId: String, limit: Int): TgkResult<List<PastBroadcast>> =
+        executeWithTokenRecovery(accountId) { token -> apiClient.listCompletedBroadcasts(token, limit) }
 
     override suspend fun getBroadcastStatus(
         accountId: String,

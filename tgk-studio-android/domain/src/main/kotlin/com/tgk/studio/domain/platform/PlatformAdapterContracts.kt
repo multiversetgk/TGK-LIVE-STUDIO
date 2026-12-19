@@ -19,6 +19,10 @@ interface PlatformAdapter {
     val adapterId: String
     val displayName: String
 
+    /** Finished broadcasts of an account, newest first (Profile > Broadcast history). Platforms without support return none. */
+    suspend fun listPastBroadcasts(accountId: String, limit: Int = 50): TgkResult<List<PastBroadcast>> =
+        TgkResult.Success(emptyList())
+
     /** Lists all independently authorized accounts, Pages, or configured RTMP profiles. */
     suspend fun listAuthorizedAccounts(): TgkResult<List<PlatformAccount>>
 
@@ -99,6 +103,17 @@ enum class StreamIngestHealth {
     DEGRADED,
     ERROR,
 }
+
+/** One finished live shown in the Profile's broadcast history. */
+data class PastBroadcast(
+    val broadcastId: String,
+    val platform: DestinationPlatform,
+    val title: String,
+    val startedAtEpochMs: Long,
+    val endedAtEpochMs: Long?,
+    val thumbnailUrl: String?,
+    val watchUrl: String?,
+)
 
 data class PlatformAccount(
     val accountId: String,

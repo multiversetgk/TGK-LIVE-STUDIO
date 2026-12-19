@@ -17,6 +17,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
+import com.tgk.studio.domain.platform.PastBroadcast
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -266,6 +267,49 @@ class YouTubeDataApiClient @Inject constructor(
             is TgkResult.Success -> parseBroadcast(res.data)
         }
     }
+
+    /** The signed-in channel's finished broadcasts, newest first. */
+    suspend fun listCompletedBroadcasts(
+        accessToken: String,
+        maxResults: Int,
+    ): TgkResult<List<PastBroadcast>> {
+        val url = baseUrl.toHttpUrl().newBuilder()
+            .addPathSegments("liveBroadcasts")
+            .addQueryParameter("part", "snippet,status")
+            .addQueryParameter("mine", "true")
+            .addQueryParameter("broadcastStatus", "completed")
+            .addQueryParameter("maxResults", maxResults.coerceIn(1, 50).toString())
+            .build()
+        val json = when (val res = executeAuthorizedJson(Request.Builder().url(url).get(), accessToken)) {
+            is TgkResult.Failure -> return res
+            is TgkResult.Success -> res.data
+        }
+        val items = json.optJSONArray("items") ?: return TgkResult.Success(emptyList())
+        val out = ArrayList<PastBroadcast>(items.length())
+        for (i in 0 until items.length()) {
+            val o = items.optJSONObject(i) ?: continue
+            val id = o.optString("id").ifBlank { continue }
+            val sn = o.optJSONObject("snippet") ?: continue
+            val started = parseIsoMs(sn.optString("actualStartTime")) ?: parseIsoMs(sn.optString("scheduledStartTime"))
+                ?: parseIsoMs(sn.optString("publishedAt")) ?: continue
+            val thumbs = sn.optJSONObject("thumbnails")
+            val thumb = listOf("medium", "high", "default")
+                .firstNotNullOfOrNull { k -> thumbs?.optJSONObject(k)?.optString("url")?.takeIf { it.isNotBlank() } }
+            out += PastBroadcast(
+                broadcastId = id,
+                platform = com.tgk.studio.domain.multioutput.DestinationPlatform.YOUTUBE,
+                title = sn.optString("title"),
+                startedAtEpochMs = started,
+                endedAtEpochMs = parseIsoMs(sn.optString("actualEndTime")),
+                thumbnailUrl = thumb,
+                watchUrl = "https://www.youtube.com/watch?v=$id",
+            )
+        }
+        return TgkResult.Success(out.sortedByDescending { it.startedAtEpochMs })
+    }
+
+    private fun parseIsoMs(value: String): Long? =
+        value.takeIf { it.isNotBlank() }?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
 
     suspend fun getBroadcast(
         accessToken: String,
