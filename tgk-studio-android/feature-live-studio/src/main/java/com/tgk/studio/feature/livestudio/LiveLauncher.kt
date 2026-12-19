@@ -72,6 +72,7 @@ internal fun LiveLauncher(
     viewModel: LiveStudioViewModel,
     onReady: () -> Unit,
     onNavigate: (TgkRoute) -> Unit,
+    onOpenSceneEditor: () -> Unit = {},
 ) {
     val source = state.controls.selectedVideoSource
     val isCamera = source != VideoSourceKind.SCREEN_CAPTURE
@@ -226,7 +227,7 @@ internal fun LiveLauncher(
             portrait = form.portraitOnly || form.alsoVertical,
             onOutputs = viewModel::setLiveOutputs,
             onOrientation = viewModel::setGameOrientation,
-            onSceneEditing = { showScreenSettings = false; onNavigate(TgkRoute.Overlays) },
+            onSceneEditing = { showScreenSettings = false; onOpenSceneEditor() },
             onAudioMixer = { showScreenSettings = false; onNavigate(TgkRoute.Audio) },
             onDismiss = { showScreenSettings = false },
         )
@@ -237,6 +238,7 @@ internal fun LiveLauncher(
             isCamera = isCamera,
             viewModel = viewModel,
             onNavigate = { showMenu = false; onNavigate(it) },
+            onSceneEdit = { showMenu = false; onOpenSceneEditor() },
             onDismiss = { showMenu = false },
         )
     }
@@ -389,6 +391,7 @@ private fun LauncherMenuSheet(
     isCamera: Boolean,
     viewModel: LiveStudioViewModel,
     onNavigate: (TgkRoute) -> Unit,
+    onSceneEdit: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val mic = state.audio.inputBuses.firstOrNull { it.busId == AudioStudioState.BUS_MICROPHONE }
@@ -428,7 +431,7 @@ private fun LauncherMenuSheet(
         NavRow(TgkI18n.t("Audio Mixer", "Audio Mixer")) { onNavigate(TgkRoute.Audio) }
         Spacer(Modifier.height(4.dp))
         Text(TgkI18n.t("More", "More"), style = MaterialTheme.typography.labelLarge, color = Prism.TextSecondary)
-        NavRow(TgkI18n.t("Scene editing", "Scene editing")) { onNavigate(TgkRoute.Overlays) }
+        NavRow(TgkI18n.t("Scene editing", "Scene editing")) { onSceneEdit() }
         NavRow(TgkI18n.t("Live chat", "Live chat")) { onNavigate(TgkRoute.Chat) }
         NavRow(TgkI18n.t("Settings", "Settings")) { onNavigate(TgkRoute.Settings) }
     }

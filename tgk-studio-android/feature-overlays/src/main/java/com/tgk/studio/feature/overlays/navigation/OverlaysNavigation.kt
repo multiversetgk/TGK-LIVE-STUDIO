@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -221,15 +222,16 @@ class OverlaysViewModel @Inject constructor(
     }
 }
 
-fun NavGraphBuilder.overlaysScreen(layoutMode: StudioLayoutMode) {
+fun NavGraphBuilder.overlaysScreen(layoutMode: StudioLayoutMode, onNavigate: (TgkRoute) -> Unit = {}) {
     composable<TgkRoute.Overlays> {
-        OverlaysScreen(layoutMode = layoutMode)
+        OverlaysScreen(layoutMode = layoutMode, onNavigate = onNavigate)
     }
 }
 
 @Composable
 fun OverlaysScreen(
     layoutMode: StudioLayoutMode,
+    onNavigate: (TgkRoute) -> Unit = {},
     viewModel: OverlaysViewModel = hiltViewModel(),
 ) {
     val state by viewModel.studioState.collectAsStateWithLifecycle()
@@ -257,7 +259,9 @@ fun OverlaysScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(TgkPalette.Background)
-            .padding(pad),
+            .imePadding()
+            .padding(horizontal = pad),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = pad, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -269,12 +273,41 @@ fun OverlaysScreen(
             )
             Text(
                 text = TgkI18n.t(
-                    "Logos, text, chat and images that appear on your live. Open Scene edit on the LIVE tab to place them with your fingers.",
-                    "Logo, text, chat aur images jo aapki live me dikhte hain. LIVE tab ke Scene edit me ungli se jagah set karo.",
+                    "Logos, text, chat and images that appear on your live.",
+                    "Logo, text, chat aur images jo aapki live me dikhte hain.",
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = TgkPalette.TextSecondary,
             )
+        }
+
+        // The real place to position things: drag, resize and rotate them on the picture.
+        item {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth(), isHighlighted = true) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        TgkI18n.t("Scene edit", "Scene edit"),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TgkPalette.TextPrimary,
+                    )
+                    Text(
+                        TgkI18n.t(
+                            "Place every layer with your fingers on the 16:9 and 9:16 picture.",
+                            "Har layer ko 16:9 aur 9:16 picture par ungli se jagah do.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TgkPalette.TextSecondary,
+                    )
+                    PrismPrimaryButton(
+                        text = TgkI18n.t("Open Scene edit", "Scene edit kholo"),
+                        onClick = {
+                            com.tgk.studio.core.ui.navigation.SceneEditRequest.pending.value = true
+                            onNavigate(TgkRoute.LiveStudio)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
 
         // Compact snapshot bar (memory warning only when it matters)

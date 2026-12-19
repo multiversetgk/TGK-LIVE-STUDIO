@@ -238,6 +238,8 @@ class LiveStudioViewModel @Inject constructor(
 
     private fun needsGamePick(): Boolean {
         val c = controls.value
+        // Prism style: in single-app mode Android's own picker chooses the app, so TGK never asks for a game itself.
+        if (!com.tgk.studio.core.ui.settings.TgkSettings.captureEntireScreen(appContext)) return false
         return c.selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE && c.selectedGame == null && !c.skipGamePick
     }
 
@@ -324,6 +326,8 @@ class LiveStudioViewModel @Inject constructor(
     private fun launchSelectedGame() {
         val game = controls.value.selectedGame ?: return
         if (controls.value.selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE) return
+        // In single-app mode the streamer already picked the app in Android's dialog; opening another one would hide it.
+        if (!com.tgk.studio.core.ui.settings.TgkSettings.captureEntireScreen(appContext)) return
         viewModelScope.launch {
             kotlinx.coroutines.delay(700)
             runCatching {

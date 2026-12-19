@@ -43,9 +43,10 @@ object TgkSettings {
     fun setChatOnGame(context: Context, on: Boolean) = prefs(context).edit().putBoolean(CHAT_ON_GAME, on).apply()
 
     /**
-     * Ask Android for the entire screen (default on). TGK opens the chosen game itself after the permission, so a
-     * single-app capture would otherwise be locked to TGK (or a game that is not open yet) and show a blank picture.
+     * Ask Android for the entire screen (default OFF, like Prism). Off = Android's own "Share one app" picker lists the
+     * running apps and the live shows only the app the streamer picked (no TGK game picker needed). On = whole screen,
+     * and TGK opens the game it was told to.
      */
-    fun captureEntireScreen(context: Context): Boolean = prefs(context).getBoolean(CAPTURE_ENTIRE_SCREEN, true)
+    fun captureEntireScreen(context: Context): Boolean = prefs(context).getBoolean(CAPTURE_ENTIRE_SCREEN, false)
     fun setCaptureEntireScreen(context: Context, on: Boolean) = prefs(context).edit().putBoolean(CAPTURE_ENTIRE_SCREEN, on).apply()
 }

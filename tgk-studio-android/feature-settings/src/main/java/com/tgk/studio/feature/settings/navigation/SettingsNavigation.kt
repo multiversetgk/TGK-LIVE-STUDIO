@@ -125,7 +125,7 @@ fun SettingsScreen(layoutMode: StudioLayoutMode, onNavigate: (TgkRoute) -> Unit 
                     ) { confirm = it; TgkSettings.setConfirmStop(ctx, it) }
                     SettingsSwitchRow(
                         TgkI18n.t("Capture entire screen", "Poori screen capture"),
-                        TgkI18n.t("On (recommended): the chosen game is opened for you and always shows in the live. Off: Android asks for a single app, and the game must already be open or the picture stays blank", "On (best): chuna hua game khud khulta hai aur live me hamesha dikhta hai. Off: Android single app puchta hai, game pehle se khula ho warna picture blank aati hai"),
+                        TgkI18n.t("Off (Prism style): Android asks \"Share one app\" and you pick your game or emulator there. On: the whole phone screen goes live and TGK opens the game you chose", "Off (Prism jaisa): Android \"Share one app\" puchta hai aur wahin apna game ya emulator chunte ho. On: poori phone screen live hoti hai aur TGK chuna hua game khol deta hai"),
                         entireScreen,
                     ) { entireScreen = it; TgkSettings.setCaptureEntireScreen(ctx, it) }
                     SettingsSwitchRow(
