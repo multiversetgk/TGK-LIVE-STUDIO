@@ -1,6 +1,7 @@
 package com.tgk.studio.feature.livestudio
 
 import com.tgk.studio.core.i18n.TgkI18n
+import com.tgk.studio.core.ui.components.PrismPillChip
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -310,23 +311,19 @@ fun OverlayToolbar(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (showAddButtons) {
-            OutlinedButton(onClick = onAddText, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) { Text("+ Text", color = TgkPalette.NeonCyan) }
-            OutlinedButton(onClick = onAddImage, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) { Text("+ Image", color = TgkPalette.NeonCyan) }
-            OutlinedButton(onClick = onAddWeb, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) { Text("+ HTML", color = TgkPalette.NeonCyan) }
+            PrismPillChip(label = "+ Text", selected = false, onClick = onAddText)
+            PrismPillChip(label = "+ Image", selected = false, onClick = onAddImage)
+            PrismPillChip(label = "+ HTML", selected = false, onClick = onAddWeb)
             }
             if (selected != null && selected.mediaType == OverlayMediaType.SCREEN) {
-                OutlinedButton(onClick = { onScreenFit(false) }, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) {
-                    Text(TgkI18n.t("Fit (whole game)", "Fit (poori game)"), color = TgkPalette.NeonCyan)
-                }
-                OutlinedButton(onClick = { onScreenFit(true) }, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.NeonCyan)) {
-                    Text(TgkI18n.t("Fill (crop to fill)", "Fill (bhar do)"), color = TgkPalette.NeonCyan)
-                }
-                OutlinedButton(onClick = onCenter, contentPadding = pad) { Text(TgkI18n.t("Center", "Beech me")) }
+                PrismPillChip(label = TgkI18n.t("Fit (whole game)", "Fit (poori game)"), selected = false, onClick = { onScreenFit(false) })
+                PrismPillChip(label = TgkI18n.t("Fill (crop to fill)", "Fill (bhar do)"), selected = false, onClick = { onScreenFit(true) })
+                PrismPillChip(label = TgkI18n.t("Center", "Beech me"), selected = false, onClick = onCenter)
             } else if (selected != null) {
-                OutlinedButton(onClick = onDuplicate, contentPadding = pad) { Text("Copy") }
-                OutlinedButton(onClick = onFront, contentPadding = pad) { Text(TgkI18n.t("Forward", "Aage")) }
-                OutlinedButton(onClick = onBack, contentPadding = pad) { Text(TgkI18n.t("Back", "Peeche")) }
-                OutlinedButton(onClick = onCenter, contentPadding = pad) { Text(TgkI18n.t("Center", "Beech me")) }
+                PrismPillChip(label = "Copy", selected = false, onClick = onDuplicate)
+                PrismPillChip(label = TgkI18n.t("Forward", "Aage"), selected = false, onClick = onFront)
+                PrismPillChip(label = TgkI18n.t("Back", "Peeche"), selected = false, onClick = onBack)
+                PrismPillChip(label = TgkI18n.t("Center", "Beech me"), selected = false, onClick = onCenter)
                 OutlinedButton(onClick = onDelete, contentPadding = pad, border = BorderStroke(1.dp, TgkPalette.SignalCritical)) {
                     Text(TgkI18n.t("Delete", "Hatao"), color = TgkPalette.SignalCritical)
                 }
@@ -382,7 +379,7 @@ fun OverlayToolbar(
             if (selected.mediaType == OverlayMediaType.SCREEN) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0f, 90f, -90f, 180f).forEach { deg ->
-                        OutlinedButton(onClick = { onUpdate(selected.id) { it.copy(rotationDegrees = deg) } }) { Text("${deg.toInt()}°") }
+                        PrismPillChip(label = "${deg.toInt()}°", selected = selected.rotationDegrees == deg, onClick = { onUpdate(selected.id) { it.copy(rotationDegrees = deg) } })
                     }
                 }
                 Text(

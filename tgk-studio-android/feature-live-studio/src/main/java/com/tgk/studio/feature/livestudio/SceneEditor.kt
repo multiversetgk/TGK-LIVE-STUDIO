@@ -1,6 +1,16 @@
 package com.tgk.studio.feature.livestudio
 
 import com.tgk.studio.core.i18n.TgkI18n
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.tgk.studio.core.ui.components.PrismPillChip
+import com.tgk.studio.core.ui.theme.Prism
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -121,24 +131,25 @@ fun SceneEditorDialog(
                 .padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val canUndo by viewModel.canUndoOverlay.collectAsStateWithLifecycle()
+            val canRedo by viewModel.canRedoOverlay.collectAsStateWithLifecycle()
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = onClose) { Text(TgkI18n.t("< Done", "< Ho gaya"), color = TgkPalette.NeonCyan) }
-                val canUndo by viewModel.canUndoOverlay.collectAsStateWithLifecycle()
-                val canRedo by viewModel.canRedoOverlay.collectAsStateWithLifecycle()
-                TextButton(onClick = viewModel::undoOverlay, enabled = canUndo) {
-                    Text(TgkI18n.t("Undo", "Wapas"), color = if (canUndo) TgkPalette.NeonCyan else TgkPalette.TextSecondary)
-                }
-                TextButton(onClick = viewModel::redoOverlay, enabled = canRedo) {
-                    Text(TgkI18n.t("Redo", "Aage"), color = if (canRedo) TgkPalette.NeonCyan else TgkPalette.TextSecondary)
-                }
-                Text(TgkI18n.t("Scene edit", "Scene edit"), style = MaterialTheme.typography.titleMedium, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = onClose) { Text(TgkI18n.t("< Done", "< Ho gaya"), color = Prism.NeonLime, fontWeight = FontWeight.SemiBold) }
+                Text(TgkI18n.t("Scene edit", "Scene edit"), style = MaterialTheme.typography.titleMedium, color = Prism.TextPrimary, fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = viewModel::copyLayoutToOtherCanvas) {
-                    Text(if (portrait) TgkI18n.t("Copy > 16:9", "16:9 me copy") else TgkI18n.t("Copy > 9:16", "9:16 me copy"), color = TgkPalette.NeonCyan)
+                    Text(if (portrait) TgkI18n.t("Copy > 16:9", "16:9 me copy") else TgkI18n.t("Copy > 9:16", "9:16 me copy"), color = Prism.NeonLime)
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TabButton("16:9 Landscape", !portrait) { viewModel.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.LANDSCAPE) }
-                TabButton("9:16 Portrait", portrait) { viewModel.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrismPillChip(label = "16:9", selected = !portrait, onClick = { viewModel.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.LANDSCAPE) })
+                PrismPillChip(label = "9:16", selected = portrait, onClick = { viewModel.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT) })
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = viewModel::undoOverlay, enabled = canUndo) {
+                    Text(TgkI18n.t("Undo", "Wapas"), color = if (canUndo) Prism.TextPrimary else Prism.TextSecondary.copy(alpha = 0.4f))
+                }
+                TextButton(onClick = viewModel::redoOverlay, enabled = canRedo) {
+                    Text(TgkI18n.t("Redo", "Aage"), color = if (canRedo) Prism.TextPrimary else Prism.TextSecondary.copy(alpha = 0.4f))
+                }
             }
 
             // ---- Canvas ----
@@ -146,6 +157,7 @@ fun SceneEditorDialog(
                 modifier = Modifier
                     .then(if (portrait) Modifier.fillMaxHeight(0.52f).align(Alignment.CenterHorizontally) else Modifier.fillMaxWidth())
                     .aspectRatio(if (portrait) 9f / 16f else 16f / 9f)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xFF0B1730)),
             ) {
                 val density = LocalDensity.current
@@ -191,18 +203,19 @@ fun SceneEditorDialog(
                 }
             }
             Text(
-                TgkI18n.t("${if (portrait) "9:16" else "16:9"} has its own layout. Drag = move · corner handle = resize + rotate · yellow line = centre", "${if (portrait) "9:16" else "16:9"} ka layout alag hai. Drag = hilao · kone ka handle = bada/chhota + ghumao · peeli line = center"),
+                TgkI18n.t("Drag = move · corner = resize + rotate", "Drag = hilao · kona = bada/chhota + ghumao"),
                 style = MaterialTheme.typography.labelSmall,
-                color = TgkPalette.TextSecondary,
+                color = Prism.TextSecondary,
             )
 
             // ---- Panels ----
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TabButton(TgkI18n.t("Layers (${layers.size})", "Layers (${layers.size})"), tab == EditorTab.LAYERS) { tab = EditorTab.LAYERS }
-                TabButton(TgkI18n.t("+ Add source", "+ Source jodo"), tab == EditorTab.ADD) { tab = EditorTab.ADD }
+                PrismPillChip(label = TgkI18n.t("Layers (${layers.size})", "Layers (${layers.size})"), selected = tab == EditorTab.LAYERS, onClick = { tab = EditorTab.LAYERS })
+                PrismPillChip(label = TgkI18n.t("+ Add source", "+ Source jodo"), selected = tab == EditorTab.ADD, onClick = { tab = EditorTab.ADD })
             }
             when (tab) {
                 EditorTab.ADD -> AddSourcePanel(
+                    modifier = Modifier.weight(1f),
                     onText = { viewModel.addTextOverlay(TgkI18n.t("My text", "Mera text")); tab = EditorTab.LAYERS },
                     onWeb = { showWebDialog = true },
                     onImage = { onPickImage(); tab = EditorTab.LAYERS },
@@ -211,6 +224,7 @@ fun SceneEditorDialog(
                     onTemplate = { viewModel.addOverlayTemplate(it); tab = EditorTab.LAYERS },
                 )
                 EditorTab.LAYERS -> LayersPanel(
+                    modifier = Modifier.weight(1f),
                     layers = layers,
                     selectedId = selectedId,
                     viewModel = viewModel,
@@ -221,16 +235,8 @@ fun SceneEditorDialog(
 }
 
 @Composable
-private fun TabButton(label: String, active: Boolean, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        border = BorderStroke(1.dp, if (active) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-    ) { Text(label, color = if (active) TgkPalette.NeonCyan else TgkPalette.TextSecondary) }
-}
-
-@Composable
 private fun AddSourcePanel(
+    modifier: Modifier = Modifier,
     onText: () -> Unit,
     onWeb: () -> Unit,
     onImage: () -> Unit,
@@ -238,39 +244,72 @@ private fun AddSourcePanel(
     onFacecam: () -> Unit,
     onTemplate: (com.tgk.studio.domain.creator.AnimatedTextStyle) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SourceRow("Text", TgkI18n.t("Name, score, anything you like", "Naam, score, kuch bhi likho"), onText)
-        SourceRow("Web (HTML)", TgkI18n.t("Clock, timer, banner or your own URL/HTML", "Clock, timer, banner ya apna URL/HTML"), onWeb)
-        SourceRow("Image", "Gallery se PNG/JPG (frame, logo, sticker)", onImage)
-        SourceRow("TGK Logo", TgkI18n.t("Put the TGK logo back", "TGK logo wapas lagao"), onLogo)
-        SourceRow("Facecam", TgkI18n.t("Your camera over the game (front/back)", "Apna camera game ke upar (front/back)"), onFacecam)
-        Text(TgkI18n.t("Ready templates (applied to both canvases)", "Ready templates (dono canvas me lagte hain)"), style = MaterialTheme.typography.labelMedium, color = TgkPalette.NeonCyan)
-        SourceRow("Playing: game badge", "Aap kaunsa game khel rahe ho", { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.STREAM_TITLE) })
-        SourceRow("LIVE badge (blink)", TgkI18n.t("Red LIVE tag that blinks", "Laal LIVE tag, blink karta hai"), { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.LIVE_ANNOUNCEMENT) })
-        SourceRow("Subscribe / Follow", TgkI18n.t("Colourful button-style text", "Rangeen button jaisa text"), { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.CHANNEL_BRANDING) })
-        SourceRow("Lower third (naam)", TgkI18n.t("Name + channel bar at the bottom", "Neeche naam + channel ki patti"), { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.LOWER_THIRD) })
-        SourceRow("Scrolling ticker", "Chalta hua text (follow/like)", { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.SCROLLING_TICKER) })
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SourceTile(TgkI18n.t("Text", "Text"), Icons.Outlined.TextFields, onText, Modifier.weight(1f))
+            SourceTile("Web", Icons.Outlined.Language, onWeb, Modifier.weight(1f))
+            SourceTile(TgkI18n.t("Image", "Image"), Icons.Outlined.Image, onImage, Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SourceTile("TGK Logo", Icons.Outlined.Star, onLogo, Modifier.weight(1f))
+            SourceTile("Facecam", Icons.Outlined.Videocam, onFacecam, Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
+        }
+        Text(TgkI18n.t("Ready templates (both canvases)", "Ready templates (dono canvas me)"), style = MaterialTheme.typography.labelMedium, color = Prism.TextSecondary)
+        SourceRow("Playing: game badge", TgkI18n.t("Which game you are playing", "Aap kaunsa game khel rahe ho")) { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.STREAM_TITLE) }
+        SourceRow("LIVE badge", TgkI18n.t("Red LIVE tag that blinks", "Laal LIVE tag, blink karta hai")) { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.LIVE_ANNOUNCEMENT) }
+        SourceRow("Subscribe / Follow", TgkI18n.t("Colourful button-style text", "Rangeen button jaisa text")) { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.CHANNEL_BRANDING) }
+        SourceRow("Lower third", TgkI18n.t("Name + channel bar at the bottom", "Neeche naam + channel ki patti")) { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.LOWER_THIRD) }
+        SourceRow("Scrolling ticker", TgkI18n.t("Moving text (follow / like)", "Chalta hua text (follow / like)")) { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.SCROLLING_TICKER) }
         Text(
             TgkI18n.t("Chat: turn it on with the \"Show chat on video\" switch in the Live tab.", "Chat: Live tab me \"Video par chat dikhao\" switch se aati hai."),
             style = MaterialTheme.typography.labelSmall,
-            color = TgkPalette.TextSecondary,
+            color = Prism.TextSecondary,
         )
     }
 }
 
 @Composable
-private fun SourceRow(title: String, subtitle: String, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, TgkPalette.BorderHairline)) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = TgkPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TgkPalette.TextSecondary)
-        }
-        Text("+", color = TgkPalette.NeonCyan)
+private fun SourceTile(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(Prism.GraphiteCard)
+            .border(1.dp, Prism.HairlineBorder, shape)
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, null, tint = Prism.NeonLime, modifier = Modifier.size(24.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Prism.TextPrimary, maxLines = 1)
     }
 }
 
 @Composable
-private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, viewModel: LiveStudioViewModel) {
+private fun SourceRow(title: String, subtitle: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Prism.GraphiteCard)
+            .border(1.dp, Prism.HairlineBorder, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Prism.TextPrimary, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = Prism.TextSecondary)
+        }
+        Text("+", color = Prism.NeonLime, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun LayersPanel(modifier: Modifier = Modifier, layers: List<OverlayLayerModel>, selectedId: String?, viewModel: LiveStudioViewModel) {
     var renaming by remember { mutableStateOf<OverlayLayerModel?>(null) }
     renaming?.let { target ->
         var text by remember(target.id) { mutableStateOf(target.title) }
@@ -288,12 +327,12 @@ private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, vi
             dismissButton = { TextButton(onClick = { renaming = null }) { Text(TgkI18n.t("Cancel", "Nahi")) } },
         )
     }
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Text(
                 TgkI18n.t(
-                    "Top of the list = in front. Use the arrows to put any layer above or behind another (the game screen too).",
-                    "List me sabse upar = sabse aage dikhega. Arrows se koi bhi layer kisi ke upar ya peeche kar sakte ho (game screen bhi).",
+                    "Top of the list = in front. Use ⋮ to move a layer forward or back.",
+                    "List me sabse upar = sabse aage. ⋮ se layer aage ya peeche karo.",
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = TgkPalette.TextSecondary,
@@ -302,16 +341,15 @@ private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, vi
         // Front-most layer first, like Prism's Layers list.
         val order = layers.asReversed()
         items(order, key = { it.id }) { l ->
-            val pos = order.indexOfFirst { it.id == l.id }
             val selected = l.id == selectedId
             val isScreen = l.mediaType == OverlayMediaType.SCREEN
             var menu by remember { mutableStateOf(false) }
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(TgkPalette.SurfaceSubtle)
-                    .border(1.dp, if (selected) TgkPalette.NeonCyan else Color.Transparent, MaterialTheme.shapes.medium)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Prism.GraphiteCard)
+                    .border(1.dp, if (selected) Prism.NeonLime else Prism.HairlineBorder, RoundedCornerShape(14.dp))
                     .padding(horizontal = 4.dp, vertical = 2.dp),
             ) {
                 Row(
@@ -320,33 +358,19 @@ private fun LayersPanel(layers: List<OverlayLayerModel>, selectedId: String?, vi
                 ) {
                     Icon(
                         layerIcon(l.mediaType), null,
-                        tint = if (selected) TgkPalette.NeonCyan else TgkPalette.TextSecondary,
+                        tint = if (selected) Prism.NeonLime else Prism.TextSecondary,
                         modifier = Modifier.padding(start = 8.dp).size(20.dp),
                     )
                     Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 6.dp)) {
                         Text(
                             l.title,
-                            color = if (selected) TgkPalette.NeonCyan else TgkPalette.TextPrimary,
+                            color = if (selected) Prism.NeonLime else Prism.TextPrimary,
                             maxLines = 1, fontWeight = FontWeight.SemiBold,
                         )
                         Text(
                             layerTypeName(l.mediaType),
                             style = MaterialTheme.typography.labelSmall,
                             color = TgkPalette.TextSecondary,
-                        )
-                    }
-                    IconButton(onClick = { viewModel.moveOverlayOrder(l.id, 1) }, enabled = pos > 0) {
-                        Icon(
-                            Icons.Outlined.KeyboardArrowUp,
-                            TgkI18n.t("Bring forward", "Aage lao"),
-                            tint = if (pos > 0) TgkPalette.TextPrimary else TgkPalette.TextSecondary.copy(alpha = 0.35f),
-                        )
-                    }
-                    IconButton(onClick = { viewModel.moveOverlayOrder(l.id, -1) }, enabled = pos < order.lastIndex) {
-                        Icon(
-                            Icons.Outlined.KeyboardArrowDown,
-                            TgkI18n.t("Send back", "Peeche bhejo"),
-                            tint = if (pos < order.lastIndex) TgkPalette.TextPrimary else TgkPalette.TextSecondary.copy(alpha = 0.35f),
                         )
                     }
                     IconButton(onClick = { viewModel.updateOverlay(l.id) { it.copy(visible = !it.visible) } }) {
