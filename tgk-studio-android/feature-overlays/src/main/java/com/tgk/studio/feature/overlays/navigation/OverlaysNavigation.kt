@@ -62,6 +62,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 import javax.inject.Inject
 import com.tgk.studio.core.ui.components.PrismGlassCard
+import com.tgk.studio.core.ui.components.PrismToggleSwitch
+import com.tgk.studio.core.ui.components.PrismPrimaryButton
+import com.tgk.studio.core.ui.components.PrismPillChip
 
 @HiltViewModel
 class OverlaysViewModel @Inject constructor(
@@ -245,6 +248,10 @@ fun OverlaysScreen(
 
     val pad = if (layoutMode == StudioLayoutMode.PHONE_PORTRAIT) 16.dp else 24.dp
     val orderedLayers = remember(state.layers) { state.layers.sortedByDescending { it.zIndex } }
+    var showAdd by remember { mutableStateOf(false) }
+    var expandedId by remember { mutableStateOf<String?>(null) }
+
+    fun nice(name: String): String = name.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
 
     LazyColumn(
         modifier = Modifier
@@ -255,265 +262,273 @@ fun OverlaysScreen(
     ) {
         item {
             Text(
-                text = "Creator Studio · Multi-Layer Overlay Editor",
-                style = MaterialTheme.typography.titleLarge,
+                text = TgkI18n.t("Studio", "Studio"),
+                style = MaterialTheme.typography.headlineSmall,
                 color = TgkPalette.TextPrimary,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "12 media sources (PNG, JPEG, GIF, local video, animated text, QR, logo, audio, playlists, HTTPS widgets, RTMP), locking, memory optimization, and JSON save/restore.",
+                text = TgkI18n.t(
+                    "Logos, text, chat and images that appear on your live. Open Scene edit on the LIVE tab to place them with your fingers.",
+                    "Logo, text, chat aur images jo aapki live me dikhte hain. LIVE tab ke Scene edit me ungli se jagah set karo.",
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = TgkPalette.TextSecondary,
             )
         }
 
-        // Memory Optimizer + Save/Restore Bar
-        item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, if (state.memoryPlan.withinBudget) TgkPalette.NeonCyan else TgkPalette.SignalLive),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "GPU Memory Optimizer: ${"%.1f".format(state.memoryPlan.totalOptimizedMb)} / ${state.memoryPlan.budgetMb} MB (raw ${"%.1f".format(state.memoryPlan.totalRawMb)} MB)",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (state.memoryPlan.withinBudget) TgkPalette.NeonCyan else TgkPalette.SignalLive,
-                    )
-                    state.memoryPlan.warning?.let { warning ->
-                        Text(warning, style = MaterialTheme.typography.bodySmall, color = TgkPalette.SignalLive)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { viewModel.saveLayoutSnapshot() },
-                            colors = ButtonDefaults.buttonColors(containerColor = TgkPalette.ElectricBlue),
-                        ) { Text(TgkI18n.t("Save Snapshot", "Snapshot save karo")) }
-                        OutlinedButton(
-                            onClick = { viewModel.restoreLayoutSnapshot() },
-                            enabled = savedSnapshot != null,
-                        ) { Text(TgkI18n.t("Restore Snapshot", "Snapshot wapas lao"), color = TgkPalette.NeonCyan) }
-                    }
-                    statusBanner?.let { msg ->
-                        Text(msg, style = MaterialTheme.typography.bodySmall, color = TgkPalette.AccentPurple)
-                    }
-                }
-            }
-        }
-
-        // Add Any of the 12 Media Sources + 6 Animated Text Styles
+        // Compact snapshot bar (memory warning only when it matters)
         item {
             PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Add Media Source (12 Types)", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(CreatorMediaSourceType.entries) { srcType ->
-                            FilterChip(
-                                selected = selectedSourceType == srcType,
-                                onClick = { selectedSourceType = srcType },
-                                label = { Text(srcType.name.replace('_', ' ')) },
-                            )
-                        }
-                    }
-
-                    if (selectedSourceType == CreatorMediaSourceType.TEXT || selectedSourceType == CreatorMediaSourceType.LOGO) {
-                        Text("Animated Text Role", style = MaterialTheme.typography.bodySmall, color = TgkPalette.TextSecondary)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(AnimatedTextStyle.entries) { style ->
-                                FilterChip(
-                                    selected = selectedTextStyle == style,
-                                    onClick = { selectedTextStyle = style },
-                                    label = { Text(style.name.replace('_', ' ')) },
-                                )
-                            }
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = newTitle,
-                        onValueChange = { newTitle = it },
-                        label = { Text(TgkI18n.t("Layer Title", "Layer ka title")) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = newContent,
-                        onValueChange = { newContent = it },
-                        label = { Text(TgkI18n.t("Headline / Text / Media Label", "Headline / Text / Media label")) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = newSubtext,
-                        onValueChange = { newSubtext = it },
-                        label = { Text(TgkI18n.t("Subtext / Handle", "Subtext / Handle")) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (selectedSourceType != CreatorMediaSourceType.TEXT && selectedSourceType != CreatorMediaSourceType.LOGO) {
-                        OutlinedTextField(
-                            value = newUriOrQr,
-                            onValueChange = { newUriOrQr = it },
-                            label = {
-                                Text(
-                                    when (selectedSourceType) {
-                                        CreatorMediaSourceType.QR_CODE -> "QR Payload URL"
-                                        CreatorMediaSourceType.WEB_WIDGET -> "Allowlisted HTTPS Widget URL"
-                                        CreatorMediaSourceType.EXTERNAL_RTMP -> "External rtmp:// or rtmps:// URL"
-                                        else -> "Local content:// URI or Asset Path"
-                                    },
-                                )
-                            },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            viewModel.addCreatorLayer(
-                                title = newTitle,
-                                sourceType = selectedSourceType,
-                                textStyle = selectedTextStyle,
-                                content = newContent,
-                                subtext = newSubtext,
-                                assetUri = if (selectedSourceType == CreatorMediaSourceType.QR_CODE) null else newUriOrQr,
-                                qrPayload = if (selectedSourceType == CreatorMediaSourceType.QR_CODE) newUriOrQr else null,
-                            )
-                            newTitle = ""
-                            newContent = ""
-                            newSubtext = ""
-                            newUriOrQr = ""
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = TgkPalette.NeonCyan, contentColor = TgkPalette.OnNeonCyan),
-                    ) {
-                        Text("+ Add ${selectedSourceType.name.replace('_', ' ')} Layer")
-                    }
-                }
-            }
-        }
-
-        // Editable Layer Cards
-        items(orderedLayers, key = { it.id }) { layer ->
-            val compat = compatibilityReports[layer.id]
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(
-                    1.dp,
-                    when {
-                        layer.locked -> TgkPalette.AccentPurple
-                        layer.visible -> TgkPalette.NeonCyan
-                        else -> TgkPalette.BorderHairline
-                    },
-                ),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Z${layer.zIndex} · ${layer.title}${if (layer.locked) " [LOCKED]" else ""}",
+                                TgkI18n.t("Layout backup", "Layout backup"),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TgkPalette.TextPrimary,
                             )
                             Text(
-                                text = "${layer.sourceType.name} · ${layer.textStyle?.name ?: "MEDIA"} · License: ${layer.license.licenseId}",
+                                "${"%.0f".format(state.memoryPlan.totalOptimizedMb)} / ${state.memoryPlan.budgetMb} MB " + TgkI18n.t("memory used", "memory use"),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TgkPalette.NeonCyan,
+                                color = if (state.memoryPlan.withinBudget) TgkPalette.TextSecondary else TgkPalette.SignalLive,
                             )
-                            compat?.let { report ->
-                                Text(
-                                    text = "${report.status.name}: ${report.detail}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (report.status == CompatibilityStatus.UNSUPPORTED || report.status == CompatibilityStatus.PERMISSION_REQUIRED) {
-                                        TgkPalette.SignalLive
-                                    } else {
-                                        TgkPalette.TextSecondary
-                                    },
+                        }
+                        PrismPillChip(label = TgkI18n.t("Save", "Save"), selected = true, onClick = { viewModel.saveLayoutSnapshot() })
+                        PrismPillChip(
+                            label = TgkI18n.t("Restore", "Wapas lao"),
+                            selected = false,
+                            onClick = { if (savedSnapshot != null) viewModel.restoreLayoutSnapshot() },
+                        )
+                    }
+                    state.memoryPlan.warning?.let { warning ->
+                        Text(warning, style = MaterialTheme.typography.bodySmall, color = TgkPalette.SignalLive)
+                    }
+                    statusBanner?.let { msg ->
+                        Text(msg, style = MaterialTheme.typography.bodySmall, color = TgkPalette.TextSecondary)
+                    }
+                }
+            }
+        }
+
+        // Add source (collapsed by default)
+        item {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            TgkI18n.t("Add source", "Source jodo"),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TgkPalette.TextPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        PrismPillChip(
+                            label = if (showAdd) TgkI18n.t("Close", "Band") else "+ " + TgkI18n.t("Add", "Jodo"),
+                            selected = !showAdd,
+                            onClick = { showAdd = !showAdd },
+                        )
+                    }
+                    if (showAdd) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(CreatorMediaSourceType.entries) { srcType ->
+                                PrismPillChip(
+                                    label = nice(srcType.name),
+                                    selected = selectedSourceType == srcType,
+                                    onClick = { selectedSourceType = srcType },
                                 )
                             }
                         }
-                        Switch(
+                        val isTextual = selectedSourceType == CreatorMediaSourceType.TEXT || selectedSourceType == CreatorMediaSourceType.LOGO
+                        if (isTextual) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(AnimatedTextStyle.entries) { style ->
+                                    PrismPillChip(
+                                        label = nice(style.name),
+                                        selected = selectedTextStyle == style,
+                                        onClick = { selectedTextStyle = style },
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = newTitle,
+                            onValueChange = { newTitle = it },
+                            label = { Text(TgkI18n.t("Name", "Naam")) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (isTextual) {
+                            OutlinedTextField(
+                                value = newContent,
+                                onValueChange = { newContent = it },
+                                label = { Text(TgkI18n.t("Text", "Text")) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OutlinedTextField(
+                                value = newSubtext,
+                                onValueChange = { newSubtext = it },
+                                label = { Text(TgkI18n.t("Small text / handle (optional)", "Chhota text / handle (optional)")) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            OutlinedTextField(
+                                value = newUriOrQr,
+                                onValueChange = { newUriOrQr = it },
+                                label = {
+                                    Text(
+                                        when (selectedSourceType) {
+                                            CreatorMediaSourceType.QR_CODE -> "QR link (URL)"
+                                            CreatorMediaSourceType.WEB_WIDGET -> "HTTPS widget link"
+                                            CreatorMediaSourceType.EXTERNAL_RTMP -> "rtmp:// or rtmps:// link"
+                                            else -> TgkI18n.t("File path / content:// link", "File path / content:// link")
+                                        },
+                                    )
+                                },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        PrismPrimaryButton(
+                            text = "+ " + TgkI18n.t("Add ${nice(selectedSourceType.name)}", "${nice(selectedSourceType.name)} jodo"),
+                            onClick = {
+                                viewModel.addCreatorLayer(
+                                    title = newTitle,
+                                    sourceType = selectedSourceType,
+                                    textStyle = selectedTextStyle,
+                                    content = newContent,
+                                    subtext = newSubtext,
+                                    assetUri = if (selectedSourceType == CreatorMediaSourceType.QR_CODE) null else newUriOrQr,
+                                    qrPayload = if (selectedSourceType == CreatorMediaSourceType.QR_CODE) newUriOrQr else null,
+                                )
+                                newTitle = ""
+                                newContent = ""
+                                newSubtext = ""
+                                newUriOrQr = ""
+                                showAdd = false
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                TgkI18n.t("Layers (top = in front)", "Layers (upar wali aage dikhti hai)"),
+                style = MaterialTheme.typography.titleSmall,
+                color = TgkPalette.TextSecondary,
+            )
+        }
+
+        items(orderedLayers, key = { it.id }) { layer ->
+            val compat = compatibilityReports[layer.id]
+            val expanded = expandedId == layer.id
+            PrismGlassCard(modifier = Modifier.fillMaxWidth(), isHighlighted = layer.visible && !layer.locked) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = layer.title + if (layer.locked) "  🔒" else "",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TgkPalette.TextPrimary,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = nice(layer.sourceType.name) + (layer.textStyle?.let { " · " + nice(it.name) } ?: ""),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TgkPalette.TextSecondary,
+                            )
+                            compat?.takeIf {
+                                it.status == CompatibilityStatus.UNSUPPORTED || it.status == CompatibilityStatus.PERMISSION_REQUIRED
+                            }?.let { report ->
+                                Text(
+                                    text = report.detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TgkPalette.SignalLive,
+                                )
+                            }
+                        }
+                        PrismPillChip(
+                            label = if (expanded) TgkI18n.t("Done", "Ho gaya") else TgkI18n.t("Adjust", "Adjust"),
+                            selected = expanded,
+                            onClick = { expandedId = if (expanded) null else layer.id },
+                        )
+                        PrismToggleSwitch(
                             checked = layer.visible,
-                            enabled = !layer.locked,
-                            onCheckedChange = { viewModel.toggleVisibility(layer.id) },
+                            onCheckedChange = { if (!layer.locked) viewModel.toggleVisibility(layer.id) },
                         )
                     }
 
-                    Text(
-                        text = "Pos (${layer.xPercent.toInt()}%, ${layer.yPercent.toInt()}%) · Size ${layer.widthPercent.toInt()}%×${layer.heightPercent.toInt()}% · Scale ${(layer.scale * 100).toInt()}% · Rot ${layer.rotationDegrees.toInt()}° · Opacity ${(layer.opacity * 100).toInt()}%",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TgkPalette.TextSecondary,
-                    )
-
-                    Slider(
-                        value = layer.xPercent,
-                        enabled = !layer.locked,
-                        onValueChange = { viewModel.updatePosition(layer.id, it, layer.yPercent) },
-                        valueRange = 0f..95f,
-                    )
-                    Slider(
-                        value = layer.yPercent,
-                        enabled = !layer.locked,
-                        onValueChange = { viewModel.updatePosition(layer.id, layer.xPercent, it) },
-                        valueRange = 0f..95f,
-                    )
-                    Slider(
-                        value = layer.widthPercent,
-                        enabled = !layer.locked,
-                        onValueChange = { viewModel.updateDimensions(layer.id, it, layer.heightPercent) },
-                        valueRange = 5f..100f,
-                    )
-                    Slider(
-                        value = layer.heightPercent,
-                        enabled = !layer.locked,
-                        onValueChange = { viewModel.updateDimensions(layer.id, layer.widthPercent, it) },
-                        valueRange = 5f..100f,
-                    )
-                    Slider(
-                        value = layer.opacity,
-                        enabled = !layer.locked,
-                        onValueChange = { viewModel.updateOpacity(layer.id, it) },
-                        valueRange = 0f..1f,
-                    )
-                    Slider(
-                        value = layer.scale,
-                        enabled = !layer.locked,
-                        onValueChange = { viewModel.updateScale(layer.id, it) },
-                        valueRange = 0.25f..2.5f,
-                    )
-                    Slider(
-                        value = layer.rotationDegrees,
-                        enabled = !layer.locked,
-                        onValueChange = { viewModel.updateRotation(layer.id, it) },
-                        valueRange = -180f..180f,
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = { viewModel.toggleLocked(layer.id, layer.locked) }) {
-                            Text(if (layer.locked) "Unlock" else "Lock", color = TgkPalette.AccentPurple)
+                    if (expanded) {
+                        @Composable
+                        fun LabeledSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+                            Text(label, style = MaterialTheme.typography.labelSmall, color = TgkPalette.TextSecondary)
+                            Slider(value = value, enabled = !layer.locked, onValueChange = onChange, valueRange = range)
                         }
-                        OutlinedButton(enabled = !layer.locked, onClick = { viewModel.cycleEntranceAnimation(layer.id) }) {
-                            Text("In: ${layer.entranceAnimation.name}", color = TgkPalette.NeonCyan)
+                        LabeledSlider(TgkI18n.t("Left / right", "Left / right") + " ${layer.xPercent.toInt()}%", layer.xPercent, 0f..95f) {
+                            viewModel.updatePosition(layer.id, it, layer.yPercent)
                         }
-                        OutlinedButton(enabled = !layer.locked, onClick = { viewModel.cycleExitAnimation(layer.id) }) {
-                            Text("Out: ${layer.exitAnimation.name}", color = TgkPalette.TextPrimary)
+                        LabeledSlider(TgkI18n.t("Up / down", "Upar / neeche") + " ${layer.yPercent.toInt()}%", layer.yPercent, 0f..95f) {
+                            viewModel.updatePosition(layer.id, layer.xPercent, it)
                         }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(enabled = !layer.locked, onClick = { viewModel.moveLayer(layer.id, 1) }) {
-                            Text(TgkI18n.t("Layer Up", "Layer upar"), color = TgkPalette.NeonCyan)
+                        LabeledSlider(TgkI18n.t("Size", "Size") + " ${(layer.scale * 100).toInt()}%", layer.scale, 0.25f..2.5f) {
+                            viewModel.updateScale(layer.id, it)
                         }
-                        OutlinedButton(enabled = !layer.locked, onClick = { viewModel.moveLayer(layer.id, -1) }) {
-                            Text(TgkI18n.t("Layer Down", "Layer neeche"), color = TgkPalette.TextPrimary)
+                        LabeledSlider(TgkI18n.t("Opacity", "Opacity") + " ${(layer.opacity * 100).toInt()}%", layer.opacity, 0f..1f) {
+                            viewModel.updateOpacity(layer.id, it)
                         }
-                        OutlinedButton(enabled = !layer.locked, onClick = { viewModel.removeLayer(layer.id) }) {
-                            Text(TgkI18n.t("Remove", "Hatao"), color = TgkPalette.TextSecondary)
+                        LabeledSlider(TgkI18n.t("Rotate", "Ghumao") + " ${layer.rotationDegrees.toInt()}°", layer.rotationDegrees, -180f..180f) {
+                            viewModel.updateRotation(layer.id, it)
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            item {
+                                PrismPillChip(
+                                    label = if (layer.locked) TgkI18n.t("Unlock", "Unlock") else TgkI18n.t("Lock", "Lock"),
+                                    selected = layer.locked,
+                                    onClick = { viewModel.toggleLocked(layer.id, layer.locked) },
+                                )
+                            }
+                            item {
+                                PrismPillChip(
+                                    label = TgkI18n.t("Bring forward", "Aage lao"),
+                                    selected = false,
+                                    onClick = { if (!layer.locked) viewModel.moveLayer(layer.id, 1) },
+                                )
+                            }
+                            item {
+                                PrismPillChip(
+                                    label = TgkI18n.t("Send back", "Peeche bhejo"),
+                                    selected = false,
+                                    onClick = { if (!layer.locked) viewModel.moveLayer(layer.id, -1) },
+                                )
+                            }
+                            item {
+                                PrismPillChip(
+                                    label = "In: " + nice(layer.entranceAnimation.name),
+                                    selected = false,
+                                    onClick = { if (!layer.locked) viewModel.cycleEntranceAnimation(layer.id) },
+                                )
+                            }
+                            item {
+                                PrismPillChip(
+                                    label = "Out: " + nice(layer.exitAnimation.name),
+                                    selected = false,
+                                    onClick = { if (!layer.locked) viewModel.cycleExitAnimation(layer.id) },
+                                )
+                            }
+                            item {
+                                PrismPillChip(
+                                    label = TgkI18n.t("Remove", "Hatao"),
+                                    selected = false,
+                                    onClick = { if (!layer.locked) viewModel.removeLayer(layer.id) },
+                                )
+                            }
                         }
                     }
                 }

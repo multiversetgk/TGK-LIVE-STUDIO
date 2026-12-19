@@ -93,6 +93,12 @@ internal fun LivePrepare(
             .background(Color(0xFF121212))
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
+        LaunchedEffect(state.controls.statusNotice) {
+            if (state.controls.statusNotice != null) {
+                kotlinx.coroutines.delay(6_000)
+                viewModel.dismissNotice()
+            }
+        }
         state.controls.statusNotice?.let { notice ->
             Row(
                 modifier = Modifier
@@ -154,7 +160,15 @@ internal fun LivePrepare(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (acct.accounts.isEmpty()) {
+            if (acct.accounts.isEmpty() && !acct.loaded) {
+                PrepareCard(onClick = {}) {
+                    Text(
+                        TgkI18n.t("Loading your channels…", "Aapke channels load ho rahe hain…"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Prism.TextSecondary,
+                    )
+                }
+            } else if (acct.accounts.isEmpty()) {
                 PrepareCard(onClick = { onNavigate(TgkRoute.Settings) }) {
                     Text(
                         TgkI18n.t("No channel connected", "Koi channel connected nahi"),
