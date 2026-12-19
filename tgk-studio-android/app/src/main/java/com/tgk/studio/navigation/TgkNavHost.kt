@@ -158,7 +158,7 @@ fun TgkNavHost(
         audioScreen(layoutMode = layoutMode)
         videoScreen(layoutMode = layoutMode)
         scenesScreen(layoutMode = layoutMode)
-        overlaysScreen(layoutMode = layoutMode)
+        overlaysScreen(layoutMode = layoutMode, onNavigate = onNavigate)
         chatScreen(layoutMode = layoutMode)
         recordingsScreen(layoutMode = layoutMode)
         analyticsScreen(layoutMode = layoutMode)

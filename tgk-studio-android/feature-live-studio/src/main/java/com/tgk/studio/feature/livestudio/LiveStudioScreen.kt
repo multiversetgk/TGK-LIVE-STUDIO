@@ -141,6 +141,14 @@ fun LiveStudioScreen(
     }
     var showWebDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showSceneEditor by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    // The Studio tab's "Open Scene edit" button asks for the editor and sends the user here.
+    val sceneEditRequested by com.tgk.studio.core.ui.navigation.SceneEditRequest.pending.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(sceneEditRequested) {
+        if (sceneEditRequested) {
+            showSceneEditor = true
+            com.tgk.studio.core.ui.navigation.SceneEditRequest.pending.value = false
+        }
+    }
     if (showWebDialog) {
         WebOverlayDialog(
             onAdd = { t, src, w, h -> viewModel.addWebOverlay(t, src, w, h); showWebDialog = false },
@@ -185,6 +193,7 @@ fun LiveStudioScreen(
             viewModel = viewModel,
             onReady = { launched = true },
             onNavigate = onNavigate,
+            onOpenSceneEditor = { showSceneEditor = true },
         )
         return
     }

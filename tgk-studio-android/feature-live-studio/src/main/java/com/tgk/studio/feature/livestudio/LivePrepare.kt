@@ -132,7 +132,19 @@ internal fun LivePrepare(
                     ) { Text(ratioLabel, color = Color(0xFFCFD8F0), style = MaterialTheme.typography.bodyMedium) }
                 }
                 Text("Video aspect ratio: $ratioLabel", style = MaterialTheme.typography.labelMedium, color = Prism.TextSecondary)
-                if (isScreen) {
+                val entireScreen = com.tgk.studio.core.ui.settings.TgkSettings.captureEntireScreen(androidx.compose.ui.platform.LocalContext.current)
+                if (isScreen && !entireScreen) {
+                    Text(
+                        text = TgkI18n.t(
+                            "Tap Go Live, then choose \"Share one app\" and pick your game or emulator",
+                            "Go Live dabao, phir \"Share one app\" chuno aur apna game ya emulator select karo",
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Prism.TextSecondary,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                } else if (isScreen) {
                     val game = state.controls.selectedGame
                     Text(
                         text = game?.let { TgkI18n.t("Game: ${it.label}", "Game: ${it.label}") }
