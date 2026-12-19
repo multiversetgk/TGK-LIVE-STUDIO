@@ -200,6 +200,7 @@ class FloatingGamingOverlayManager @Inject constructor(
                 }
                 val chatState by interaction.state.collectAsState()
                 val liveUi by accountLive.state.collectAsState()
+                val viewerMap by accountLive.viewers.collectAsState()
                 val state = legacyState.copy(
                     telemetry = legacyState.telemetry.copy(
                         gameplayFps = fps.toFloat(),
@@ -238,6 +239,7 @@ class FloatingGamingOverlayManager @Inject constructor(
                     },
                     liveSinceMs = liveSince,
                     nowMs = nowMs,
+                    viewerCount = if (viewerMap.isEmpty()) null else viewerMap.values.sum(),
                     chatLines = chatState.chatMessages.filter { !it.isRemovedByModeration }.takeLast(6)
                         .map { it.authorName to it.text },
                     chatStatus = liveUi.chatStatus,
@@ -453,6 +455,7 @@ private fun FloatingGamingOverlayContent(
     onOverlayAddText: (String) -> Unit,
     liveSinceMs: Long?,
     nowMs: Long,
+    viewerCount: Long?,
     chatLines: List<Pair<String, String>>,
     chatStatus: String?,
     onStopLive: () -> Unit,
@@ -562,6 +565,11 @@ private fun FloatingGamingOverlayContent(
                 color = Color.White,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "\uD83D\uDC64 ${viewerCount?.toString() ?: "—"}",
+                color = Color(0xFFCBD5E1),
+                fontSize = 11.sp,
             )
             Text(
                 text = "${state.telemetry.bitrateKbps} kbps",
