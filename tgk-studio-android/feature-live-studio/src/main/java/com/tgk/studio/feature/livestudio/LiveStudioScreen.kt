@@ -183,8 +183,7 @@ fun LiveStudioScreen(
             state = state,
             viewModel = viewModel,
             onReady = { launched = true },
-            onOpenSettings = { onNavigate(TgkRoute.Settings) },
-            onOpenProfile = { onNavigate(TgkRoute.Profile) },
+            onNavigate = onNavigate,
         )
         return
     }

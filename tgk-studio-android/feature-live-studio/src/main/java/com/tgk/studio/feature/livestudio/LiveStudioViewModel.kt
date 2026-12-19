@@ -948,6 +948,10 @@ class LiveStudioViewModel @Inject constructor(
 
     private var dualEncoderReport: com.tgk.studio.domain.multioutput.ConcurrentEncoderPreflightReport? = null
 
+    /** Which outputs go live: 16:9 only, 9:16 only, or both at once (Screen settings > Broadcast aspect ratio). */
+    fun setLiveOutputs(landscape: Boolean, portrait: Boolean) =
+        updateLiveForm { it.copy(alsoVertical = landscape && portrait, portraitOnly = portrait && !landscape) }
+
     fun setLiveAlsoVertical(on: Boolean) = updateLiveForm { it.copy(alsoVertical = on, portraitOnly = false) }
 
     fun goLiveWithAccounts() {
