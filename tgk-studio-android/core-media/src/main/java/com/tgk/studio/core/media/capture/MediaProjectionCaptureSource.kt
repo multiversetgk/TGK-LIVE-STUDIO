@@ -41,12 +41,15 @@ class MediaProjectionCaptureSource(
 
         override fun onCapturedContentResize(width: Int, height: Int) {
             if (width > 0 && height > 0) {
+                CaptureDiagnostics.capturedWidth = width
+                CaptureDiagnostics.capturedHeight = height
                 onCapturedSizeChanged(width, height)
             }
         }
 
         override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
             // Must be qualified: unqualified, this resolves to this very override and recurses forever (StackOverflow).
+            CaptureDiagnostics.contentVisible = isVisible
             this@MediaProjectionCaptureSource.onCapturedContentVisibilityChanged(isVisible)
         }
     }
@@ -103,6 +106,8 @@ class MediaProjectionCaptureSource(
             activeProjection = projection
             virtualDisplay = display
             active.set(true)
+            CaptureDiagnostics.reset()
+            CaptureDiagnostics.captureStarted = true
             TgkResult.Success(Unit)
         } catch (se: SecurityException) {
             releaseResources(stopProjection = false)
@@ -140,6 +145,7 @@ class MediaProjectionCaptureSource(
 
     private fun releaseResources(stopProjection: Boolean) {
         active.set(false)
+        CaptureDiagnostics.captureStarted = false
         runCatching { virtualDisplay?.release() }
         virtualDisplay = null
 

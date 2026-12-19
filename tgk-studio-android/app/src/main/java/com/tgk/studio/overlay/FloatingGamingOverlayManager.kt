@@ -831,6 +831,31 @@ private fun FloatingGamingOverlayContent(
                     color = Color(0xFF94A3B8),
                     fontSize = 10.sp,
                 )
+                // Capture check: are real screen frames arriving from Android? (helps when the game looks black)
+                val diag = com.tgk.studio.core.media.capture.CaptureDiagnostics
+                var srcFps by remember { mutableStateOf(0) }
+                LaunchedEffect(Unit) {
+                    var last = diag.sourceFrames.get()
+                    var lastT = android.os.SystemClock.elapsedRealtime()
+                    while (true) {
+                        delay(1_000)
+                        val n = diag.sourceFrames.get()
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        srcFps = ((n - last) * 1000f / (now - lastT).coerceAtLeast(1L)).roundToInt()
+                        last = n
+                        lastT = now
+                    }
+                }
+                val visible = when (diag.contentVisible) {
+                    true -> "yes"
+                    false -> "NO (Android hides it)"
+                    null -> "n/a"
+                }
+                Text(
+                    text = "Capture: Android sends $srcFps fps · app visible: $visible · Android ${android.os.Build.VERSION.SDK_INT}",
+                    color = if (srcFps == 0 && diag.captureStarted) Color(0xFFF59E0B) else Color(0xFF94A3B8),
+                    fontSize = 10.sp,
+                )
             }
         }
 
