@@ -24,6 +24,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Slider
@@ -467,7 +478,7 @@ private fun FloatingGamingOverlayContent(
     val borderStroke = if (state.frameOutputMode == ScreencastFrameOutputMode.PRIVACY_SCENE) {
         Color(0xFF8B5CF6)
     } else {
-        Color(0xFF00E5FF)
+        Color(0x33FFFFFF)
     }
 
     val dragModifier = Modifier.pointerInput(Unit) {
@@ -528,64 +539,42 @@ private fun FloatingGamingOverlayContent(
     Column(
         modifier = dragModifier
             .width(prefs.size.widthDp.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(bgDark)
-            .border(1.5.dp, borderStroke, RoundedCornerShape(16.dp))
+            .border(1.dp, borderStroke, RoundedCornerShape(20.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Header + Collapse
+        // Prism-style header: red dot + timer, kbps, minimize
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = if (liveSinceMs != null) "● LIVE  ${formatElapsed(nowMs - liveSinceMs)}" else "TGK Studio",
-                color = if (liveSinceMs != null) Color(0xFFEF4444) else Color(0xFF00E5FF),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (liveSinceMs != null) Color(0xFFEF4444) else Color(0xFF64748B)),
             )
             Text(
-                text = TgkI18n.t("Minimize", "Chhota karo"),
-                color = Color(0xFF94A3B8),
+                text = formatElapsed(if (liveSinceMs != null) nowMs - liveSinceMs else 0L),
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "${state.telemetry.bitrateKbps} kbps",
+                color = Color(0xFFCBD5E1),
                 fontSize = 11.sp,
-                modifier = Modifier.clickable { onToggleExpanded() },
             )
-        }
-
-        // Tab Row: Controls | Audio | Scenes | Chat | Stats
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            FloatingPanelTab.entries.filter { it !in hiddenTabs }.forEach { tab ->
-                val active = activeTab == tab
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (active) Color(0xFF287BFF) else Color(0xFF181D28))
-                        .clickable { onSelectTab(tab) }
-                        .padding(vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = when (tab) {
-                            FloatingPanelTab.CONTROLS -> "Control"
-                            FloatingPanelTab.AUDIO -> TgkI18n.t("Audio", "Awaaz")
-                            FloatingPanelTab.SCENES -> "Scene"
-                            FloatingPanelTab.CHAT -> "Chat"
-                            FloatingPanelTab.OVERLAYS -> "Overlay"
-                            FloatingPanelTab.STATS -> "Stats"
-                        },
-                        color = if (active) Color.White else Color(0xFF94A3B8),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                    )
-                }
-            }
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = "−",
+                color = Color.White,
+                fontSize = 20.sp,
+                modifier = Modifier.clickable { onToggleExpanded() }.padding(horizontal = 8.dp),
+            )
         }
 
         when (activeTab) {
@@ -663,7 +652,7 @@ private fun FloatingGamingOverlayContent(
                     value = state.audioMix.micVolume,
                     onValueChange = onMicVolumeChange,
                     valueRange = 0f..1.5f,
-                    colors = SliderDefaults.colors(thumbColor = Color(0xFF00E5FF)),
+                    colors = SliderDefaults.colors(thumbColor = Color(0xFFE2FF00)),
                 )
                 Text(
                     text = "Game Audio (${GamingScreencastController.formatVolumePercent(state.audioMix.internalAudioVolume)}%)",
@@ -837,19 +826,77 @@ private fun FloatingGamingOverlayContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(2.dp))
-        Button(
-            onClick = onReturnToStudio,
+        // Prism-style bottom icon bar: End/Stop, Mic, one icon per tab, Open TGK
+        var confirmEnd by remember { mutableStateOf(false) }
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF181D28)),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Return to TGK Studio",
-                color = Color(0xFF00E5FF),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
+            BarIcon(
+                icon = Icons.Filled.Stop,
+                tint = Color.White,
+                bg = if (liveSinceMs != null) Color(0xFFEF4444) else Color(0xFF3A3F4B),
+                onClick = {
+                    if (liveSinceMs == null) {
+                        onToggleRecording()
+                    } else if (confirmEnd) {
+                        confirmEnd = false
+                        onStopLive()
+                    } else {
+                        confirmEnd = true
+                    }
+                },
+            )
+            BarIcon(
+                icon = if (state.isMicEffectivelyMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                tint = if (state.isMicEffectivelyMuted) Color(0xFFF59E0B) else Color.White,
+                bg = Color(0x33FFFFFF),
+                onClick = onToggleMicMute,
+            )
+            FloatingPanelTab.entries.filter { it !in hiddenTabs }.forEach { tab ->
+                BarIcon(
+                    icon = when (tab) {
+                        FloatingPanelTab.CONTROLS -> Icons.Filled.Dashboard
+                        FloatingPanelTab.AUDIO -> Icons.Filled.Tune
+                        FloatingPanelTab.SCENES -> Icons.Filled.Layers
+                        FloatingPanelTab.CHAT -> Icons.Filled.Chat
+                        FloatingPanelTab.OVERLAYS -> Icons.Filled.Widgets
+                        FloatingPanelTab.STATS -> Icons.Filled.BarChart
+                    },
+                    tint = if (activeTab == tab) Color.Black else Color.White,
+                    bg = if (activeTab == tab) Color(0xFFE2FF00) else Color(0x33FFFFFF),
+                    onClick = { onSelectTab(tab) },
+                )
+            }
+            BarIcon(
+                icon = Icons.Filled.Settings,
+                tint = Color.White,
+                bg = Color(0x33FFFFFF),
+                onClick = onReturnToStudio,
             )
         }
+        if (confirmEnd && liveSinceMs != null) {
+            Text(
+                text = TgkI18n.t("Tap the red button again to end the live", "Live band karne ke liye laal button dobara dabao"),
+                color = Color(0xFFFCA5A5),
+                fontSize = 10.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BarIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, bg: Color, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
     }
 }
 
