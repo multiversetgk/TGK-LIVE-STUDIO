@@ -177,6 +177,7 @@ fun LiveStudioScreen(
 
     // Prism style: the LIVE tab opens on a clean "Ready" launcher; the preparation page sits behind it.
     var launched by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var classic by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val sessionActive = state.isStreamingLive || state.isRecording || activeChannels > 0
     if (!launched && !sessionActive) {
         LiveLauncher(
@@ -184,6 +185,19 @@ fun LiveStudioScreen(
             viewModel = viewModel,
             onReady = { launched = true },
             onNavigate = onNavigate,
+        )
+        return
+    }
+
+    // Prism style page behind "Ready": channel cards + Go Live. "More options" opens the full classic panel below.
+    if (!sessionActive && !classic) {
+        LivePrepare(
+            state = state,
+            viewModel = viewModel,
+            onCancel = { launched = false },
+            onMoreOptions = { classic = true },
+            onNavigate = onNavigate,
+            onPickThumbnail = { pickThumb.launch("image/*") },
         )
         return
     }
@@ -197,7 +211,7 @@ fun LiveStudioScreen(
     ) {
         if (!sessionActive) {
             item {
-                TextButton(onClick = { launched = false }) {
+                TextButton(onClick = { classic = false }) {
                     Text(TgkI18n.t("‹ Back", "‹ Wapas"), color = TgkPalette.TextSecondary)
                 }
             }
