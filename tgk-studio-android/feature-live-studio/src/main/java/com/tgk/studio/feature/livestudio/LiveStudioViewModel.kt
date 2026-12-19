@@ -908,6 +908,12 @@ class LiveStudioViewModel @Inject constructor(
             val key = option.formKey()
             it.copy(selectedKeys = if (key in it.selectedKeys) it.selectedKeys - key else it.selectedKeys + key)
         }
+        // Two or more channels at once: one picture size for all (16:9 or 9:16), no dual 16:9 + 9:16.
+        val f = _liveForm.value
+        if (f.selectedKeys.size > 1 && f.alsoVertical) {
+            updateLiveForm { it.copy(alsoVertical = false) }
+            controls.update { it.copy(statusNotice = MULTI_CHANNEL_NOTICE) }
+        }
     }
 
     fun setLiveTitle(title: String) = updateLiveForm { it.copy(title = title.take(95)) }
@@ -953,10 +959,29 @@ class LiveStudioViewModel @Inject constructor(
     private var dualEncoderReport: com.tgk.studio.domain.multioutput.ConcurrentEncoderPreflightReport? = null
 
     /** Which outputs go live: 16:9 only, 9:16 only, or both at once (Screen settings > Broadcast aspect ratio). */
-    fun setLiveOutputs(landscape: Boolean, portrait: Boolean) =
-        updateLiveForm { it.copy(alsoVertical = landscape && portrait, portraitOnly = portrait && !landscape) }
+    fun setLiveOutputs(landscape: Boolean, portrait: Boolean) {
+        val both = landscape && portrait
+        if (both && _liveForm.value.selectedKeys.size > 1) {
+            updateLiveForm { it.copy(alsoVertical = false, portraitOnly = false) }
+            controls.update { it.copy(statusNotice = MULTI_CHANNEL_NOTICE) }
+            return
+        }
+        updateLiveForm { it.copy(alsoVertical = both, portraitOnly = portrait && !landscape) }
+    }
 
-    fun setLiveAlsoVertical(on: Boolean) = updateLiveForm { it.copy(alsoVertical = on, portraitOnly = false) }
+    fun setLiveAlsoVertical(on: Boolean) {
+        if (on && _liveForm.value.selectedKeys.size > 1) {
+            controls.update { it.copy(statusNotice = MULTI_CHANNEL_NOTICE) }
+            return
+        }
+        updateLiveForm { it.copy(alsoVertical = on, portraitOnly = false) }
+    }
+
+    private val MULTI_CHANNEL_NOTICE: String
+        get() = TgkI18n.t(
+            "With 2 or more channels, dual live (16:9 + 9:16) is off. All channels go live in 16:9, or choose 9:16 only.",
+            "2 ya zyada channel par dual live (16:9 + 9:16) band hai. Sab channel 16:9 me live honge, ya sirf 9:16 chuno.",
+        )
 
     fun goLiveWithAccounts() {
         viewModelScope.launch {
@@ -972,8 +997,8 @@ class LiveStudioViewModel @Inject constructor(
             }
             // 16:9 + 9:16 together needs two real hardware encoders: test it on this phone first (result is remembered).
             val portraitOnly = form.portraitOnly
-            var alsoVertical = form.alsoVertical && !portraitOnly
-            var dualNotice: String? = null
+            var alsoVertical = form.alsoVertical && !portraitOnly && chosen.size <= 1
+            var dualNotice: String? = if (chosen.size > 1 && form.alsoVertical && !portraitOnly) MULTI_CHANNEL_NOTICE else null
             if (alsoVertical) {
                 val report = dualEncoderReport ?: encoderPreflight.testConcurrentHardwareEncoders(2).also { dualEncoderReport = it }
                 if (!report.supportsDualOrientation) {
