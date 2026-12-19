@@ -300,21 +300,14 @@ internal fun LivePrepare(
     }
 
     if (showChannels) {
-        DestinationsSheet(
+        MyChannelsSheet(
             accounts = acct.accounts,
-            form = form,
-            qualityLabel = qualityLabel,
+            selectedKeys = form.selectedKeys,
             locked = acct.sessions.isNotEmpty(),
             onToggle = viewModel::toggleLiveAccount,
-            onTitle = viewModel::setLiveTitle,
-            onDescription = viewModel::setLiveDescription,
-            onPrivacy = viewModel::setLivePrivacy,
-            onMadeForKids = viewModel::setLiveMadeForKids,
-            onLowLatency = viewModel::setLiveLowLatency,
-            onDvr = viewModel::setLiveDvr,
-            onAddRtmp = { showChannels = false; onNavigate(TgkRoute.Multistream) },
+            onAddPlatform = { showChannels = false; onNavigate(TgkRoute.Settings) },
+            onCustomRtmp = { showChannels = false; onNavigate(TgkRoute.Multistream) },
             onDismiss = { showChannels = false },
-            onPickThumbnail = onPickThumbnail,
         )
     }
     if (showSettings) {
@@ -325,6 +318,91 @@ internal fun LivePrepare(
             onPickThumbnail = onPickThumbnail,
             onDismiss = { showSettings = false },
         )
+    }
+}
+
+@Composable
+private fun MyChannelsSheet(
+    accounts: List<LiveAccountOption>,
+    selectedKeys: Set<String>,
+    locked: Boolean,
+    onToggle: (LiveAccountOption) -> Unit,
+    onAddPlatform: () -> Unit,
+    onCustomRtmp: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val selectedCount = accounts.count { it.formKey() in selectedKeys }
+    SheetScaffold(TgkI18n.t("My channels", "Mere channels"), onDismiss) {
+        Text(TgkI18n.t("Add platforms", "Platform jodo"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
+            accounts.map { it.platform }.distinct().forEach { platform ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    PlatformBadge(platform, 56.dp)
+                    Text(if (platform == DestinationPlatform.YOUTUBE) "YouTube" else "Facebook", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                    Text(TgkI18n.t("Connected", "Juda hua"), style = MaterialTheme.typography.labelSmall, color = Prism.TextSecondary)
+                }
+            }
+            Box(
+                modifier = Modifier.size(56.dp).clip(CircleShape).background(Color(0xFF3A3A3A)).clickable(onClick = onAddPlatform),
+                contentAlignment = Alignment.Center,
+            ) { Text("+", color = Color.White, style = MaterialTheme.typography.headlineSmall) }
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(TgkI18n.t("My channels", "Mere channels"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(
+                "Multistream  " + if (selectedCount > 1) "ON" else "OFF",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selectedCount > 1) Prism.NeonLime else Prism.TextSecondary,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        if (accounts.isEmpty()) {
+            Text(
+                TgkI18n.t("No channel yet. Tap + to log in.", "Abhi koi channel nahi. + dabake login karo."),
+                style = MaterialTheme.typography.bodySmall,
+                color = Prism.TextSecondary,
+            )
+        }
+        accounts.forEach { a ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF2A2A2A))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                PlatformBadge(a.platform, 40.dp)
+                Text(a.name, color = Color.White, style = MaterialTheme.typography.bodyLarge, maxLines = 1, modifier = Modifier.weight(1f))
+                PrismToggleSwitch(checked = a.formKey() in selectedKeys, onCheckedChange = { if (!locked) onToggle(a) })
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("RTMP", style = MaterialTheme.typography.labelLarge, color = Prism.TextSecondary)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFF2A2A2A))
+                .clickable(onClick = onCustomRtmp)
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Custom RTMP", color = Color.White, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    TgkI18n.t("Stream-key outputs live in Multi-stream", "Stream-key wale outputs Multi-stream me hain"),
+                    color = Prism.TextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Text("›", color = Prism.TextSecondary, style = MaterialTheme.typography.titleLarge)
+        }
     }
 }
 
