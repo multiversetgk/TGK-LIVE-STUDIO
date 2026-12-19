@@ -475,7 +475,7 @@ private fun AddPlatformsSheet(
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
                             .background(Color(0xFF2A2A2A))
-                            .clickable { if (!isConnected) { if (t.viaLogin) onLogin() else onStreamKey() } }
+                            .clickable { if (t.viaLogin) onLogin() else if (!isConnected) onStreamKey() }
                             .padding(vertical = 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -487,7 +487,8 @@ private fun AddPlatformsSheet(
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            if (isConnected) TgkI18n.t("Connected", "Juda hua") else t.label,
+                            if (isConnected && t.viaLogin) TgkI18n.t("Connected · add another", "Juda hua · aur jodo")
+                            else if (isConnected) TgkI18n.t("Connected", "Juda hua") else t.label,
                             style = MaterialTheme.typography.labelMedium,
                             color = if (isConnected) Prism.NeonLime else Color.White,
                         )

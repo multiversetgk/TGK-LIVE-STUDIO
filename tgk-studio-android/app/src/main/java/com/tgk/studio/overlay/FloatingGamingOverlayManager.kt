@@ -10,6 +10,10 @@ import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.composed
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -124,6 +128,8 @@ class FloatingGamingOverlayManager @Inject constructor(
 
     private var overlayView: ComposeView? = null
     private var chatView: ComposeView? = null
+    private var chatParams: WindowManager.LayoutParams? = null
+    private val chatEditing = kotlinx.coroutines.flow.MutableStateFlow(false)
     private var layoutParams: WindowManager.LayoutParams? = null
     private var lifecycleOwner: OverlayLifecycleOwner? = null
 
@@ -217,6 +223,7 @@ class FloatingGamingOverlayManager @Inject constructor(
                         internalAudioVolume = (gameBus?.volumePercent ?: 100) / 100f,
                     ),
                 )
+                val chatEditingNow by chatEditing.collectAsState()
                 val sceneState by sceneService.state.collectAsState()
                 val prefs by overlaySettings.prefs.collectAsState()
                 val overlayLayers by overlayService.layers.collectAsState()
@@ -243,6 +250,8 @@ class FloatingGamingOverlayManager @Inject constructor(
                     chatLines = chatState.chatMessages.filter { !it.isRemovedByModeration }.takeLast(6)
                         .map { it.authorName to it.text },
                     chatStatus = liveUi.chatStatus,
+                    chatEditing = chatEditingNow,
+                    onToggleChatEdit = { setChatEditing(!chatEditingNow) },
                     onStopLive = { scope.launch { accountLive.finish() } },
                     sceneOptions = sceneState.scenes.map { it.id to it.name },
                     onDragDelta = { dx, dy -> moveOverlayBy(dx, dy) },
@@ -328,9 +337,12 @@ class FloatingGamingOverlayManager @Inject constructor(
         if (chatView != null) return
         val owner = lifecycleOwner ?: return
         val metrics = context.resources.displayMetrics
+        val saved = com.tgk.studio.core.ui.settings.TgkSettings.chatBox(context)
+        val defaultW = (metrics.widthPixels * 0.40f).roundToInt()
+        val defaultH = (metrics.heightPixels * 0.22f).roundToInt()
         val params = WindowManager.LayoutParams(
-            (metrics.widthPixels * 0.62f).roundToInt(),
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            (saved?.get(2) ?: defaultW).coerceIn(CHAT_MIN_W_PX, metrics.widthPixels),
+            (saved?.get(3) ?: defaultH).coerceIn(CHAT_MIN_H_PX, metrics.heightPixels),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             } else {
@@ -342,24 +354,74 @@ class FloatingGamingOverlayManager @Inject constructor(
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.BOTTOM or Gravity.START
-            x = 12
-            y = (metrics.heightPixels * 0.16f).roundToInt()
+            gravity = Gravity.TOP or Gravity.START
+            x = (saved?.get(0) ?: 12).coerceIn(0, (metrics.widthPixels - width).coerceAtLeast(0))
+            y = (saved?.get(1) ?: (metrics.heightPixels * 0.45f).roundToInt()).coerceIn(0, (metrics.heightPixels - height).coerceAtLeast(0))
         }
         val view = ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setViewTreeLifecycleOwner(owner)
             setViewTreeViewModelStoreOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
-            setContent { GameChatOverlay(interaction = interaction, appContext = context) }
+            setContent {
+                val editing by chatEditing.collectAsState()
+                GameChatOverlay(
+                    interaction = interaction,
+                    appContext = context,
+                    editing = editing,
+                    onMove = { dx, dy -> moveChatBy(dx, dy) },
+                    onResize = { dw, dh -> resizeChatBy(dw, dh) },
+                    onGestureEnd = { saveChatBox() },
+                    onDone = { setChatEditing(false) },
+                )
+            }
         }
         runCatching {
             windowManager.addView(view, params)
             chatView = view
+            chatParams = params
         }
     }
 
+    /** Edit mode lets the streamer drag the chat and pull its corner; otherwise touches pass through to the game. */
+    private fun setChatEditing(on: Boolean) {
+        chatEditing.value = on
+        val view = chatView ?: return
+        val p = chatParams ?: return
+        p.flags = if (on) {
+            p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        } else {
+            p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
+        runCatching { windowManager.updateViewLayout(view, p) }
+    }
+
+    private fun moveChatBy(dx: Float, dy: Float) {
+        val view = chatView ?: return
+        val p = chatParams ?: return
+        val m = context.resources.displayMetrics
+        p.x = (p.x + dx.roundToInt()).coerceIn(0, (m.widthPixels - p.width).coerceAtLeast(0))
+        p.y = (p.y + dy.roundToInt()).coerceIn(0, (m.heightPixels - p.height).coerceAtLeast(0))
+        runCatching { windowManager.updateViewLayout(view, p) }
+    }
+
+    private fun resizeChatBy(dw: Float, dh: Float) {
+        val view = chatView ?: return
+        val p = chatParams ?: return
+        val m = context.resources.displayMetrics
+        p.width = (p.width + dw.roundToInt()).coerceIn(CHAT_MIN_W_PX, (m.widthPixels - p.x).coerceAtLeast(CHAT_MIN_W_PX))
+        p.height = (p.height + dh.roundToInt()).coerceIn(CHAT_MIN_H_PX, (m.heightPixels - p.y).coerceAtLeast(CHAT_MIN_H_PX))
+        runCatching { windowManager.updateViewLayout(view, p) }
+    }
+
+    private fun saveChatBox() {
+        val p = chatParams ?: return
+        com.tgk.studio.core.ui.settings.TgkSettings.setChatBox(context, p.x, p.y, p.width, p.height)
+    }
+
     private fun detachChatOverlay() {
+        chatEditing.value = false
+        chatParams = null
         val view = chatView ?: return
         chatView = null
         runCatching { windowManager.removeViewImmediate(view) }
@@ -458,6 +520,8 @@ private fun FloatingGamingOverlayContent(
     viewerCount: Long?,
     chatLines: List<Pair<String, String>>,
     chatStatus: String?,
+    chatEditing: Boolean,
+    onToggleChatEdit: () -> Unit,
     onStopLive: () -> Unit,
     sceneOptions: List<Pair<String, String>>,
     onDragDelta: (Float, Float) -> Unit,
@@ -735,6 +799,37 @@ private fun FloatingGamingOverlayContent(
                         )
                     }
                 }
+                // Chat shown over the game (only you see it): how see-through it is, and where / how big.
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                var chatOpacity by remember { mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.chatOpacity(ctx)) }
+                Text(
+                    text = TgkI18n.t("Chat see-through (${(chatOpacity * 100).roundToInt()}% solid)", "Chat transparency (${(chatOpacity * 100).roundToInt()}% gaadha)"),
+                    color = Color.White,
+                    fontSize = 11.sp,
+                )
+                Slider(
+                    value = chatOpacity,
+                    onValueChange = {
+                        chatOpacity = it
+                        com.tgk.studio.core.ui.settings.TgkSettings.setChatOpacity(ctx, it)
+                    },
+                    valueRange = 0.1f..1f,
+                    colors = SliderDefaults.colors(thumbColor = Color(0xFFE2FF00)),
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (chatEditing) Color(0xFFE2FF00) else Color(0xFF2A2F3B))
+                        .clickable(onClick = onToggleChatEdit)
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        text = if (chatEditing) TgkI18n.t("Done adjusting", "Adjust ho gaya") else TgkI18n.t("Move / resize chat", "Chat hilao / bada-chhota karo"),
+                        color = if (chatEditing) Color.Black else Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
 
             FloatingPanelTab.OVERLAYS -> {
@@ -941,33 +1036,105 @@ private fun formatElapsed(ms: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
 }
 
+private const val CHAT_MIN_W_PX = 280
+private const val CHAT_MIN_H_PX = 160
+
+/** Finger drag measured in raw screen pixels, so it stays smooth while the window itself moves under the finger. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+private fun Modifier.rawDrag(onDelta: (Float, Float) -> Unit, onEnd: () -> Unit): Modifier = composed {
+    val last = remember { floatArrayOf(0f, 0f) }
+    val deltaNow by rememberUpdatedState(onDelta)
+    val endNow by rememberUpdatedState(onEnd)
+    pointerInteropFilter { ev ->
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { last[0] = ev.rawX; last[1] = ev.rawY; true }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                deltaNow(ev.rawX - last[0], ev.rawY - last[1])
+                last[0] = ev.rawX
+                last[1] = ev.rawY
+                true
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { endNow(); true }
+            else -> false
+        }
+    }
+}
+
 @Composable
 private fun GameChatOverlay(
     interaction: com.tgk.studio.domain.interaction.VtuberAndInteractionManager,
     appContext: Context,
+    editing: Boolean,
+    onMove: (Float, Float) -> Unit,
+    onResize: (Float, Float) -> Unit,
+    onGestureEnd: () -> Unit,
+    onDone: () -> Unit,
 ) {
     val chat by interaction.state.collectAsState()
     var enabled by remember { mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.chatOnGame(appContext)) }
+    var opacity by remember { mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.chatOpacity(appContext)) }
     LaunchedEffect(Unit) {
         while (true) {
             enabled = com.tgk.studio.core.ui.settings.TgkSettings.chatOnGame(appContext)
-            delay(1_000)
+            opacity = com.tgk.studio.core.ui.settings.TgkSettings.chatOpacity(appContext)
+            delay(400)
         }
     }
-    val lines = chat.chatMessages.filter { !it.isRemovedByModeration }.takeLast(5)
-    if (!enabled || lines.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        lines.forEach { m ->
-            Text(
-                text = "${m.authorName}: ${m.text}",
-                color = Color.White,
-                fontSize = 12.sp,
-                maxLines = 2,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF000000).copy(alpha = 0.45f))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
+    val real = chat.chatMessages.filter { !it.isRemovedByModeration }.takeLast(8).map { it.authorName to it.text }
+    val lines = if (real.isEmpty() && editing) {
+        listOf("Viewer" to TgkI18n.t("Chat will show here", "Chat yahan dikhegi"), "TGK" to TgkI18n.t("Drag me, pull the corner", "Mujhe hilao, kona kheencho"))
+    } else {
+        real
+    }
+    if ((!enabled && !editing) || (lines.isEmpty() && !editing)) return
+    val lime = Color(0xFFE2FF00)
+    Box(Modifier.fillMaxSize()) {
+        if (editing) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .border(2.dp, lime, RoundedCornerShape(12.dp))
+                    .rawDrag(onMove, onGestureEnd),
             )
+        }
+        Column(
+            modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            lines.forEach { (author, text) ->
+                Text(
+                    text = "$author: $text",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    maxLines = 2,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF000000).copy(alpha = opacity))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+        }
+        if (editing) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(lime)
+                    .clickable(onClick = onDone)
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+            ) { Text(TgkI18n.t("Done", "Ho gaya"), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(40.dp)
+                    .rawDrag(onResize, onGestureEnd),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(22.dp).clip(CircleShape).background(lime))
+            }
         }
     }
 }
