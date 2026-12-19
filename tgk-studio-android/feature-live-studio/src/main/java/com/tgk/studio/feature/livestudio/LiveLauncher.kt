@@ -244,7 +244,7 @@ internal fun LiveLauncher(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SheetScaffold(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun SheetScaffold(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF1A1A1A),
@@ -273,7 +273,7 @@ private fun SheetScaffold(title: String, onDismiss: () -> Unit, content: @Compos
 }
 
 @Composable
-private fun SheetRow(label: String, hint: String? = null, trailing: @Composable () -> Unit) {
+internal fun SheetRow(label: String, hint: String? = null, trailing: @Composable () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -288,7 +288,7 @@ private fun SheetRow(label: String, hint: String? = null, trailing: @Composable 
 }
 
 @Composable
-private fun NavRow(label: String, hint: String? = null, onClick: () -> Unit) {
+internal fun NavRow(label: String, hint: String? = null, onClick: () -> Unit) {
     Box(modifier = Modifier.clickable(onClick = onClick)) {
         SheetRow(label, hint) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Prism.TextSecondary)
