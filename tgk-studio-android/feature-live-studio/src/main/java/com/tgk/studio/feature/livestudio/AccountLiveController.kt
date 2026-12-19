@@ -80,6 +80,8 @@ data class AccountLiveUiState(
     val notice: String? = null,
     /** Short status of the live chat reader, e.g. why chat is empty. */
     val chatStatus: String? = null,
+    /** True once the first account lookup finished (so the UI can tell 'still loading' from 'none connected'). */
+    val loaded: Boolean = false,
 )
 
 /**
@@ -126,7 +128,7 @@ class AccountLiveController @Inject constructor(
             val list = (adapter(p)?.listAuthorizedAccounts() as? TgkResult.Success)?.data.orEmpty()
             list.forEach { out += LiveAccountOption(p, it.accountId, it.displayName) }
         }
-        _state.update { it.copy(accounts = out) }
+        _state.update { it.copy(accounts = out, loaded = true) }
     }
 
     fun isBusy(): Boolean = _state.value.working || _state.value.sessions.any { it.phase != SessionPhase.FAILED }
