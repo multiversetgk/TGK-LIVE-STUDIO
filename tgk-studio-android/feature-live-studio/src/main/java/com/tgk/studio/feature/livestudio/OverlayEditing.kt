@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -134,7 +135,7 @@ fun OverlayEditCanvas(
     val cyan = TgkPalette.NeonCyan
 
     Canvas(
-        modifier = modifier.clipToBounds().pointerInput(Unit) {
+        modifier = modifier.clipToBounds().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val w = size.width.toFloat()
@@ -195,7 +196,7 @@ fun OverlayEditCanvas(
         }
         val strokeW = 2.dp.toPx()
         val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
-        layersNow.forEach { l ->
+        layersNow.forEachIndexed { idx, l ->
             val bw = boxWidthPx(l, size.width)
             val bh = boxHeightPx(l, size.height)
             val left = size.width * l.positionXPercent / 100f
@@ -253,6 +254,21 @@ fun OverlayEditCanvas(
                         Offset(left, top), Offset(left + bw, top),
                         Offset(left, top + bh), Offset(left + bw, top + bh),
                     ).forEach { drawCircle(cyan, radius = r, center = it) }
+                }
+            }
+            // HTML widgets are real WebViews under this canvas. Cut a hole where an HTML layer sits IN FRONT of this
+            // layer, so the stacking order in the editor matches the list (and the stream).
+            if (drawContent) {
+                layersNow.forEachIndexed { j, w ->
+                    if (j > idx && w.visible && w.mediaType == OverlayMediaType.WEB && w.webSource.isNotBlank()) {
+                        val wbw = boxWidthPx(w, size.width)
+                        val wbh = boxHeightPx(w, size.height)
+                        val wl = size.width * w.positionXPercent / 100f
+                        val wt = size.height * w.positionYPercent / 100f
+                        rotate(w.rotationDegrees, Offset(wl + wbw / 2f, wt + wbh / 2f)) {
+                            drawRect(Color.Black, topLeft = Offset(wl, wt), size = Size(wbw, wbh), blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
+                        }
+                    }
                 }
             }
         }
