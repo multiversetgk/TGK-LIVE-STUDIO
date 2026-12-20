@@ -274,6 +274,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     override suspend fun switchVideoSource(source: VideoSourceKind): TgkResult<Unit> = captureMutex.withLock {
         val previous = selectedVideoSource
         selectedVideoSource = source
+        sceneCompositor.setCameraBase(source != VideoSourceKind.SCREEN_CAPTURE)
         val surface = masterSurface
         if (!runningFlag.get() || surface == null) return@withLock TgkResult.Success(Unit)
         if (previous == source) return@withLock TgkResult.Success(Unit)
@@ -288,6 +289,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         )
         if (!preflight.isSatisfied) {
             selectedVideoSource = previous
+            sceneCompositor.setCameraBase(previous != VideoSourceKind.SCREEN_CAPTURE)
             if (preflight.missingRuntimePermissions.isNotEmpty()) {
                 permissionManager.requestRuntimePermissions(preflight.missingRuntimePermissions)
             } else if (preflight.needsMediaProjectionConsent) {
@@ -310,6 +312,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         if (started is TgkResult.Failure) {
             replacement.stopCapture()
             selectedVideoSource = previous
+            sceneCompositor.setCameraBase(previous != VideoSourceKind.SCREEN_CAPTURE)
             val restore = createSource(previous)
             if (restore.startCapture(surface, masterWidth, masterHeight, densityDpi) is TgkResult.Success) {
                 videoCaptureSource = restore
@@ -391,6 +394,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
             is TgkResult.Success -> glStart.data
         }
 
+        sceneCompositor.setCameraBase(selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE)
         val source = createSource(selectedVideoSource)
 
         val densityDpi = context.resources.displayMetrics.densityDpi

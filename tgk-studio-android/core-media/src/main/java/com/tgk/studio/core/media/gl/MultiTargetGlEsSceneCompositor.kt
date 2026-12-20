@@ -158,6 +158,15 @@ class MultiTargetGlEsSceneCompositor(
     /** Where the master capture (game screen) sits in an output, in percent of the output frame. */
     private data class ScreenRect(val x: Float, val y: Float, val w: Float, val h: Float, val hidden: Boolean, val rotationDeg: Float = 0f, val z: Int = -1)
 
+    /**
+     * Camera as the main picture: the "Screen capture" layer box (a game box that may be hidden, tiny or moved) must not
+     * decide where the camera is drawn, otherwise the preview and stream can end up black. The camera fills the frame.
+     */
+    @Volatile private var cameraBase: Boolean = false
+    fun setCameraBase(on: Boolean) { cameraBase = on }
+    private fun activeScreenRect(tall: Boolean): ScreenRect? =
+        if (cameraBase) null else if (tall) screenRectPortrait else screenRectLandscape
+
     @Volatile private var screenRectLandscape: ScreenRect? = null
     @Volatile private var screenRectPortrait: ScreenRect? = null
     private val scratchMvp = FloatArray(16)
@@ -632,7 +641,7 @@ class MultiTargetGlEsSceneCompositor(
                 GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
                 // Layers the user put *behind* the game screen (a frame / background image) are drawn first.
-                val screenZ = (if (target.height > target.width) screenRectPortrait else screenRectLandscape)?.z ?: -1
+                val screenZ = activeScreenRect(target.height > target.width)?.z ?: -1
                 if (!usePrivacySlate && screenZ > 0) {
                     overlayRenderPipeline.renderOverlaysOnGlThread(target.width, target.height, ptsNs, belowScreen = true, screenZ = screenZ)
                 }
@@ -650,7 +659,7 @@ class MultiTargetGlEsSceneCompositor(
                     GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, identityMatrix, 0)
                 } else {
                     GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
-                    val rect = if (target.height > target.width) screenRectPortrait else screenRectLandscape
+                    val rect = activeScreenRect(target.height > target.width)
                     if (rect == null) {
                         GLES20.glUniformMatrix4fv(uMvpMatrix, 1, false, target.mvpMatrix, 0)
                         GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, texMatrix, 0)
@@ -667,7 +676,7 @@ class MultiTargetGlEsSceneCompositor(
                 GLES20.glVertexAttribPointer(aTexCoord, 2, GLES20.GL_FLOAT, false, 0, texCoordBuffer)
 
                 val screenHidden = !usePrivacySlate &&
-                    (if (target.height > target.width) screenRectPortrait else screenRectLandscape)?.hidden == true
+                    activeScreenRect(target.height > target.width)?.hidden == true
                 if (!screenHidden) GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 
                 GLES20.glDisableVertexAttribArray(aPosition)
