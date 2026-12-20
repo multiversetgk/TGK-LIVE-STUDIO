@@ -98,7 +98,10 @@ fun StreamEndedScreen(
         ) {
             SuccessCheck()
             Text(TgkI18n.t("Stream Ended", "Stream Khatam"), color = Prism.TextPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp)
-            Text("TGK STUDIO  •  ${TgkI18n.t("Multi-Stream Completed", "Multi-Stream Poori Hui")}", color = Prism.TextSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
+            Text(
+                "TGK STUDIO  •  " + if ((s?.channels?.size ?: 0) > 1) TgkI18n.t("Multi-Stream Completed", "Multi-Stream Poori Hui") else TgkI18n.t("Live Completed", "Live Poori Hui"),
+                color = Prism.TextSecondary, fontSize = 14.sp, textAlign = TextAlign.Center,
+            )
             if (s == null) {
                 Text(
                     TgkI18n.t("No summary is available for this session.", "Is session ka summary available nahi hai."),
@@ -122,7 +125,7 @@ fun StreamEndedScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MetricTile(TgkI18n.t("Channels", "Channels"), s.channels.size.toString(), Prism.NeonLime, Modifier.weight(1f))
                     MetricTile(
-                        TgkI18n.t("Quality (set)", "Quality (set)"),
+                        TgkI18n.t("Quality", "Quality"),
                         "${s.shortHeight}p${s.fps} • %.1f Mbps".format(s.targetBitrateKbps / 1000f),
                         Prism.NeonMint, Modifier.weight(1f), small = true,
                     )
@@ -134,6 +137,24 @@ fun StreamEndedScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 PlatformBadge(c.platform)
                                 Text(c.label, color = Prism.TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                                if (c.watchUrl != null) {
+                                    Text(
+                                        TgkI18n.t("Watch", "Dekho"),
+                                        color = Prism.NeonLime, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .border(1.dp, Prism.NeonLime.copy(alpha = 0.6f), RoundedCornerShape(50))
+                                            .clickable {
+                                                runCatching {
+                                                    ctx.startActivity(
+                                                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(c.watchUrl))
+                                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                                    )
+                                                }
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    )
+                                }
                                 Text(
                                     if (c.peakViewers != null) "${NumberFormat.getIntegerInstance().format(c.peakViewers)} ${TgkI18n.t("peak viewers", "peak viewers")}" else "—",
                                     color = Prism.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, style = Prism.Tabular,
@@ -179,16 +200,34 @@ fun StreamEndedScreen(
                 text = TgkI18n.t("Back to Home", "Home par wapas"),
                 onClick = { viewModel.clear(); onNavigate(TgkRoute.Home) },
             )
+            val links = s?.channels?.mapNotNull { it.watchUrl }.orEmpty()
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(48.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .border(1.dp, Prism.HairlineBorder, RoundedCornerShape(14.dp))
-                    .clickable { viewModel.clear(); onNavigate(TgkRoute.Recordings) },
+                    .clickable {
+                        if (links.isNotEmpty()) {
+                            // Share the replay link(s) of this live.
+                            val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(android.content.Intent.EXTRA_TEXT, links.joinToString("\n"))
+                            runCatching {
+                                ctx.startActivity(
+                                    android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }
+                        } else {
+                            viewModel.clear(); onNavigate(TgkRoute.Recordings)
+                        }
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(TgkI18n.t("Open Studio Library", "Studio Library kholo"), color = Prism.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(
+                    if (links.isNotEmpty()) TgkI18n.t("Share live link", "Live ka link share karo") else TgkI18n.t("My recordings", "Meri recordings"),
+                    color = Prism.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                )
             }
         }
     }
