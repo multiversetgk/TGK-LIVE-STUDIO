@@ -103,6 +103,8 @@ data class GoLiveForm(
     val alsoVertical: Boolean = false,
     /** Only the 9:16 output goes live (no 16:9). Chosen on the Stream Setup screen. */
     val portraitOnly: Boolean = false,
+    /** Channels that go live in 9:16 while the others stay 16:9 (only used when 2+ channels are chosen). */
+    val portraitKeys: Set<String> = emptySet(),
     val madeForKids: Boolean = false,
     val lowLatency: Boolean = true,
     val dvr: Boolean = true,
@@ -903,6 +905,12 @@ class LiveStudioViewModel @Inject constructor(
         }
     }
 
+    /** Flips one channel between 16:9 and 9:16 (shown on its card when several channels are chosen). */
+    fun toggleChannelPortrait(option: LiveAccountOption) {
+        val key = option.formKey()
+        updateLiveForm { it.copy(portraitKeys = if (key in it.portraitKeys) it.portraitKeys - key else it.portraitKeys + key) }
+    }
+
     fun toggleLiveAccount(option: LiveAccountOption) {
         updateLiveForm {
             val key = option.formKey()
@@ -979,8 +987,8 @@ class LiveStudioViewModel @Inject constructor(
 
     private val MULTI_CHANNEL_NOTICE: String
         get() = TgkI18n.t(
-            "With 2 or more channels, dual live (16:9 + 9:16) is off. All channels go live in 16:9, or choose 9:16 only.",
-            "2 ya zyada channel par dual live (16:9 + 9:16) band hai. Sab channel 16:9 me live honge, ya sirf 9:16 chuno.",
+            "With 2 or more channels each channel goes live in one size. Tap the 16:9 / 9:16 chip on a channel to change it.",
+            "2 ya zyada channel par har channel ek hi size me live jata hai. Channel ke 16:9 / 9:16 chip se badlo.",
         )
 
     fun goLiveWithAccounts() {
@@ -1008,6 +1016,16 @@ class LiveStudioViewModel @Inject constructor(
                     controls.update { it.copy(statusNotice = dualNotice) }
                 }
             }
+            // Channels in different sizes (some 16:9, some 9:16) also need two hardware encoders.
+            var portraitKeys = if (chosen.size > 1 && !portraitOnly) form.portraitKeys.intersect(chosen.map { it.formKey() }.toSet()) else emptySet()
+            if (portraitKeys.isNotEmpty() && portraitKeys.size < chosen.size) {
+                val report = dualEncoderReport ?: encoderPreflight.testConcurrentHardwareEncoders(2).also { dualEncoderReport = it }
+                if (!report.supportsDualOrientation) {
+                    portraitKeys = emptySet()
+                    dualNotice = TgkI18n.t("This phone cannot run 16:9 and 9:16 together (encoder limit). All channels go live in 16:9.", "Is phone par 16:9 aur 9:16 ek saath nahi chal sakte (encoder limit). Sab channel 16:9 me live honge.")
+                    controls.update { it.copy(statusNotice = dualNotice) }
+                }
+            }
             // Capture permissions first, so we never create an empty broadcast on YouTube/Facebook for nothing.
             val capture = masterCapture.ensureStarted()
             if (capture is TgkResult.Failure) {
@@ -1023,6 +1041,7 @@ class LiveStudioViewModel @Inject constructor(
                 privacy = form.privacy,
                 alsoVertical = alsoVertical,
                 portraitOnly = portraitOnly,
+                portraitKeys = portraitKeys,
                 madeForKids = form.madeForKids,
                 lowLatency = form.lowLatency,
                 enableDvr = form.dvr,
