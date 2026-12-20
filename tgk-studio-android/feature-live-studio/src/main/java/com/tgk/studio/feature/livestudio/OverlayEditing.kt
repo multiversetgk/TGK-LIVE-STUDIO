@@ -390,6 +390,22 @@ fun OverlayToolbar(
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                // Prism-style banners: pin the widget across the full width at the top or bottom of the frame.
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PrismPillChip(
+                        label = TgkI18n.t("Top, full width", "Upar, poori width"),
+                        selected = false,
+                        onClick = { onUpdate(selected.id) { it.copy(widthPercent = 100f, scale = 1f, positionXPercent = 0f, positionYPercent = 0f, rotationDegrees = 0f) } },
+                    )
+                    PrismPillChip(
+                        label = TgkI18n.t("Bottom, full width", "Neeche, poori width"),
+                        selected = false,
+                        onClick = { onUpdate(selected.id) { it.copy(widthPercent = 100f, scale = 1f, positionXPercent = 0f, positionYPercent = (100f - it.heightPercent).coerceAtLeast(0f), rotationDegrees = 0f) } },
+                    )
+                }
+                LabeledSlider(TgkI18n.t("Height", "Unchai (height)"), selected.heightPercent, 5f..100f) { v ->
+                    onUpdate(selected.id) { it.copy(heightPercent = v) }
+                }
                 Text(
                     TgkI18n.t("The HTML overlay refreshes about once per second in the stream (for clock/alert/widget; not for video).", "HTML overlay stream me ~1 baar/second refresh hota hai (clock/alert/widget ke liye; video ke liye nahi)."),
                     style = MaterialTheme.typography.labelSmall,
@@ -475,9 +491,23 @@ fun WebOverlayDialog(
         title = { Text(TgkI18n.t("Add HTML overlay", "HTML overlay add karo")) },
         text = {
             var accent by remember { mutableStateOf(DEFAULT_ACCENT) }
+            var own by remember { mutableStateOf("") }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = own,
+                    onValueChange = { own = it.take(20_000) },
+                    label = { Text(TgkI18n.t("Your own URL or HTML", "Apna URL ya HTML")) },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedButton(
+                    onClick = { onAdd(TgkI18n.t("My widget", "Mera widget"), own.trim(), 100f, 28f) },
+                    enabled = own.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(TgkI18n.t("Add my overlay (full width)", "Mera overlay lagao (poori width)")) }
                 Text(
-                    TgkI18n.t("Choose a template. After adding, you can enter your own URL/HTML in the 'URL or HTML' box.", "Template chuno. Add hone ke baad 'URL ya HTML' box me apna URL/HTML daal sakte ho."),
+                    TgkI18n.t("Or choose a ready template; you can change the URL/HTML later in the layer.", "Ya ready template chuno; URL/HTML baad me layer me badal sakte ho."),
                     style = MaterialTheme.typography.labelSmall,
                 )
                 Text(TgkI18n.t("Choose colour", "Rang chuno"), style = MaterialTheme.typography.labelSmall)

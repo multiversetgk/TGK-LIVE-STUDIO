@@ -1446,7 +1446,7 @@ class LiveStudioViewModel @Inject constructor(
                 title = title.take(42).ifBlank { "Web overlay" },
                 mediaType = com.tgk.studio.domain.studio.OverlayMediaType.WEB,
                 webSource = source.take(20_000),
-                positionXPercent = 4f,
+                positionXPercent = if (widthPercent >= 99f) 0f else 4f,
                 positionYPercent = 4f,
                 widthPercent = widthPercent,
                 heightPercent = heightPercent,
