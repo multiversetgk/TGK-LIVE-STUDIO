@@ -572,6 +572,7 @@ class OutputSessionManager(
             transport = transport,
             queue = Channel(capacity = packetQueueCapacity),
         )
+        runner.awaitingKeyFrame.set(pipelineSlot.cachedVideoConfig != null)
         pipelineSlot.subscribers[outputId] = runner
         activeOutputs[outputId] = runner
 
@@ -732,6 +733,10 @@ class OutputSessionManager(
         var anyDrop = false
         for (runner in slot.subscribers.values) {
             if (!runner.active.get()) continue
+            if (runner.awaitingKeyFrame.get() && packet.mediaType == PacketMediaType.VIDEO_AVC && !packet.isCodecConfig) {
+                if (!packet.isKeyFrame) continue
+                runner.awaitingKeyFrame.set(false)
+            }
             val accepted = runner.enqueue(packet)
             if (!accepted) {
                 anyDrop = true
@@ -908,6 +913,13 @@ class OutputSessionManager(
     ) {
         val active = AtomicBoolean(true)
         var senderJob: Job? = null
+
+        /**
+         * A channel that joins an already-running shared encoder must not start on a delta frame:
+         * the platform would show a blank/garbled picture until the next keyframe. Video frames are
+         * held back until the first keyframe after joining.
+         */
+        val awaitingKeyFrame = AtomicBoolean(false)
 
         fun enqueue(packet: EncodedMediaPacket): Boolean {
             if (!active.get()) return false
