@@ -5,9 +5,15 @@ import com.tgk.studio.core.result.TgkResult
 import com.tgk.studio.domain.interaction.ChatModerationAction
 import com.tgk.studio.domain.interaction.ChatPlatformSource
 import com.tgk.studio.domain.interaction.ChatPollPage
+import com.tgk.studio.domain.interaction.ChatStreamPage
 import com.tgk.studio.domain.interaction.LiveChatPlatformProvider
 import com.tgk.studio.domain.interaction.UnifiedChatMessage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -69,42 +75,127 @@ class YouTubeLiveChatProvider @Inject constructor(
         executeJson(request) { json ->
             val nextToken = json.optString("nextPageToken").takeIf { it.isNotBlank() }
             val pollingMs = json.optLong("pollingIntervalMillis", 5_000L).coerceAtLeast(2_000L)
-            val items = json.optJSONArray("items")
-            val parsed = buildList {
-                if (items != null) {
-                    for (i in 0 until items.length()) {
-                        val obj = items.optJSONObject(i) ?: continue
-                        val id = obj.optString("id")
-                        val snippet = obj.optJSONObject("snippet") ?: continue
-                        val author = obj.optJSONObject("authorDetails") ?: continue
-                        val text = snippet.optString("displayMessage")
-                        if (id.isBlank() || text.isBlank()) continue
-                        val publishedIso = snippet.optString("publishedAt", Instant.now().toString())
-                        val epochMs = runCatching { Instant.parse(publishedIso).toEpochMilli() }
-                            .getOrDefault(System.currentTimeMillis())
-                        add(
-                            UnifiedChatMessage(
-                                id = id,
-                                platform = ChatPlatformSource.YOUTUBE,
-                                platformAccountId = liveResourceId,
-                                authorName = author.optString("displayName", "YouTube Viewer"),
-                                authorChannelOrUserId = author.optString("channelId", ""),
-                                text = text,
-                                publishedAtIso = publishedIso,
-                                publishedAtEpochMs = epochMs,
-                                isModerator = author.optBoolean("isChatModerator", false),
-                                isMemberOrSupporter = author.optBoolean("isChatSponsor", false),
-                                isOwner = author.optBoolean("isChatOwner", false),
-                            ),
-                        )
-                    }
-                }
-            }
+            val parsed = parseMessages(json, liveResourceId)
             ChatPollPage(
                 messages = parsed,
                 nextPageToken = nextToken,
                 pollingIntervalMillis = pollingMs,
             )
+        }
+    }
+
+    override suspend fun streamMessages(
+        accessToken: String,
+        liveResourceId: String,
+        pageToken: String?,
+        onPage: suspend (ChatStreamPage) -> Unit,
+    ): TgkResult<Unit> = withContext(Dispatchers.IO) {
+        if (accessToken.isBlank() || liveResourceId.isBlank()) {
+            return@withContext TgkResult.Failure(
+                TgkError.Authentication(
+                    code = "YOUTUBE_CHAT_AUTH_REQUIRED",
+                    userMessage = "Authorize a YouTube account and bind an active liveChatId before reading chat.",
+                ),
+            )
+        }
+        val urlBuilder = baseUrl.toHttpUrl().newBuilder()
+            .addPathSegments("liveChat/messages/stream")
+            .addQueryParameter("liveChatId", liveResourceId)
+            .addQueryParameter("part", "id,snippet,authorDetails")
+        if (!pageToken.isNullOrBlank()) urlBuilder.addQueryParameter("pageToken", pageToken)
+        val request = Request.Builder()
+            .url(urlBuilder.build())
+            .header("Authorization", "Bearer $accessToken")
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        // The server closes each stream after ~10-30 s; allow a quiet chat to sit open that long.
+        val client = httpClient.newBuilder().readTimeout(45, java.util.concurrent.TimeUnit.SECONDS).build()
+        val call = client.newCall(request)
+        coroutineScope {
+        // When the caller cancels, close the socket so the blocking read returns immediately.
+        val watcher = launch { try { awaitCancellation() } finally { call.cancel() } }
+        try {
+            call.execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@coroutineScope TgkResult.Failure(
+                        TgkError.Network(
+                            code = "YOUTUBE_CHAT_STREAM_HTTP_${response.code}",
+                            userMessage = "YouTube chat stream returned HTTP ${response.code}.",
+                            httpStatus = response.code,
+                        ),
+                    )
+                }
+                val source = response.body?.source()
+                    ?: return@coroutineScope TgkResult.Failure(
+                        TgkError.Network(code = "YOUTUBE_CHAT_STREAM_EMPTY", userMessage = "YouTube chat stream had no body."),
+                    )
+                val splitter = JsonObjectStreamSplitter()
+                val buf = ByteArray(8 * 1024)
+                while (true) {
+                    val n = source.read(buf)
+                    if (n < 0) break
+                    for (objText in splitter.feed(buf, n)) {
+                        val json = runCatching { JSONObject(objText) }.getOrNull() ?: continue
+                        if (json.has("error")) {
+                            return@coroutineScope TgkResult.Failure(
+                                TgkError.Network(
+                                    code = "YOUTUBE_CHAT_STREAM_ERROR",
+                                    userMessage = json.optJSONObject("error")?.optString("message").orEmpty()
+                                        .ifBlank { "YouTube chat stream error." },
+                                ),
+                            )
+                        }
+                        onPage(
+                            ChatStreamPage(
+                                messages = parseMessages(json, liveResourceId),
+                                nextPageToken = json.optString("nextPageToken").takeIf { it.isNotBlank() },
+                            ),
+                        )
+                    }
+                }
+            }
+            TgkResult.Success(Unit)
+        } catch (e: IOException) {
+            if (!currentCoroutineContext().isActive) throw kotlinx.coroutines.CancellationException("chat stream cancelled")
+            TgkResult.Failure(
+                TgkError.Network(code = "YOUTUBE_CHAT_STREAM_IO", userMessage = "Chat stream connection dropped."),
+            )
+        } finally {
+            watcher.cancel()
+        }
+        }
+    }
+
+    private fun parseMessages(json: JSONObject, liveResourceId: String): List<UnifiedChatMessage> {
+        val items = json.optJSONArray("items") ?: return emptyList()
+        return buildList {
+            for (i in 0 until items.length()) {
+                val obj = items.optJSONObject(i) ?: continue
+                val id = obj.optString("id")
+                val snippet = obj.optJSONObject("snippet") ?: continue
+                val author = obj.optJSONObject("authorDetails") ?: continue
+                val text = snippet.optString("displayMessage")
+                if (id.isBlank() || text.isBlank()) continue
+                val publishedIso = snippet.optString("publishedAt", Instant.now().toString())
+                val epochMs = runCatching { Instant.parse(publishedIso).toEpochMilli() }
+                    .getOrDefault(System.currentTimeMillis())
+                add(
+                    UnifiedChatMessage(
+                        id = id,
+                        platform = ChatPlatformSource.YOUTUBE,
+                        platformAccountId = liveResourceId,
+                        authorName = author.optString("displayName", "YouTube Viewer"),
+                        authorChannelOrUserId = author.optString("channelId", ""),
+                        text = text,
+                        publishedAtIso = publishedIso,
+                        publishedAtEpochMs = epochMs,
+                        isModerator = author.optBoolean("isChatModerator", false),
+                        isMemberOrSupporter = author.optBoolean("isChatSponsor", false),
+                        isOwner = author.optBoolean("isChatOwner", false),
+                    ),
+                )
+            }
         }
     }
 

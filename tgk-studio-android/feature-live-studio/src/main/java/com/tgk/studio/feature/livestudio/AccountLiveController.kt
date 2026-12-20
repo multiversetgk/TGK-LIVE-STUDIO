@@ -368,12 +368,42 @@ class AccountLiveController @Inject constructor(
         var pageToken: String? = null
         var failures = 0
         var announcedFirstPoll = false
+        // Push-style chat first (messages arrive as soon as YouTube has them); if it keeps failing we
+        // fall back to polling and try the stream again after a few minutes.
+        var streamFailures = 0
+        var streamRetryAtMs = 0L
         while (_state.value.sessions.any { it.key == s.key && it.phase != SessionPhase.FAILED }) {
             runCatching { ad.refreshAuthorization(s.accountId, false) }
             val token = (tokenStore.loadTokens(s.platform, s.accountId) as? TgkResult.Success)?.data?.accessToken
             if (token.isNullOrBlank()) {
                 _state.update { it.copy(chatStatus = TgkI18n.t("${s.label}: log in again for chat.", "${s.label}: chat ke liye dobara login karo.")) }
                 return
+            }
+            if (System.currentTimeMillis() >= streamRetryAtMs) {
+                val startedAt = System.currentTimeMillis()
+                var gotPage = false
+                val res = provider.streamMessages(token, resourceId, pageToken) { page ->
+                    gotPage = true
+                    pageToken = page.nextPageToken ?: pageToken
+                    interaction.ingestVerifiedPlatformMessages(page.messages)
+                    if (!announcedFirstPoll) {
+                        announcedFirstPoll = true
+                        _state.update { it.copy(chatStatus = null) }
+                    }
+                }
+                val tooQuick = System.currentTimeMillis() - startedAt < 2_000L && !gotPage
+                if (res is TgkResult.Success && !tooQuick) {
+                    streamFailures = 0
+                    delay(300L)
+                    continue
+                }
+                streamFailures++
+                if (streamFailures < 3) {
+                    delay(2_000L)
+                    continue
+                }
+                streamFailures = 0
+                streamRetryAtMs = System.currentTimeMillis() + 5 * 60_000L
             }
             var waitMs = 8_000L
             when (val res = provider.pollMessages(token, resourceId, pageToken)) {
