@@ -8,6 +8,7 @@ import com.tgk.studio.core.audio.AudioPcmMixer
 import com.tgk.studio.core.audio.AudioRecordCaptureEngine
 import com.tgk.studio.core.audio.InternalAudioPlaybackCaptureEngine
 import com.tgk.studio.core.audio.MixerInputChannel
+import com.tgk.studio.core.audio.PcmFifo
 import com.tgk.studio.core.coroutines.DispatcherProvider
 import com.tgk.studio.core.media.capture.CameraXCaptureSource
 import com.tgk.studio.core.media.capture.MediaProjectionCaptureSource
@@ -49,7 +50,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -98,7 +98,8 @@ class TgkMediaEngine @Inject constructor(
     private var networkObserver: NetworkAvailabilityObserver? = null
     private var reconnectJob: Job? = null
 
-    private val latestInternalPcm = AtomicReference<ShortArray?>(null)
+    // ~250 ms of 48 kHz stereo; mic thread pulls from it so game audio never drops chunks
+    private val internalPcmFifo = PcmFifo(48_000 * 2 / 4)
     @Volatile private var cachedVideoConfigPacket: EncodedVideoPacket? = null
     @Volatile private var cachedAudioConfigPacket: EncodedAudioPacket? = null
 
@@ -374,7 +375,7 @@ class TgkMediaEngine @Inject constructor(
                 sampleRateHz = audioCfg.sampleRateHz,
                 channelCount = audioCfg.channelCount,
                 onChunk = { chunk ->
-                    latestInternalPcm.set(chunk.samples)
+                    internalPcmFifo.write(chunk.samples)
                     _telemetry.update { it.copy(internalAudioRmsDbfs = chunk.rmsDbfs) }
                     if (!audioCfg.enableMicrophone) {
                         encodeAndSendMixedAudio(chunk.samples, chunk.presentationTimeUs)
@@ -398,7 +399,7 @@ class TgkMediaEngine @Inject constructor(
                 preferredDeviceId = audioCfg.preferredMicDeviceId,
                 onChunk = { chunk ->
                     _telemetry.update { it.copy(micRmsDbfs = chunk.rmsDbfs) }
-                    val internalSamples = latestInternalPcm.getAndSet(null)
+                    val internalSamples = internalPcmFifo.read(chunk.samples.size)
                     val mixed = if (internalSamples != null) {
                         AudioPcmMixer.mix(
                             listOf(
@@ -583,7 +584,7 @@ class TgkMediaEngine @Inject constructor(
 
         runCatching { internalAudioCapture?.stopAndRelease() }
         internalAudioCapture = null
-        latestInternalPcm.set(null)
+        internalPcmFifo.clear()
 
         runCatching { compositor?.release() }
         compositor = null

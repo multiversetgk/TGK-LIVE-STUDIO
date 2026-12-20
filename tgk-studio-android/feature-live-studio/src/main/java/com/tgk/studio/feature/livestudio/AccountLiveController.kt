@@ -389,9 +389,9 @@ class AccountLiveController @Inject constructor(
                 }
                 is TgkResult.Failure -> {
                     failures++
-                    waitMs = 15_000L
+                    // Keep retrying (slower) instead of giving up for good: a short network drop must not kill chat.
+                    waitMs = if (failures >= 8) 45_000L else 15_000L
                     _state.update { it.copy(chatStatus = TgkI18n.t("${s.label}: chat is not coming through (${res.error.userMessage.take(90)})", "${s.label}: chat nahi aa rahi (${res.error.userMessage.take(90)})")) }
-                    if (failures >= 8) return
                 }
             }
             delay(waitMs)
