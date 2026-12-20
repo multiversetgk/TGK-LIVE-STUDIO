@@ -38,6 +38,8 @@ class AudioRecordCaptureEngine(
 ) {
     private val running = AtomicBoolean(false)
     private var audioRecord: AudioRecord? = null
+    private var aec: android.media.audiofx.AcousticEchoCanceler? = null
+    private var ns: android.media.audiofx.NoiseSuppressor? = null
     private var captureJob: Job? = null
 
     fun listInputDevices(): List<AudioDeviceInfo> {
@@ -92,7 +94,7 @@ class AudioRecordCaptureEngine(
         return try {
             val bufferBytes = maxOf(minBufBytes * 2, FRAME_SAMPLES * channelCount * 2)
             val record = AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+                .setAudioSource(MediaRecorder.AudioSource.MIC)
                 .setAudioFormat(
                     AudioFormat.Builder()
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -119,6 +121,9 @@ class AudioRecordCaptureEngine(
                     ?.let { record.preferredDevice = it }
             }
 
+            // Full-range mic (not the narrow "phone call" source) with the phone's own echo
+            // canceller + noise suppressor when it has them, so the game from the speaker is not doubled.
+            attachVoiceEffects(record.audioSessionId)
             record.startRecording()
             audioRecord = record
             running.set(true)
@@ -166,7 +171,28 @@ class AudioRecordCaptureEngine(
         }
     }
 
+    private fun attachVoiceEffects(sessionId: Int) {
+        runCatching {
+            if (android.media.audiofx.AcousticEchoCanceler.isAvailable()) {
+                aec = android.media.audiofx.AcousticEchoCanceler.create(sessionId)?.also { it.enabled = true }
+            }
+        }
+        runCatching {
+            if (android.media.audiofx.NoiseSuppressor.isAvailable()) {
+                ns = android.media.audiofx.NoiseSuppressor.create(sessionId)?.also { it.enabled = true }
+            }
+        }
+    }
+
+    private fun releaseVoiceEffects() {
+        runCatching { aec?.release() }
+        runCatching { ns?.release() }
+        aec = null
+        ns = null
+    }
+
     fun stopAndRelease() {
+        releaseVoiceEffects()
         running.set(false)
         captureJob?.cancel()
         captureJob = null

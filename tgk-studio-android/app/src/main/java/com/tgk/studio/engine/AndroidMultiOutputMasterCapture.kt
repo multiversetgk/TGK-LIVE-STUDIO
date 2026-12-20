@@ -9,6 +9,7 @@ import com.tgk.studio.core.audio.AudioPcmMixer
 import com.tgk.studio.core.audio.AudioRecordCaptureEngine
 import com.tgk.studio.core.audio.InternalAudioPlaybackCaptureEngine
 import com.tgk.studio.core.audio.MixerInputChannel
+import com.tgk.studio.core.audio.PcmFifo
 import com.tgk.studio.core.coroutines.DispatcherProvider
 import com.tgk.studio.core.media.capture.CameraXCaptureSource
 import com.tgk.studio.core.media.capture.FacecamCameraFeeder
@@ -34,7 +35,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -229,6 +229,20 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         masterPortrait = portrait
     }
 
+    override fun applyOrientationLive(portrait: Boolean) {
+        if (masterPortrait == portrait) return
+        masterPortrait = portrait
+        if (!runningFlag.get() || selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE) return
+        val longSide = maxOf(masterWidth, masterHeight)
+        val shortSide = minOf(masterWidth, masterHeight)
+        masterWidth = if (portrait) shortSide else longSide
+        masterHeight = if (portrait) longSide else shortSide
+        // Buffer size first, then the display, so the next frames already arrive with the new shape.
+        sceneCompositor.resizeMasterInput(masterWidth, masterHeight)
+        (videoCaptureSource as? com.tgk.studio.core.media.capture.MediaProjectionCaptureSource)
+            ?.resizeCapture(masterWidth, masterHeight, context.resources.displayMetrics.densityDpi)
+    }
+
     override fun setMasterSizeHint(width: Int, height: Int) {
         if (isRunning) return
         // [width] x [height] is the landscape size; a portrait game swaps them (e.g. 1280x720 -> 720x1280).
@@ -242,7 +256,8 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     private var masterSurface: android.view.Surface? = null
     private var micCapture: AudioRecordCaptureEngine? = null
     private var internalAudioCapture: InternalAudioPlaybackCaptureEngine? = null
-    private val latestInternalPcm = AtomicReference<ShortArray?>(null)
+    // ~250 ms of 48 kHz stereo; mic thread pulls from it so game audio never drops chunks
+    private val internalPcmFifo = PcmFifo(48_000 * 2 / 4)
 
     /** Screen capture is used for gameplay, so capture the game's own audio as well (Android 10+). */
     private fun effectiveAudio(): AudioCaptureSelection {
@@ -451,7 +466,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
                 sampleRateHz = audioCfg.sampleRateHz,
                 channelCount = audioCfg.channelCount,
                 onChunk = { chunk ->
-                    latestInternalPcm.set(chunk.samples)
+                    internalPcmFifo.write(chunk.samples)
                     val silent = internalSilence.observeFrame(chunk.rmsDbfs, System.currentTimeMillis()) ==
                         com.tgk.studio.domain.audio.InternalAudioCaptureStatus.SILENT_OR_RESTRICTED_BY_APP
                     val wanted = if (silent) {
@@ -484,7 +499,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
                 channelCount = audioCfg.channelCount,
                 preferredDeviceId = audioCfg.preferredMicDeviceId,
                 onChunk = { chunk ->
-                    val internalSamples = latestInternalPcm.getAndSet(null)
+                    val internalSamples = internalPcmFifo.read(chunk.samples.size)
                     val micSamples = if (micMuted) ShortArray(chunk.samples.size) else chunk.samples
                     val micGain = micGainDb
                     if (!micMuted && kotlin.math.abs(chunk.rmsDbfs - _micLevelDbfs.value) >= 1.5f) {
@@ -533,7 +548,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
 
         runCatching { internalAudioCapture?.stopAndRelease() }
         internalAudioCapture = null
-        latestInternalPcm.set(null)
+        internalPcmFifo.clear()
 
         runCatching { sceneCompositor.release() }
     }
