@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -116,6 +118,7 @@ class FloatingGamingOverlayManager @Inject constructor(
     private val accountLive: com.tgk.studio.feature.livestudio.AccountLiveController,
     private val interaction: com.tgk.studio.domain.interaction.VtuberAndInteractionManager,
     private val sceneCompositor: com.tgk.studio.core.media.gl.MultiTargetGlEsSceneCompositor,
+    private val previewController: com.tgk.studio.domain.multioutput.ScenePreviewController,
 ) {
     private val scope = kotlinx.coroutines.CoroutineScope(
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate,
@@ -130,6 +133,9 @@ class FloatingGamingOverlayManager @Inject constructor(
     private var chatView: ComposeView? = null
     private var chatParams: WindowManager.LayoutParams? = null
     private val chatEditing = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private var previewView: ComposeView? = null
+    private var previewParams: WindowManager.LayoutParams? = null
+    private val previewOpen = kotlinx.coroutines.flow.MutableStateFlow(false)
     private var layoutParams: WindowManager.LayoutParams? = null
     private var lifecycleOwner: OverlayLifecycleOwner? = null
 
@@ -224,6 +230,7 @@ class FloatingGamingOverlayManager @Inject constructor(
                     ),
                 )
                 val chatEditingNow by chatEditing.collectAsState()
+                val previewOpenNow by previewOpen.collectAsState()
                 val sceneState by sceneService.state.collectAsState()
                 val prefs by overlaySettings.prefs.collectAsState()
                 val overlayLayers by overlayService.layers.collectAsState()
@@ -297,6 +304,8 @@ class FloatingGamingOverlayManager @Inject constructor(
                         screencastController.switchScene(id, name)
                     },
                     onReturnToStudio = { returnToTgkStudio() },
+                    previewOn = previewOpenNow,
+                    onTogglePreview = { togglePreviewWindow() },
                 )
             }
         }
@@ -383,6 +392,88 @@ class FloatingGamingOverlayManager @Inject constructor(
         }
     }
 
+    /** Small see-what-viewers-get window (the eye in the panel header). Drag to move, X to close. */
+    private fun togglePreviewWindow() {
+        if (previewView != null) { closePreviewWindow(); return }
+        val owner = lifecycleOwner ?: return
+        val m = context.resources.displayMetrics
+        val w = (m.widthPixels * 0.42f).roundToInt()
+        val h = (w * 9f / 16f).roundToInt()
+        val params = WindowManager.LayoutParams(
+            w,
+            h,
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                @Suppress("DEPRECATION")
+                WindowManager.LayoutParams.TYPE_PHONE
+            },
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            android.graphics.PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (m.widthPixels * 0.04f).roundToInt()
+            y = (m.heightPixels * 0.12f).roundToInt()
+        }
+        val view = ComposeView(context).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setViewTreeLifecycleOwner(owner)
+            setViewTreeViewModelStoreOwner(owner)
+            setViewTreeSavedStateRegistryOwner(owner)
+            setContent {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.Black)
+                        .border(2.dp, Color(0xFFE2FF00), RoundedCornerShape(12.dp)),
+                ) {
+                    com.tgk.studio.feature.livestudio.ScenePreviewSurface(
+                        previewId = "floating-eye",
+                        controller = previewController,
+                        sceneRunning = true,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    // Drag area (the whole window) sits above the picture; X closes.
+                    Box(Modifier.fillMaxSize().rawDrag({ dx, dy -> movePreviewBy(dx, dy) }, {}))
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp)
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xAA000000))
+                            .clickable { closePreviewWindow() },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("×", color = Color.White, fontSize = 16.sp) }
+                }
+            }
+        }
+        runCatching {
+            windowManager.addView(view, params)
+            previewView = view
+            previewParams = params
+            previewOpen.value = true
+        }
+    }
+
+    private fun movePreviewBy(dx: Float, dy: Float) {
+        val view = previewView ?: return
+        val p = previewParams ?: return
+        val m = context.resources.displayMetrics
+        p.x = (p.x + dx.roundToInt()).coerceIn(0, (m.widthPixels - p.width).coerceAtLeast(0))
+        p.y = (p.y + dy.roundToInt()).coerceIn(0, (m.heightPixels - p.height).coerceAtLeast(0))
+        runCatching { windowManager.updateViewLayout(view, p) }
+    }
+
+    private fun closePreviewWindow() {
+        previewOpen.value = false
+        previewParams = null
+        val view = previewView ?: return
+        previewView = null
+        runCatching { windowManager.removeViewImmediate(view) }
+    }
+
     /** Edit mode lets the streamer drag the chat and pull its corner; otherwise touches pass through to the game. */
     private fun setChatEditing(on: Boolean) {
         chatEditing.value = on
@@ -428,6 +519,7 @@ class FloatingGamingOverlayManager @Inject constructor(
     }
 
     fun detach() {
+        closePreviewWindow()
         detachChatOverlay()
         privacyAutoOffJob?.cancel()
         privacyAutoOffJob = null
@@ -538,6 +630,8 @@ private fun FloatingGamingOverlayContent(
     onTogglePrivacyScreen: () -> Unit,
     onSelectScene: (String, String) -> Unit,
     onReturnToStudio: () -> Unit,
+    previewOn: Boolean,
+    onTogglePreview: () -> Unit,
 ) {
     val bgDark = Color(0xFF11151E).copy(alpha = prefs.opacityPercent / 100f)
     val hiddenTabs = prefs.hiddenTabs.map { FloatingPanelTab.valueOf(it.name) }.toSet()
@@ -641,6 +735,12 @@ private fun FloatingGamingOverlayContent(
                 fontSize = 11.sp,
             )
             Spacer(modifier = Modifier.weight(1f))
+            androidx.compose.material3.Icon(
+                imageVector = if (previewOn) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                contentDescription = "Preview",
+                tint = if (previewOn) Color(0xFFE2FF00) else Color.White,
+                modifier = Modifier.size(22.dp).clickable(onClick = onTogglePreview),
+            )
             Text(
                 text = "−",
                 color = Color.White,
