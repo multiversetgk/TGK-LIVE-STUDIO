@@ -692,6 +692,14 @@ private fun FloatingGamingOverlayContent(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
+                if (viewerCount != null) {
+                    Text(
+                        text = "\uD83D\uDC41 $viewerCount",
+                        color = Color(0xFFCBD5E1),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
         return
