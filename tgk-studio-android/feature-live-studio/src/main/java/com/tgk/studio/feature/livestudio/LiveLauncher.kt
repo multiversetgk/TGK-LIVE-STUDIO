@@ -82,8 +82,11 @@ internal fun LiveLauncher(
     var showScreenSettings by remember { mutableStateOf(false) }
 
     // Camera mode shows the real camera right away; screen mode must not trigger the capture permission yet.
+    // The LIVE tab is screen/game only (the camera pill was removed); a camera left over from an older version is switched back.
     LaunchedEffect(isCamera) {
-        if (isCamera && !state.isMasterRunning) viewModel.startPreview()
+        if (isCamera && !state.isStreamingLive && !state.isRecording) {
+            viewModel.selectLauncherSource(VideoSourceKind.SCREEN_CAPTURE)
+        }
     }
     // The first camera start usually opens the permission dialog and fails; when the user comes back from it
     // (or from any other app) the preview is started again, so the picture appears without extra taps.
@@ -228,15 +231,6 @@ internal fun LiveLauncher(
                 .padding(bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ModePill(
-                isCamera = isCamera,
-                onScreen = { viewModel.selectLauncherSource(VideoSourceKind.SCREEN_CAPTURE) },
-                onCamera = {
-                    viewModel.selectLauncherSource(
-                        if (viewModel.preferredCameraBack()) VideoSourceKind.CAMERA_BACK else VideoSourceKind.CAMERA_FRONT,
-                    )
-                },
-            )
             Spacer(Modifier.height(16.dp))
             Button(
                 onClick = onReady,
@@ -482,33 +476,4 @@ private fun RoundIconButton(onClick: () -> Unit, content: @Composable () -> Unit
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
-}
-
-@Composable
-private fun ModePill(isCamera: Boolean, onScreen: () -> Unit, onCamera: () -> Unit) {
-    Surface(shape = RoundedCornerShape(50), color = Color(0x99262626)) {
-        Row(modifier = Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            ModeItem(TgkI18n.t("Screen", "Screen"), selected = !isCamera, onClick = onScreen)
-            ModeItem(TgkI18n.t("Camera", "Camera"), selected = isCamera, onClick = onCamera)
-        }
-    }
-}
-
-@Composable
-private fun ModeItem(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) Color.White else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 22.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            color = if (selected) Color.Black else Color(0xFFD0D0D0),
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-    }
 }
