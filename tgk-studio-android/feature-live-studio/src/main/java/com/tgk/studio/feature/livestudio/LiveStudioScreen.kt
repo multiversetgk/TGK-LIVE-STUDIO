@@ -198,6 +198,9 @@ fun LiveStudioScreen(
         return
     }
 
+    // A running live always opens on the clean live screen; "More" can still open the full panel.
+    androidx.compose.runtime.LaunchedEffect(sessionActive) { if (sessionActive) classic = false }
+
     // Prism style page behind "Ready": channel cards + Go Live. "More options" opens the full classic panel below.
     if (!sessionActive && !classic) {
         LivePrepare(
@@ -211,6 +214,25 @@ fun LiveStudioScreen(
         return
     }
 
+    if (sessionActive && !classic) {
+        LiveRunning(
+            state = state,
+            viewModel = viewModel,
+            onEnd = {
+                val action: () -> Unit = when {
+                    activeChannels > 0 -> viewModel::stopAccountLive
+                    state.isStreamingLive -> viewModel::toggleStreaming
+                    else -> viewModel::toggleLocalRecording
+                }
+                if (com.tgk.studio.core.ui.settings.TgkSettings.confirmStop(screenContext)) confirmEnd = action else action()
+            },
+            onChat = { showHealth = true },
+            onAudio = { showMixer = true },
+            onMore = { classic = true },
+        )
+        return
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -218,7 +240,7 @@ fun LiveStudioScreen(
             .padding(horizontal = horizontalPadding, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (!sessionActive) {
+        if (classic) {
             item {
                 TextButton(onClick = { classic = false }) {
                     Text(TgkI18n.t("‹ Back", "‹ Wapas"), color = TgkPalette.TextSecondary)
