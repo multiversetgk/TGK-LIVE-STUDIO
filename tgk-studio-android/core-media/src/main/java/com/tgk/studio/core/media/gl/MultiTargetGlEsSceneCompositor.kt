@@ -144,6 +144,23 @@ class MultiTargetGlEsSceneCompositor(
 
     fun attachedOutputCount(): Int = outputTargets.size
 
+    /**
+     * The captured picture changed shape (the phone was rotated while sharing the screen): new input buffer size and new
+     * crop matrices for every attached output, so the picture stays upright instead of being squeezed or turned.
+     */
+    fun resizeMasterInput(width: Int, height: Int) {
+        val w = width.coerceAtLeast(256)
+        val h = height.coerceAtLeast(256)
+        masterSourceWidth = w
+        masterSourceHeight = h
+        glHandler?.post {
+            runCatching { inputSurfaceTexture?.setDefaultBufferSize(w, h) }
+            for ((id, t) in outputTargets.entries.toList()) {
+                outputTargets[id] = t.copy(mvpMatrix = computeCenterCropMvp(w, h, t.width, t.height))
+            }
+        }
+    }
+
     /** [layers] are drawn into wide outputs, [portraitLayers] into tall (9:16) outputs. */
     fun setActiveCreatorOverlays(
         layers: List<CreatorOverlayLayer>,

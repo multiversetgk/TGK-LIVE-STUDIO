@@ -1357,11 +1357,17 @@ class LiveStudioViewModel @Inject constructor(
     )
 
     /** Tells the app whether the game is portrait (phone upright) or landscape; resizes the capture and both game boxes. */
-    fun setGameOrientation(portrait: Boolean) {
+    fun setGameOrientation(portrait: Boolean, persist: Boolean = true) {
         if (controls.value.gamePortrait == portrait) return
         controls.update { it.copy(gamePortrait = portrait) }
-        gamePrefs.edit().putBoolean("game_portrait", portrait).apply()
-        masterCapture.setMasterPortrait(portrait)
+        if (persist) gamePrefs.edit().putBoolean("game_portrait", portrait).apply()
+        val running = uiState.value
+        if (running.isMasterRunning && (running.isStreamingLive || running.isRecording)) {
+            // Live: the running capture is resized (and the next frames are already upright).
+            masterCapture.applyOrientationLive(portrait)
+        } else {
+            masterCapture.setMasterPortrait(portrait)
+        }
         // Whole game visible in both outputs (the user can switch to Fill in Scene edit).
         val (lw, lh) = screenBox(16f / 9f, fill = false)
         val (pw, ph) = screenBox(9f / 16f, fill = false)
@@ -1374,9 +1380,39 @@ class LiveStudioViewModel @Inject constructor(
                 kotlinx.coroutines.delay(400)
                 previewController.startPreviewCapture()
             }
-        } else if (s.isMasterRunning) {
-            controls.update { it.copy(statusNotice = TgkI18n.t("A live/recording is running: the new orientation applies the next time you start.", "Live/recording chal rahi hai: naya orientation agli baar start par lagega.")) }
         }
+    }
+
+    // Prism-like: while the screen is shared, the game keeps its real shape when the phone is rotated (no sideways picture).
+    private val displayManager = appContext.getSystemService(android.content.Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+    private var rotationJob: kotlinx.coroutines.Job? = null
+    private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != android.view.Display.DEFAULT_DISPLAY) return
+            rotationJob?.cancel()
+            rotationJob = viewModelScope.launch {
+                kotlinx.coroutines.delay(700) // rotation animations fire several events
+                val s = uiState.value
+                if (!s.isMasterRunning || controls.value.selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE) return@launch
+                val size = android.graphics.Point()
+                @Suppress("DEPRECATION")
+                displayManager.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.getRealSize(size)
+                if (size.x <= 0 || size.y <= 0) return@launch
+                val landscape = size.x > size.y
+                if (landscape == controls.value.gamePortrait) setGameOrientation(portrait = !landscape, persist = false)
+            }
+        }
+    }
+
+    init {
+        displayManager.registerDisplayListener(displayListener, null)
+    }
+
+    override fun onCleared() {
+        runCatching { displayManager.unregisterDisplayListener(displayListener) }
+        super.onCleared()
     }
 
     fun moveOverlayOrder(id: String, delta: Int) {

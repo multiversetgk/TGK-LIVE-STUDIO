@@ -229,6 +229,20 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         masterPortrait = portrait
     }
 
+    override fun applyOrientationLive(portrait: Boolean) {
+        if (masterPortrait == portrait) return
+        masterPortrait = portrait
+        if (!runningFlag.get() || selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE) return
+        val longSide = maxOf(masterWidth, masterHeight)
+        val shortSide = minOf(masterWidth, masterHeight)
+        masterWidth = if (portrait) shortSide else longSide
+        masterHeight = if (portrait) longSide else shortSide
+        // Buffer size first, then the display, so the next frames already arrive with the new shape.
+        sceneCompositor.resizeMasterInput(masterWidth, masterHeight)
+        (videoCaptureSource as? com.tgk.studio.core.media.capture.MediaProjectionCaptureSource)
+            ?.resizeCapture(masterWidth, masterHeight, context.resources.displayMetrics.densityDpi)
+    }
+
     override fun setMasterSizeHint(width: Int, height: Int) {
         if (isRunning) return
         // [width] x [height] is the landscape size; a portrait game swaps them (e.g. 1280x720 -> 720x1280).
