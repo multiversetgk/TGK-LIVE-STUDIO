@@ -240,6 +240,8 @@ fun SceneEditorDialog(
                     layers = layers,
                     selectedId = selectedId,
                     viewModel = viewModel,
+                    gamePortrait = state.controls.gamePortrait,
+                    portraitCanvas = portrait,
                 )
             }
         }
@@ -321,7 +323,7 @@ private fun SourceRow(title: String, subtitle: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LayersPanel(modifier: Modifier = Modifier, layers: List<OverlayLayerModel>, selectedId: String?, viewModel: LiveStudioViewModel) {
+private fun LayersPanel(modifier: Modifier = Modifier, layers: List<OverlayLayerModel>, selectedId: String?, viewModel: LiveStudioViewModel, gamePortrait: Boolean, portraitCanvas: Boolean) {
     var renaming by remember { mutableStateOf<OverlayLayerModel?>(null) }
     renaming?.let { target ->
         var text by remember(target.id) { mutableStateOf(target.title) }
@@ -339,7 +341,11 @@ private fun LayersPanel(modifier: Modifier = Modifier, layers: List<OverlayLayer
             dismissButton = { TextButton(onClick = { renaming = null }) { Text(TgkI18n.t("Cancel", "Nahi")) } },
         )
     }
-    LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(
+        modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         item {
             Text(
                 TgkI18n.t(
@@ -450,6 +456,8 @@ private fun LayersPanel(modifier: Modifier = Modifier, layers: List<OverlayLayer
                         onUpdateBoth = viewModel::updateOverlayBothCanvases,
                         showAddButtons = false,
                         onScreenFit = viewModel::fitScreenLayer,
+                        showLandscapeHint = gamePortrait && !portraitCanvas,
+                        onGameLandscape = { viewModel.setGameOrientation(false) },
                     )
                 }
             }

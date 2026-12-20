@@ -294,6 +294,9 @@ fun OverlayToolbar(
     modifier: Modifier = Modifier,
     showAddButtons: Boolean = true,
     onScreenFit: (fill: Boolean) -> Unit = {},
+    /** The app is set to a Portrait game but this is the 16:9 frame: offer one tap to go back to a Landscape game. */
+    showLandscapeHint: Boolean = false,
+    onGameLandscape: () -> Unit = {},
     /** Text edits that must reach the 16:9 and the 9:16 canvas together (templates exist on both). */
     onUpdateBoth: (String, (OverlayLayerModel) -> OverlayLayerModel) -> Unit = onUpdate,
 ) {
@@ -319,6 +322,9 @@ fun OverlayToolbar(
                 PrismPillChip(label = TgkI18n.t("Fit (whole game)", "Fit (poori game)"), selected = false, onClick = { onScreenFit(false) })
                 PrismPillChip(label = TgkI18n.t("Fill (crop to fill)", "Fill (bhar do)"), selected = false, onClick = { onScreenFit(true) })
                 PrismPillChip(label = TgkI18n.t("Center", "Beech me"), selected = false, onClick = onCenter)
+                if (showLandscapeHint) {
+                    PrismPillChip(label = TgkI18n.t("Game: Landscape", "Game: Landscape karo"), selected = false, onClick = onGameLandscape)
+                }
             } else if (selected != null) {
                 PrismPillChip(label = "Copy", selected = false, onClick = onDuplicate)
                 PrismPillChip(label = TgkI18n.t("Forward", "Aage"), selected = false, onClick = onFront)
