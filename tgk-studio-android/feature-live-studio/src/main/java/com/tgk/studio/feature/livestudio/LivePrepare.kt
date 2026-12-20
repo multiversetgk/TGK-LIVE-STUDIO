@@ -79,8 +79,10 @@ internal fun LivePrepare(
 
     val chosen = acct.accounts.filter { it.formKey() in form.selectedKeys }
     val isScreen = state.controls.selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE
+    val mixedPerChannel = chosen.size > 1 && !form.portraitOnly && chosen.any { it.formKey() in form.portraitKeys }
     val ratioLabel = when {
         form.portraitOnly -> "9:16"
+        mixedPerChannel -> if (chosen.all { it.formKey() in form.portraitKeys }) "9:16" else "16:9 + 9:16"
         form.alsoVertical -> "16:9 + 9:16"
         else -> "16:9"
     }
@@ -253,6 +255,20 @@ internal fun LivePrepare(
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (chosen.size > 1 && !form.portraitOnly) {
+                                val vertical = a.formKey() in form.portraitKeys
+                                Text(
+                                    if (vertical) "9:16" else "16:9",
+                                    color = Prism.NeonLime,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .border(1.dp, Prism.NeonLime, RoundedCornerShape(50))
+                                        .clickable { viewModel.toggleChannelPortrait(a) }
+                                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                                )
+                            }
                             Box {
                                 Text(
                                     "$qualityLabel ›",

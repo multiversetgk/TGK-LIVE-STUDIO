@@ -145,6 +145,8 @@ class AccountLiveController @Inject constructor(
         description: String = "",
         thumbnailPath: String? = null,
         portraitOnly: Boolean = false,
+        /** Form keys of channels that go live in 9:16 only, while the rest keep the normal orientation(s). */
+        portraitKeys: Set<String> = emptySet(),
         madeForKids: Boolean = false,
         lowLatency: Boolean = true,
         enableDvr: Boolean = true,
@@ -161,23 +163,24 @@ class AccountLiveController @Inject constructor(
         _summary.value = null
         _state.update { it.copy(working = true, sessions = emptyList(), notice = TgkI18n.t("Creating the broadcast…", "Broadcast ban raha hai…")) }
 
-        val orientations = buildList {
-            if (portraitOnly) {
-                add(OutputOrientation.PORTRAIT_9_16)
-            } else {
-                add(OutputOrientation.LANDSCAPE_16_9)
-                if (alsoVertical) add(OutputOrientation.PORTRAIT_9_16)
-            }
-        }
         var firstError: String? = null
         for (acc in selected) {
             val ad = adapter(acc.platform) ?: continue
+            val accPortraitOnly = portraitOnly || acc.formKey() in portraitKeys
+            val orientations = buildList {
+                if (accPortraitOnly) {
+                    add(OutputOrientation.PORTRAIT_9_16)
+                } else {
+                    add(OutputOrientation.LANDSCAPE_16_9)
+                    if (alsoVertical) add(OutputOrientation.PORTRAIT_9_16)
+                }
+            }
             for (orient in orientations) {
                 // Facebook Pages take a single landscape live; vertical doubles are a YouTube feature here.
-                if (orient == OutputOrientation.PORTRAIT_9_16 && !portraitOnly && acc.platform != DestinationPlatform.YOUTUBE) continue
+                if (orient == OutputOrientation.PORTRAIT_9_16 && !accPortraitOnly && acc.platform != DestinationPlatform.YOUTUBE) continue
                 val portrait = orient == OutputOrientation.PORTRAIT_9_16
                 val label = acc.name + if (portrait) " · 9:16" else ""
-                val vertical = portrait && !portraitOnly
+                val vertical = portrait && !accPortraitOnly
                 val w = if (portrait) minOf(width, height) else maxOf(width, height)
                 val h = if (portrait) maxOf(width, height) else minOf(width, height)
                 val req = BroadcastCreateRequest(
