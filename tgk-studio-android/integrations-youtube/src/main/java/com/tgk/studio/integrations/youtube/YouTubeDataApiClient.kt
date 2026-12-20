@@ -130,6 +130,8 @@ class YouTubeDataApiClient @Inject constructor(
                     put("latencyPreference", if (request.lowLatency) "low" else "normal")
                     put("enableAutoStart", false)
                     put("enableAutoStop", false)
+                    // No "test preview" step: the broadcast can go straight from ready to LIVE (faster, fewer failure points).
+                    put("monitorStream", JSONObject().put("enableMonitorStream", false))
                 },
             )
         }

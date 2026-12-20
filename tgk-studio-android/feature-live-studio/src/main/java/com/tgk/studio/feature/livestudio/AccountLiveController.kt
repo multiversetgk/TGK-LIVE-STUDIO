@@ -299,7 +299,6 @@ class AccountLiveController @Inject constructor(
         }
         setSession(s.key) { it.copy(phase = SessionPhase.WAITING_PLATFORM, message = TgkI18n.t("Sending video, waiting for the platform to go LIVE…", "Video bhej raha hu, platform ke LIVE hone ka wait…")) }
 
-        var testingTried = false
         var activePolls = 0
         repeat(60) { // about 3 minutes
             if (_state.value.sessions.none { it.key == s.key }) return // stopped by the user
@@ -312,12 +311,8 @@ class AccountLiveController @Inject constructor(
                 val active = snap.streamHealth == StreamIngestHealth.ACTIVE || snap.streamHealth == StreamIngestHealth.READY && activePolls > 3
                 if (snap.streamHealth == StreamIngestHealth.ACTIVE) activePolls++
                 if (active || s.platform == DestinationPlatform.FACEBOOK_LIVE) {
-                    if (s.platform == DestinationPlatform.YOUTUBE && snap.lifecycleStatus != BroadcastLifecycleStatus.TESTING && !testingTried) {
-                        testingTried = true
-                        ad.transitionBroadcast(s.accountId, b.broadcastId, BroadcastLifecycleStatus.TESTING)
-                    } else {
-                        ad.transitionBroadcast(s.accountId, b.broadcastId, BroadcastLifecycleStatus.LIVE)
-                    }
+                    // Broadcasts are created without the monitor (test) step, so LIVE is requested directly.
+                    ad.transitionBroadcast(s.accountId, b.broadcastId, BroadcastLifecycleStatus.LIVE)
                 }
             }
             delay(3_000L)
