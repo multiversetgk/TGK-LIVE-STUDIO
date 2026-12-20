@@ -299,7 +299,7 @@ class AccountLiveController @Inject constructor(
         }
         setSession(s.key) { it.copy(phase = SessionPhase.WAITING_PLATFORM, message = TgkI18n.t("Sending video, waiting for the platform to go LIVE…", "Video bhej raha hu, platform ke LIVE hone ka wait…")) }
 
-        var activePolls = 0
+        var waitedPolls = 0
         repeat(60) { // about 3 minutes
             if (_state.value.sessions.none { it.key == s.key }) return // stopped by the user
             val snap = (ad.getBroadcastStatus(s.accountId, b.broadcastId) as? TgkResult.Success)?.data
@@ -308,8 +308,12 @@ class AccountLiveController @Inject constructor(
                     setSession(s.key) { it.copy(phase = SessionPhase.LIVE, message = TgkI18n.t("You are LIVE!", "LIVE ho gaye!")) }
                     return
                 }
-                val active = snap.streamHealth == StreamIngestHealth.ACTIVE || snap.streamHealth == StreamIngestHealth.READY && activePolls > 3
-                if (snap.streamHealth == StreamIngestHealth.ACTIVE) activePolls++
+                // YouTube reports a weak stream ("bad"/"revoked" health) as DEGRADED even though it IS receiving video; a
+                // second channel often starts like that. It can still go LIVE, so only wait for "receiving", not "healthy".
+                val receiving = snap.streamHealth == StreamIngestHealth.ACTIVE || snap.streamHealth == StreamIngestHealth.DEGRADED
+                waitedPolls++
+                // After ~20 s try anyway (a refused transition is harmless and is retried every 3 s).
+                val active = receiving || waitedPolls >= 7
                 if (active || s.platform == DestinationPlatform.FACEBOOK_LIVE) {
                     // Broadcasts are created without the monitor (test) step, so LIVE is requested directly.
                     ad.transitionBroadcast(s.accountId, b.broadcastId, BroadcastLifecycleStatus.LIVE)
