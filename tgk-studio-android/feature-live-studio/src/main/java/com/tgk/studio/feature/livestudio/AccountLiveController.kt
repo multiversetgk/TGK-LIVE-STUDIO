@@ -56,7 +56,7 @@ data class LiveSummary(
     val shown: Boolean = false,
 )
 
-data class ChannelSummary(val label: String, val platform: DestinationPlatform, val peakViewers: Long?)
+data class ChannelSummary(val label: String, val platform: DestinationPlatform, val peakViewers: Long?, val watchUrl: String? = null)
 
 enum class SessionPhase { CREATING, CONNECTING, WAITING_PLATFORM, LIVE, FAILED }
 
@@ -412,7 +412,7 @@ class AccountLiveController @Inject constructor(
                 fps = liveFps,
                 shortHeight = liveShortHeight,
                 channels = sessions.filter { it.phase != SessionPhase.FAILED }
-                    .map { ChannelSummary(it.label, it.platform, peakPerSession[it.key]) },
+                    .map { ChannelSummary(it.label, it.platform, peakPerSession[it.key], it.watchUrl) },
             )
         }
         _state.update { it.copy(sessions = emptyList(), working = false, chatStatus = null) }
