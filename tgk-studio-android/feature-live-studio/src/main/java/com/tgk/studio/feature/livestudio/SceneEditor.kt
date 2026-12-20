@@ -65,6 +65,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -177,6 +183,12 @@ fun SceneEditorDialog(
                         color = TgkPalette.TextSecondary,
                         modifier = Modifier.align(Alignment.Center).padding(24.dp),
                     )
+                }
+                // Before Live starts there is no compositor, so show every HTML widget as the real page (under the handles).
+                if (!state.isMasterRunning) {
+                    visible.filter { it.mediaType == OverlayMediaType.WEB && it.webSource.isNotBlank() }.forEach { l ->
+                        key(l.id) { WebLayerPreview(l, wPx, hPx) }
+                    }
                 }
                 OverlayEditCanvas(
                     layers = visible,
@@ -543,4 +555,60 @@ private fun distance(a: Offset, b: Offset): Float {
 
 private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectTapOnly(onTap: () -> Unit) {
     detectTapGestures(onTap = { onTap() })
+}
+
+/** The real HTML/URL widget drawn in the editor (the stream itself uses a ~1 fps snapshot of the same page). */
+@Composable
+private fun WebLayerPreview(l: OverlayLayerModel, frameW: Float, frameH: Float) {
+    val density = LocalDensity.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val bw = (frameW * l.widthPercent * l.scale / 100f).coerceAtLeast(8f)
+    val bh = (frameH * l.heightPercent * l.scale / 100f).coerceAtLeast(8f)
+    val x = frameW * l.positionXPercent / 100f
+    val y = frameH * l.positionYPercent / 100f
+    // The page sees a 640 css px wide viewport, like the stream renderer, then it is scaled into the layer box.
+    val cssW = 640f
+    val cssH = (cssW * bh / bw).coerceIn(48f, 1080f)
+    val scale = bw / (cssW * density.density)
+    val webView = remember {
+        @Suppress("SetJavaScriptEnabled")
+        android.webkit.WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            isClickable = false
+            isFocusable = false
+        }
+    }
+    DisposableEffect(Unit) { onDispose { runCatching { webView.destroy() } } }
+    Box(
+        Modifier
+            .offset { IntOffset(x.toInt(), y.toInt()) }
+            .size(with(density) { bw.toDp() }, with(density) { bh.toDp() })
+            .graphicsLayer { rotationZ = l.rotationDegrees; alpha = l.opacity }
+            .clipToBounds(),
+    ) {
+        Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)) {
+            AndroidView(
+                factory = { webView },
+                update = { v ->
+                    val src = l.webSource.trim()
+                    if (v.tag != src) {
+                        v.tag = src
+                        if (src.startsWith("http://") || src.startsWith("https://")) v.loadUrl(src)
+                        else v.loadDataWithBaseURL("https://tgk.local/", src, "text/html", "utf-8", null)
+                    }
+                },
+                modifier = Modifier
+                    .size(cssW.dp, cssH.dp)
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = scale
+                        scaleY = scale
+                    },
+            )
+        }
+    }
 }
