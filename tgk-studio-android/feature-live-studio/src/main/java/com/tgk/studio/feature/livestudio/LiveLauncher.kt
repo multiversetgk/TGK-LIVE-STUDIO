@@ -54,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -83,6 +84,22 @@ internal fun LiveLauncher(
     // Camera mode shows the real camera right away; screen mode must not trigger the capture permission yet.
     LaunchedEffect(isCamera) {
         if (isCamera && !state.isMasterRunning) viewModel.startPreview()
+    }
+    // The first camera start usually opens the permission dialog and fails; when the user comes back from it
+    // (or from any other app) the preview is started again, so the picture appears without extra taps.
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    val latestCamera by androidx.compose.runtime.rememberUpdatedState(isCamera)
+    val latestRunning by androidx.compose.runtime.rememberUpdatedState(state.isMasterRunning)
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        var retries = 0
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && latestCamera && !latestRunning && retries < 3) {
+                retries++
+                viewModel.startPreview()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Box(
@@ -182,6 +199,24 @@ internal fun LiveLauncher(
             }
             RoundIconButton(onClick = { onNavigate(TgkRoute.Profile) }) {
                 Icon(Icons.Filled.AccountCircle, contentDescription = "Profile", tint = Color.White)
+            }
+        }
+
+        // Why the picture is missing (camera/mic permission, camera busy...) instead of a silent black screen.
+        state.controls.statusNotice?.let { notice ->
+            if (isCamera) {
+                Text(
+                    notice,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 32.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xCC1C1C1C))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
             }
         }
 
