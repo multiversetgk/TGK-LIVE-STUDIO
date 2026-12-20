@@ -60,6 +60,14 @@ object TgkSettings {
      * running apps and the live shows only the app the streamer picked (no TGK game picker needed). On = whole screen,
      * and TGK opens the game it was told to.
      */
-    fun captureEntireScreen(context: Context): Boolean = prefs(context).getBoolean(CAPTURE_ENTIRE_SCREEN, false)
+    fun captureEntireScreen(context: Context): Boolean {
+        val p = prefs(context)
+        // The old default was "entire screen" and some phones saved it. Once, move everyone to the Prism-style
+        // "Share one app" picker; after that the Settings switch is respected as the user leaves it.
+        if (!p.getBoolean("capture_mode_v2", false)) {
+            p.edit().remove(CAPTURE_ENTIRE_SCREEN).putBoolean("capture_mode_v2", true).apply()
+        }
+        return p.getBoolean(CAPTURE_ENTIRE_SCREEN, false)
+    }
     fun setCaptureEntireScreen(context: Context, on: Boolean) = prefs(context).edit().putBoolean(CAPTURE_ENTIRE_SCREEN, on).apply()
 }
