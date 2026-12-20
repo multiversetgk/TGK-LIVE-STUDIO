@@ -167,6 +167,35 @@ fun SettingsScreen(layoutMode: StudioLayoutMode, onNavigate: (TgkRoute) -> Unit 
             }
         }
 
+        item { SettingsSectionLabel(TgkI18n.t("FEEDBACK & SUPPORT", "FEEDBACK & SUPPORT")) }
+        item {
+            val ctx = LocalContext.current
+            fun open(url: String) {
+                runCatching {
+                    ctx.startActivity(
+                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            }
+            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        TgkI18n.t(
+                            "Found a bug or need help? Report it on Instagram. Live support and challenges are on YouTube.",
+                            "Koi dikkat ya bug mila? Instagram pe report karo. Live support aur challenge YouTube pe hote hain.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Prism.TextSecondary,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PrismPillChip(label = TgkI18n.t("Report on Instagram", "Instagram pe report"), selected = true, onClick = { open("https://www.instagram.com/tgk_live_yt") })
+                        PrismPillChip(label = TgkI18n.t("Live support (YouTube)", "Live support (YouTube)"), selected = false, onClick = { open("https://www.youtube.com/@tgkretrolive") })
+                    }
+                }
+            }
+        }
+
         item { SettingsSectionLabel(TgkI18n.t("ABOUT", "ABOUT")) }
         item {
             PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
