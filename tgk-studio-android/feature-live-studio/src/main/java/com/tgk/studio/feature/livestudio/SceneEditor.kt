@@ -120,6 +120,11 @@ fun SceneEditorDialog(
         )
     }
 
+    // 9:16-only live: open straight on the 9:16 canvas (like Prism), not on 16:9.
+    val liveForm by viewModel.liveForm.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (liveForm.portraitOnly) viewModel.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT)
+    }
     // Leaving the editor always goes back to the 16:9 layout that the Live screen's inline editor works on.
     DisposableEffect(Unit) {
         onDispose { viewModel.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.LANDSCAPE) }
@@ -156,6 +161,12 @@ fun SceneEditorDialog(
                 TextButton(onClick = viewModel::redoOverlay, enabled = canRedo) {
                     Text(TgkI18n.t("Redo", "Aage"), color = if (canRedo) Prism.TextPrimary else Prism.TextSecondary.copy(alpha = 0.4f))
                 }
+            }
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(TgkI18n.t("Game screen:", "Game screen:"), style = MaterialTheme.typography.labelMedium, color = Prism.TextSecondary)
+                PrismPillChip(label = TgkI18n.t("Landscape", "Landscape"), selected = !state.controls.gamePortrait, onClick = { viewModel.setGameOrientation(false) })
+                PrismPillChip(label = TgkI18n.t("Portrait", "Portrait"), selected = state.controls.gamePortrait, onClick = { viewModel.setGameOrientation(true) })
             }
 
             // ---- Canvas ----

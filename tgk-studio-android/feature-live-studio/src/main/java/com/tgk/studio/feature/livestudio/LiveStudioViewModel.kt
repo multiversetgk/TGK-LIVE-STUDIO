@@ -1383,38 +1383,6 @@ class LiveStudioViewModel @Inject constructor(
         }
     }
 
-    // Prism-like: while the screen is shared, the game keeps its real shape when the phone is rotated (no sideways picture).
-    private val displayManager = appContext.getSystemService(android.content.Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
-    private var rotationJob: kotlinx.coroutines.Job? = null
-    private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
-        override fun onDisplayAdded(displayId: Int) {}
-        override fun onDisplayRemoved(displayId: Int) {}
-        override fun onDisplayChanged(displayId: Int) {
-            if (displayId != android.view.Display.DEFAULT_DISPLAY) return
-            rotationJob?.cancel()
-            rotationJob = viewModelScope.launch {
-                kotlinx.coroutines.delay(700) // rotation animations fire several events
-                val s = uiState.value
-                if (!s.isMasterRunning || controls.value.selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE) return@launch
-                val size = android.graphics.Point()
-                @Suppress("DEPRECATION")
-                displayManager.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.getRealSize(size)
-                if (size.x <= 0 || size.y <= 0) return@launch
-                val landscape = size.x > size.y
-                if (landscape == controls.value.gamePortrait) setGameOrientation(portrait = !landscape, persist = false)
-            }
-        }
-    }
-
-    init {
-        displayManager.registerDisplayListener(displayListener, null)
-    }
-
-    override fun onCleared() {
-        runCatching { displayManager.unregisterDisplayListener(displayListener) }
-        super.onCleared()
-    }
-
     fun moveOverlayOrder(id: String, delta: Int) {
         overlayService.moveLayerOrder(id, delta)
     }
