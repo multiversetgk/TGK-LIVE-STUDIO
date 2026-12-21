@@ -257,6 +257,7 @@ class FloatingGamingOverlayManager @Inject constructor(
                     chatLines = chatState.chatMessages.filter { !it.isRemovedByModeration }.takeLast(6)
                         .map { it.authorName to it.text },
                     chatStatus = liveUi.chatStatus,
+                    chatMode = liveUi.chatMode,
                     chatEditing = chatEditingNow,
                     onToggleChatEdit = { setChatEditing(!chatEditingNow) },
                     onStopLive = { scope.launch { accountLive.finish() } },
@@ -397,8 +398,10 @@ class FloatingGamingOverlayManager @Inject constructor(
         if (previewView != null) { closePreviewWindow(); return }
         val owner = lifecycleOwner ?: return
         val m = context.resources.displayMetrics
-        val w = (m.widthPixels * 0.42f).roundToInt()
-        val h = (w * 9f / 16f).roundToInt()
+        // 9:16-only live: the eye shows the same tall picture viewers get (and the tall layout), not a wide one.
+        val tall = accountLive.portraitOnly.value
+        val w = (m.widthPixels * if (tall) 0.30f else 0.42f).roundToInt()
+        val h = (if (tall) w * 16f / 9f else w * 9f / 16f).roundToInt()
         val params = WindowManager.LayoutParams(
             w,
             h,
@@ -612,6 +615,7 @@ private fun FloatingGamingOverlayContent(
     viewerCount: Long?,
     chatLines: List<Pair<String, String>>,
     chatStatus: String?,
+    chatMode: String?,
     chatEditing: Boolean,
     onToggleChatEdit: () -> Unit,
     onStopLive: () -> Unit,
@@ -886,7 +890,11 @@ private fun FloatingGamingOverlayContent(
 
             FloatingPanelTab.CHAT -> {
                 Text(
-                    text = "Viewers ki chat",
+                    text = "Viewers ki chat" + when (chatMode) {
+                        "fast" -> " · fast"
+                        "slow" -> " · slow"
+                        else -> ""
+                    },
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
