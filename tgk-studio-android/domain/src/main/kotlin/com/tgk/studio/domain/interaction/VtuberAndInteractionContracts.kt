@@ -273,6 +273,11 @@ data class PlatformChatChannelState(
     val statusMessage: String,
 )
 
+data class ChatStreamPage(
+    val messages: List<UnifiedChatMessage>,
+    val nextPageToken: String?,
+)
+
 data class ChatPollPage(
     val messages: List<UnifiedChatMessage>,
     val nextPageToken: String?,
@@ -292,6 +297,24 @@ interface LiveChatPlatformProvider {
         liveResourceId: String,
         pageToken: String? = null,
     ): TgkResult<ChatPollPage>
+
+    /**
+     * Optional push-style chat: keeps one connection open and calls [onPage] as soon as the
+     * platform delivers messages. Returns when the platform closes the stream (the caller
+     * reconnects with the last page token). Default: not supported (caller polls instead).
+     */
+    suspend fun streamMessages(
+        accessToken: String,
+        liveResourceId: String,
+        pageToken: String?,
+        onPage: suspend (ChatStreamPage) -> Unit,
+    ): TgkResult<Unit> = TgkResult.Failure(
+        TgkError.Validation(
+            code = "CHAT_STREAM_UNSUPPORTED",
+            userMessage = "Streaming chat is not supported for this platform.",
+            field = "stream",
+        ),
+    )
 
     suspend fun moderateMessage(
         accessToken: String,

@@ -105,4 +105,31 @@ class YouTubeLiveChatProviderTest {
         assertTrue(req.path!!.contains("liveChat/bans"))
         assertTrue(req.body.readUtf8().contains("temporary"))
     }
+
+    @Test
+    fun `stream endpoint delivers each page of the streamed array and uses the page token`() = runTest {
+        fun item(id: String, text: String) =
+            """{"id":"$id","snippet":{"displayMessage":"$text","publishedAt":"2026-12-04T01:30:00Z"},"authorDetails":{"channelId":"UC1","displayName":"Viewer"}}"""
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """[{"nextPageToken":"T1","items":[${item("a", "hello")}]},
+                   {"nextPageToken":"T2","items":[${item("b", "world")}]}]""",
+            ),
+        )
+        val pages = mutableListOf<com.tgk.studio.domain.interaction.ChatStreamPage>()
+        val res = provider.streamMessages("tok", "CHAT1", "PREV") { pages += it }
+        assertTrue(res is TgkResult.Success)
+        assertEquals(listOf("T1", "T2"), pages.map { it.nextPageToken })
+        assertEquals(listOf("hello", "world"), pages.flatMap { it.messages }.map { it.text })
+        val req = server.takeRequest()
+        assertTrue(req.path!!.contains("liveChat/messages/stream"))
+        assertTrue(req.path!!.contains("pageToken=PREV"))
+    }
+
+    @Test
+    fun `stream endpoint reports http errors so the caller can fall back to polling`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(404).setBody("{}"))
+        val res = provider.streamMessages("tok", "CHAT1", null) { }
+        assertTrue(res is TgkResult.Failure)
+    }
 }
