@@ -770,27 +770,30 @@ private fun FloatingGamingOverlayContent(
                     Button(
                         onClick = onToggleRecording,
                         modifier = Modifier.weight(1f),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (state.isRecording) Color(0xFFEF4444) else Color(0xFF1F2737),
                         ),
                     ) {
-                        Text(if (state.isRecording) "REC band" else TgkI18n.t("Start REC", "REC shuru"), fontSize = 11.sp)
+                        Text(if (state.isRecording) "REC band" else TgkI18n.t("Start REC", "REC shuru"), fontSize = 11.sp, maxLines = 1, softWrap = false)
                     }
                     Button(
                         onClick = onToggleMicMute,
                         modifier = Modifier.weight(1f),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (state.isMicEffectivelyMuted) Color(0xFFF59E0B) else Color(0xFF1F2737),
                         ),
                     ) {
-                        Text(if (state.isMicEffectivelyMuted) "Mic band" else TgkI18n.t("Mic on", "Mic chalu"), fontSize = 11.sp)
+                        Text(if (state.isMicEffectivelyMuted) "Mic band" else TgkI18n.t("Mic on", "Mic chalu"), fontSize = 11.sp, maxLines = 1, softWrap = false)
                     }
                     Button(
                         onClick = onAddMarker,
                         modifier = Modifier.weight(1f),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F2737)),
                     ) {
-                        Text(if (markerCount == 0) "Marker" else "Marker ($markerCount)", fontSize = 11.sp)
+                        Text(if (markerCount == 0) "Marker" else "Marker ($markerCount)", fontSize = 11.sp, maxLines = 1, softWrap = false)
                     }
                 }
                 Button(
