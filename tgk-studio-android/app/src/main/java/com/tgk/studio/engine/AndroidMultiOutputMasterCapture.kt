@@ -357,7 +357,47 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         selectedAudio = audioSelection
     }
 
-    override suspend fun ensureStarted(): TgkResult<Unit> = captureMutex.withLock {
+    /**
+     * Starts the master capture. If the phone first has to show a permission dialog (mic / screen capture),
+     * we wait for the answer and carry on by ourselves, so the person does not have to tap Go Live a second time.
+     */
+    override suspend fun ensureStarted(): TgkResult<Unit> {
+        var result = ensureStartedOnce()
+        var attempts = 0
+        while (
+            attempts < 3 &&
+            result is TgkResult.Failure &&
+            (result.error as? TgkError.Authentication)?.code == "PERMISSIONS_REQUIRED"
+        ) {
+            attempts++
+            // A system dialog is open now. Poll (max ~60 s) until the permissions and the projection are really there.
+            var waitedMs = 0L
+            var ready = false
+            while (waitedMs < 60_000L) {
+                kotlinx.coroutines.delay(400)
+                waitedMs += 400
+                if (capturePermissionsReady()) { ready = true; break }
+            }
+            if (!ready) return result
+            result = ensureStartedOnce()
+        }
+        return result
+    }
+
+    private fun capturePermissionsReady(): Boolean {
+        val preflight = permissionManager.evaluatePreflight(
+            StreamSessionConfig(
+                videoSource = selectedVideoSource,
+                videoEncode = VideoEncodeRequest(),
+                audioCapture = effectiveAudio(),
+                target = BroadcastTargetSpec("master-capture-preflight", "rtmps://preflight.local/live", "preflight", ""),
+            ),
+        )
+        if (!preflight.isSatisfied) return false
+        return selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE || mediaProjectionProvider() != null
+    }
+
+    private suspend fun ensureStartedOnce(): TgkResult<Unit> = captureMutex.withLock {
         if (runningFlag.get()) return@withLock TgkResult.Success(Unit)
 
         val preflightConfig = StreamSessionConfig(

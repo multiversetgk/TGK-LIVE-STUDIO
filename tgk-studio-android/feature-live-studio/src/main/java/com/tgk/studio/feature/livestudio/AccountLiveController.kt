@@ -80,6 +80,8 @@ data class AccountLiveUiState(
     val notice: String? = null,
     /** Short status of the live chat reader, e.g. why chat is empty. */
     val chatStatus: String? = null,
+    /** "fast" while chat arrives by push stream, "slow" while it is polled every few seconds. */
+    val chatMode: String? = null,
     /** True once the first account lookup finished (so the UI can tell 'still loading' from 'none connected'). */
     val loaded: Boolean = false,
 )
@@ -114,6 +116,10 @@ class AccountLiveController @Inject constructor(
     private val _viewers = MutableStateFlow<Map<String, Long>>(emptyMap())
     /** Latest concurrent viewers per live session key (only what the platform reported). */
     val viewers: StateFlow<Map<String, Long>> = _viewers
+
+    private val _portraitOnly = MutableStateFlow(false)
+    /** True while the running live goes out as 9:16 only (so previews show the same shape). */
+    val portraitOnly: StateFlow<Boolean> = _portraitOnly
 
     fun markSummaryShown() = _summary.update { it?.copy(shown = true) }
     fun clearSummary() { _summary.value = null }
@@ -160,6 +166,7 @@ class AccountLiveController @Inject constructor(
         liveShortHeight = minOf(width, height)
         lastViewers.clear(); peakPerSession.clear(); peakTotalViewers = 0L; viewersSeen = false
         _viewers.value = emptyMap()
+        _portraitOnly.value = portraitOnly
         _summary.value = null
         _state.update { it.copy(working = true, sessions = emptyList(), notice = TgkI18n.t("Creating the broadcast…", "Broadcast ban raha hai…")) }
 
@@ -383,6 +390,7 @@ class AccountLiveController @Inject constructor(
                 val startedAt = System.currentTimeMillis()
                 var gotPage = false
                 val res = provider.streamMessages(token, resourceId, pageToken) { page ->
+                    if (!gotPage) _state.update { it.copy(chatMode = "fast") }
                     gotPage = true
                     pageToken = page.nextPageToken ?: pageToken
                     interaction.ingestVerifiedPlatformMessages(page.messages)
@@ -404,6 +412,7 @@ class AccountLiveController @Inject constructor(
                 }
                 streamFailures = 0
                 streamRetryAtMs = System.currentTimeMillis() + 5 * 60_000L
+                _state.update { it.copy(chatMode = "slow") }
             }
             var waitMs = 8_000L
             when (val res = provider.pollMessages(token, resourceId, pageToken)) {
@@ -444,7 +453,7 @@ class AccountLiveController @Inject constructor(
                     .map { ChannelSummary(it.label, it.platform, peakPerSession[it.key], it.watchUrl) },
             )
         }
-        _state.update { it.copy(sessions = emptyList(), working = false, chatStatus = null) }
+        _state.update { it.copy(sessions = emptyList(), working = false, chatStatus = null, chatMode = null) }
         for (s in sessions) {
             runCatching { engine.stopOutput(s.destinationId, "user_stopped_from_live_studio") }
             if (s.phase != SessionPhase.FAILED || s.broadcastId.isNotBlank()) {
