@@ -385,7 +385,7 @@ class LiveStudioViewModel @Inject constructor(
         }
         startHealthSampler()
         startChatOverlayFeed()
-        masterCapture.setVoicePreset(_voicePreset.value)
+        masterCapture.setVoicePreset(gamePrefs.getString("voice_preset", "CLEAR") ?: "CLEAR")
         if (gamePrefs.getBoolean("game_portrait", false)) {
             controls.update { it.copy(gamePortrait = true) }
             masterCapture.setMasterPortrait(true)
