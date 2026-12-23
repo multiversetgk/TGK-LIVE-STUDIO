@@ -397,8 +397,38 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         return selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE || mediaProjectionProvider() != null
     }
 
+    /** The phone's real screen shape (long / short side); cached so the editor and the capture agree. */
+    override val captureAspect: Float
+        get() = realDisplayAspect()
+
+    private fun realDisplayAspect(): Float {
+        val dm = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION")
+        (context.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager)
+            .getDisplay(android.view.Display.DEFAULT_DISPLAY)?.getRealMetrics(dm)
+        val long = maxOf(dm.widthPixels, dm.heightPixels).toFloat()
+        val short = minOf(dm.widthPixels, dm.heightPixels).toFloat()
+        return if (short > 0f && long / short in 1.2f..2.6f) long / short else 16f / 9f
+    }
+
+    /**
+     * Shapes the captured picture like the phone's real screen. A fixed 16:9 capture of a 20:9 phone would
+     * get black bars above and below the game (the display is shrunk to fit).
+     */
+    private fun matchMasterToDisplay() {
+        if (selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE) return
+        val aspect = realDisplayAspect()
+        fun even(v: Float) = (v.toInt() / 2) * 2
+        if (masterPortrait) {
+            masterWidth = even(masterHeight / aspect)
+        } else {
+            masterHeight = even(masterWidth / aspect)
+        }
+    }
+
     private suspend fun ensureStartedOnce(): TgkResult<Unit> = captureMutex.withLock {
         if (runningFlag.get()) return@withLock TgkResult.Success(Unit)
+        matchMasterToDisplay()
 
         val preflightConfig = StreamSessionConfig(
             videoSource = selectedVideoSource,

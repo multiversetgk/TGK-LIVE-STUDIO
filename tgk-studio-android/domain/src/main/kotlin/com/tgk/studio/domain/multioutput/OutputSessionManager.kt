@@ -35,6 +35,10 @@ interface MasterCaptureController {
      */
     fun setMasterSizeHint(width: Int, height: Int) {}
 
+    /** Long side / short side of the captured screen (e.g. 20:9 phones = 2.22); 16:9 when unknown. */
+    val captureAspect: Float
+        get() = 16f / 9f
+
     /** Portrait games: the master capture is taller than wide (applies when the master starts next). */
     fun setMasterPortrait(portrait: Boolean) {}
 

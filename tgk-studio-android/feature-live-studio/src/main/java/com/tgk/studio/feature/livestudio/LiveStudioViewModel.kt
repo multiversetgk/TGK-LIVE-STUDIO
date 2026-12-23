@@ -1337,7 +1337,7 @@ class LiveStudioViewModel @Inject constructor(
         overlayService.updateLayer(com.tgk.studio.domain.studio.SCREEN_LAYER_ID) { it.withScreenBox(w, h) }
     }
 
-    private fun contentAspect(): Float = if (controls.value.gamePortrait) 9f / 16f else 16f / 9f
+    private fun contentAspect(): Float = masterCapture.captureAspect.let { if (controls.value.gamePortrait) 1f / it else it }
 
     private fun screenBox(frameAspect: Float, fill: Boolean): Pair<Float, Float> {
         val contentAspect = contentAspect()
