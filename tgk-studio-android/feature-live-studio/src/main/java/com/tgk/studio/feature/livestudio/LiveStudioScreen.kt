@@ -1304,6 +1304,26 @@ fun LiveStudioScreen(
                             onValueChange = { viewModel.setMicVolume(it.toInt()) },
                             valueRange = 0f..150f,
                         )
+                        val voice by viewModel.voicePreset.collectAsStateWithLifecycle()
+                        Text(
+                            text = TgkI18n.t("Voice", "Awaaz") + when (voice) {
+                                "CLEAR" -> ": " + TgkI18n.t("clean, steady voice", "saaf, barabar awaaz")
+                                "STUDIO" -> ": " + TgkI18n.t("warm studio sound", "studio jaisi awaaz")
+                                "LOUD" -> ": " + TgkI18n.t("loud and punchy for gaming", "gaming ke liye tez aur dumdaar")
+                                else -> ": " + TgkI18n.t("off (raw mic)", "band (seedha mic)")
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TgkPalette.TextSecondary,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("OFF" to "Off", "CLEAR" to "Clear", "STUDIO" to "Studio", "LOUD" to "Loud").forEach { (key, label) ->
+                                androidx.compose.material3.FilterChip(
+                                    selected = voice == key,
+                                    onClick = { viewModel.setVoicePreset(key) },
+                                    label = { Text(label) },
+                                )
+                            }
+                        }
 
                         Text(
                             text = "Internal / Game Audio: ${gameBus?.volumePercent ?: 85}% ${if (gameBus?.isAvailable == false) "(Requires Android 10+ & Screen Capture)" else ""}",

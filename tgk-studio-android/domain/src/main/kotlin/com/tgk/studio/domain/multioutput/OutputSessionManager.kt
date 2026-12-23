@@ -35,6 +35,10 @@ interface MasterCaptureController {
      */
     fun setMasterSizeHint(width: Int, height: Int) {}
 
+    /** Long side / short side of the captured screen (e.g. 20:9 phones = 2.22); 16:9 when unknown. */
+    val captureAspect: Float
+        get() = 16f / 9f
+
     /** Portrait games: the master capture is taller than wide (applies when the master starts next). */
     fun setMasterPortrait(portrait: Boolean) {}
 
@@ -48,6 +52,13 @@ interface MasterCaptureController {
     /** Plain-language warning about audio capture (game sound blocked, Bluetooth mic quality), or null when all is fine. */
     val audioNotice: kotlinx.coroutines.flow.StateFlow<String?>
         get() = kotlinx.coroutines.flow.MutableStateFlow(null)
+
+    /** Voice look for the mic: "OFF", "CLEAR", "STUDIO" or "LOUD" (takes effect immediately). */
+    fun setVoicePreset(name: String) {}
+
+    /** Currently active voice look name. */
+    val voicePresetName: String
+        get() = "OFF"
 
     /** Silences the microphone in the master mix (game audio keeps playing). */
     fun setMicMuted(muted: Boolean) {}

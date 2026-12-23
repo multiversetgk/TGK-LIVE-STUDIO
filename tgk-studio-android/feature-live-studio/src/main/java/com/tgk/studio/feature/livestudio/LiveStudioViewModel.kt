@@ -385,6 +385,7 @@ class LiveStudioViewModel @Inject constructor(
         }
         startHealthSampler()
         startChatOverlayFeed()
+        masterCapture.setVoicePreset(gamePrefs.getString("voice_preset", "CLEAR") ?: "CLEAR")
         if (gamePrefs.getBoolean("game_portrait", false)) {
             controls.update { it.copy(gamePortrait = true) }
             masterCapture.setMasterPortrait(true)
@@ -591,6 +592,17 @@ class LiveStudioViewModel @Inject constructor(
         if (res is TgkResult.Failure) {
             controls.update { it.copy(statusNotice = res.error.userMessage) }
         }
+    }
+
+    private val _voicePreset = kotlinx.coroutines.flow.MutableStateFlow(gamePrefs.getString("voice_preset", "CLEAR") ?: "CLEAR")
+
+    /** "OFF", "CLEAR", "STUDIO" or "LOUD": how the microphone is polished before it goes live. */
+    val voicePreset: kotlinx.coroutines.flow.StateFlow<String> = _voicePreset
+
+    fun setVoicePreset(name: String) {
+        _voicePreset.value = name
+        gamePrefs.edit().putString("voice_preset", name).apply()
+        masterCapture.setVoicePreset(name)
     }
 
     fun setMicVolume(volumePercent: Int) {
@@ -1337,7 +1349,7 @@ class LiveStudioViewModel @Inject constructor(
         overlayService.updateLayer(com.tgk.studio.domain.studio.SCREEN_LAYER_ID) { it.withScreenBox(w, h) }
     }
 
-    private fun contentAspect(): Float = if (controls.value.gamePortrait) 9f / 16f else 16f / 9f
+    private fun contentAspect(): Float = masterCapture.captureAspect.let { if (controls.value.gamePortrait) 1f / it else it }
 
     private fun screenBox(frameAspect: Float, fill: Boolean): Pair<Float, Float> {
         val contentAspect = contentAspect()
