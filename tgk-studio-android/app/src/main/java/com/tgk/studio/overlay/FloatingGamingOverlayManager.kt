@@ -212,6 +212,7 @@ class FloatingGamingOverlayManager @Inject constructor(
                 }
                 val chatState by interaction.state.collectAsState()
                 val liveUi by accountLive.state.collectAsState()
+                var voicePreset by remember { mutableStateOf(masterCapture.voicePresetName) }
                 val viewerMap by accountLive.viewers.collectAsState()
                 val state = legacyState.copy(
                     telemetry = legacyState.telemetry.copy(
@@ -258,6 +259,8 @@ class FloatingGamingOverlayManager @Inject constructor(
                         .map { it.authorName to it.text },
                     chatStatus = liveUi.chatStatus,
                     chatMode = liveUi.chatMode,
+                    voicePreset = voicePreset,
+                    onVoicePreset = { name -> voicePreset = name; masterCapture.setVoicePreset(name) },
                     chatEditing = chatEditingNow,
                     onToggleChatEdit = { setChatEditing(!chatEditingNow) },
                     onStopLive = { scope.launch { accountLive.finish() } },
@@ -616,6 +619,8 @@ private fun FloatingGamingOverlayContent(
     chatLines: List<Pair<String, String>>,
     chatStatus: String?,
     chatMode: String?,
+    voicePreset: String,
+    onVoicePreset: (String) -> Unit,
     chatEditing: Boolean,
     onToggleChatEdit: () -> Unit,
     onStopLive: () -> Unit,
@@ -841,6 +846,20 @@ private fun FloatingGamingOverlayContent(
                     valueRange = 0f..1.5f,
                     colors = SliderDefaults.colors(thumbColor = Color(0xFFE2FF00)),
                 )
+                Text(text = "Voice", color = Color.White, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("OFF" to "Off", "CLEAR" to "Clear", "STUDIO" to "Studio", "LOUD" to "Loud").forEach { (key, label) ->
+                        Button(
+                            onClick = { onVoicePreset(key) },
+                            modifier = Modifier.weight(1f),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (voicePreset == key) Color(0xFFE2FF00) else Color(0xFF1F2737),
+                                contentColor = if (voicePreset == key) Color.Black else Color.White,
+                            ),
+                        ) { Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                    }
+                }
                 Text(
                     text = "Game Audio (${GamingScreencastController.formatVolumePercent(state.audioMix.internalAudioVolume)}%)",
                     color = Color.White,

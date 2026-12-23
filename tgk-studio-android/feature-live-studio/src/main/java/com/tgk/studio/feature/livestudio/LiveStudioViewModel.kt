@@ -385,6 +385,7 @@ class LiveStudioViewModel @Inject constructor(
         }
         startHealthSampler()
         startChatOverlayFeed()
+        masterCapture.setVoicePreset(_voicePreset.value)
         if (gamePrefs.getBoolean("game_portrait", false)) {
             controls.update { it.copy(gamePortrait = true) }
             masterCapture.setMasterPortrait(true)
@@ -591,6 +592,17 @@ class LiveStudioViewModel @Inject constructor(
         if (res is TgkResult.Failure) {
             controls.update { it.copy(statusNotice = res.error.userMessage) }
         }
+    }
+
+    private val _voicePreset = kotlinx.coroutines.flow.MutableStateFlow(gamePrefs.getString("voice_preset", "CLEAR") ?: "CLEAR")
+
+    /** "OFF", "CLEAR", "STUDIO" or "LOUD": how the microphone is polished before it goes live. */
+    val voicePreset: kotlinx.coroutines.flow.StateFlow<String> = _voicePreset
+
+    fun setVoicePreset(name: String) {
+        _voicePreset.value = name
+        gamePrefs.edit().putString("voice_preset", name).apply()
+        masterCapture.setVoicePreset(name)
     }
 
     fun setMicVolume(volumePercent: Int) {

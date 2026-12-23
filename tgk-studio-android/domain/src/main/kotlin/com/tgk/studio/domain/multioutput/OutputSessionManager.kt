@@ -53,6 +53,13 @@ interface MasterCaptureController {
     val audioNotice: kotlinx.coroutines.flow.StateFlow<String?>
         get() = kotlinx.coroutines.flow.MutableStateFlow(null)
 
+    /** Voice look for the mic: "OFF", "CLEAR", "STUDIO" or "LOUD" (takes effect immediately). */
+    fun setVoicePreset(name: String) {}
+
+    /** Currently active voice look name. */
+    val voicePresetName: String
+        get() = "OFF"
+
     /** Silences the microphone in the master mix (game audio keeps playing). */
     fun setMicMuted(muted: Boolean) {}
 

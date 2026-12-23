@@ -94,6 +94,14 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     private var overlayJob: kotlinx.coroutines.Job? = null
 
     @Volatile private var micGainDb = 0f
+    @Volatile private var voicePreset: com.tgk.studio.core.audio.VoicePreset = com.tgk.studio.core.audio.VoicePreset.CLEAR
+
+    override fun setVoicePreset(name: String) {
+        voicePreset = com.tgk.studio.core.audio.VoicePreset.fromName(name)
+    }
+
+    override val voicePresetName: String
+        get() = voicePreset.name
     @Volatile private var gameGainDb = 0f
     @Volatile private var gameMuted = false
 
@@ -563,6 +571,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
 
         if (audioCfg.enableMicrophone) {
             val mic = AudioRecordCaptureEngine(context, dispatchers.io)
+            val voice = com.tgk.studio.core.audio.VoiceProcessor(audioCfg.sampleRateHz, audioCfg.channelCount)
             val res = mic.start(
                 scope = scope,
                 sampleRateHz = audioCfg.sampleRateHz,
@@ -570,7 +579,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
                 preferredDeviceId = audioCfg.preferredMicDeviceId,
                 onChunk = { chunk ->
                     val internalSamples = internalPcmFifo.read(chunk.samples.size)
-                    val micSamples = if (micMuted) ShortArray(chunk.samples.size) else chunk.samples
+                    val micSamples = if (micMuted) ShortArray(chunk.samples.size) else voice.process(chunk.samples, voicePreset)
                     val micGain = micGainDb
                     if (!micMuted && kotlin.math.abs(chunk.rmsDbfs - _micLevelDbfs.value) >= 1.5f) {
                         _micLevelDbfs.value = chunk.rmsDbfs
