@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -244,6 +245,7 @@ fun SceneEditorDialog(
                     onImage = { onPickImage(); tab = EditorTab.LAYERS },
                     onLogo = { viewModel.addBrandLogo(); tab = EditorTab.LAYERS },
                     onFacecam = { viewModel.setFacecam(true); tab = EditorTab.LAYERS },
+                    onChat = { viewModel.setChatOnVideo(true); tab = EditorTab.LAYERS },
                     onTemplate = { viewModel.addOverlayTemplate(it); tab = EditorTab.LAYERS },
                 )
                 EditorTab.LAYERS -> LayersPanel(
@@ -267,6 +269,7 @@ private fun AddSourcePanel(
     onImage: () -> Unit,
     onLogo: () -> Unit,
     onFacecam: () -> Unit,
+    onChat: () -> Unit,
     onTemplate: (com.tgk.studio.domain.creator.AnimatedTextStyle) -> Unit,
 ) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -278,7 +281,7 @@ private fun AddSourcePanel(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SourceTile("TGK Logo", Icons.Outlined.Star, onLogo, Modifier.weight(1f))
             SourceTile("Facecam", Icons.Outlined.Videocam, onFacecam, Modifier.weight(1f))
-            Spacer(Modifier.weight(1f))
+            SourceTile(TgkI18n.t("Live chat", "Live chat"), Icons.Outlined.ChatBubbleOutline, onChat, Modifier.weight(1f))
         }
         Text(TgkI18n.t("Ready templates (both canvases)", "Ready templates (dono canvas me)"), style = MaterialTheme.typography.labelMedium, color = Prism.TextSecondary)
         SourceRow("Playing: game badge", TgkI18n.t("Which game you are playing", "Aap kaunsa game khel rahe ho")) { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.STREAM_TITLE) }
@@ -286,11 +289,6 @@ private fun AddSourcePanel(
         SourceRow("Subscribe / Follow", TgkI18n.t("Colourful button-style text", "Rangeen button jaisa text")) { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.CHANNEL_BRANDING) }
         SourceRow("Lower third", TgkI18n.t("Name + channel bar at the bottom", "Neeche naam + channel ki patti")) { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.LOWER_THIRD) }
         SourceRow("Scrolling ticker", TgkI18n.t("Moving text (follow / like)", "Chalta hua text (follow / like)")) { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.SCROLLING_TICKER) }
-        Text(
-            TgkI18n.t("Chat: turn it on with the \"Show chat on video\" switch in the Live tab.", "Chat: Live tab me \"Video par chat dikhao\" switch se aati hai."),
-            style = MaterialTheme.typography.labelSmall,
-            color = Prism.TextSecondary,
-        )
     }
 }
 
