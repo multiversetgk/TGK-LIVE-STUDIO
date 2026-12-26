@@ -154,6 +154,8 @@ class WebOverlayRenderer @Inject constructor(
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            settings.mediaPlaybackRequiresUserGesture = false
             setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             setBackgroundColor(Color.TRANSPARENT)
             // Laid out at quality x device pixels, with the page scale raised to match: the page still sees a 640 css px

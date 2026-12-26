@@ -391,6 +391,13 @@ fun OverlayToolbar(
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                WebPreviewStatus.map[selected.id]?.let { status ->
+                    Text(
+                        status,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (status.startsWith("JS error") || status.startsWith("Page error") || status.startsWith("HTTP")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 // Prism-style banners: pin the widget across the full width at the top or bottom of the frame.
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PrismPillChip(
