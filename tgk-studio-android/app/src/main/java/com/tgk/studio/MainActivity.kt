@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(
                         onDismissRequest = { crashText = null },
                         confirmButton = { TextButton(onClick = { crashText = null }) { Text(TgkI18n.t("OK", "Theek hai")) } },
-                        title = { Text("Pichhli baar app crash hua") },
+                        title = { Text(TgkI18n.t("The app closed unexpectedly last time", "Pichhli baar app achanak band hua")) },
                         text = {
                             SelectionContainer {
                                 Text(text, fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp), modifier = Modifier.verticalScroll(rememberScrollState()))
