@@ -79,39 +79,56 @@ class WebOverlayRenderer @Inject constructor(
         }
     }
 
-    /** Creates, updates or removes WebViews so they match the current WEB layers. */
-    fun sync(layers: List<OverlayLayerModel>) {
+    /**
+     * Creates, updates or removes WebViews so they match the current WEB layers of BOTH canvases.
+     * Each canvas gets its own page: key = layer id (16:9) or "p:" + layer id (9:16), because the same layer box has
+     * a different shape in a tall frame and a wide frame (one shared page used to be squashed or reloaded forever).
+     */
+    fun sync(landscape: List<OverlayLayerModel>, portrait: List<OverlayLayerModel>) {
         main.post {
             if (!running) return@post
-            val web = layers.filter { it.mediaType == OverlayMediaType.WEB && it.visible && it.webSource.isNotBlank() }
-            val ids = web.map { it.id }.toSet()
-            (slots.keys - ids).toList().forEach { id ->
-                slots.remove(id)?.let { destroySlot(it) }
-                _snapshots.value = _snapshots.value - id
+            val wanted = LinkedHashMap<String, Pair<OverlayLayerModel, Boolean>>()
+            landscape.filter(::isRenderable).forEach { wanted[it.id] = it to false }
+            portrait.filter(::isRenderable).forEach { wanted["p:" + it.id] = it to true }
+            (slots.keys - wanted.keys).toList().forEach { key ->
+                slots.remove(key)?.let { destroySlot(it) }
+                _snapshots.value = _snapshots.value - key
             }
-            web.forEach { l ->
-                val (w, h) = sizeFor(l)
-                val existing = slots[l.id]
+            wanted.forEach { (key, entry) ->
+                val (l, tall) = entry
+                val (w, h) = sizeFor(l, tall)
+                val existing = slots[key]
                 if (existing == null) {
                     val slot = Slot(createWebView(l.webSource, w, h), l.webSource, w, h)
                     slot.attached = attach(slot.webView, w, h)
-                    slots[l.id] = slot
-                } else if (existing.source != l.webSource || existing.w != w || existing.h != h) {
+                    slots[key] = slot
+                } else if (existing.source != l.webSource) {
                     existing.source = l.webSource
                     existing.w = w
                     existing.h = h
                     layout(existing.webView, w, h)
                     if (existing.attached) resizeWindow(existing.webView, w, h)
                     load(existing.webView, l.webSource)
+                } else if (existing.w != w || existing.h != h) {
+                    // Only the box was resized: re-layout the same page, do not reload it.
+                    existing.w = w
+                    existing.h = h
+                    layout(existing.webView, w, h)
+                    if (existing.attached) resizeWindow(existing.webView, w, h)
                 }
             }
         }
     }
 
-    private fun sizeFor(l: OverlayLayerModel): Pair<Int, Int> {
-        // Layer box is widthPercent x heightPercent of a 16:9 frame; render at 640 css px wide with the same aspect.
-        val aspect = (l.heightPercent * 9f) / (l.widthPercent * 16f)
-        return RENDER_WIDTH to (RENDER_WIDTH * aspect).roundToInt().coerceIn(48, 1080)
+    private fun isRenderable(l: OverlayLayerModel) =
+        l.mediaType == OverlayMediaType.WEB && l.visible && l.webSource.isNotBlank()
+
+    private fun sizeFor(l: OverlayLayerModel, tall: Boolean): Pair<Int, Int> {
+        // The layer box is widthPercent x heightPercent of its frame: 16:9 for the wide canvas, 9:16 for the tall one.
+        // Render at 640 css px wide with the box's real aspect, so the page is not squashed when drawn into the box.
+        val boxAspectWOverH = if (tall) (l.widthPercent * 9f) / (l.heightPercent * 16f) else (l.widthPercent * 16f) / (l.heightPercent * 9f)
+        val h = (RENDER_WIDTH / boxAspectWOverH.coerceAtLeast(0.05f)).roundToInt()
+        return RENDER_WIDTH to h.coerceIn(48, 1920)
     }
 
     @SuppressLint("SetJavaScriptEnabled")

@@ -57,7 +57,7 @@ object OverlayMapping {
                 subtext = l.subtext,
                 assetUri = when {
                     isBrandLogo -> brandLogoPath
-                    l.mediaType == OverlayMediaType.WEB -> webSnapshots[l.id]
+                    l.mediaType == OverlayMediaType.WEB -> webSnapshots[idPrefix + l.id]
                     else -> l.assetUri
                 },
                 xPercent = l.positionXPercent,
@@ -68,7 +68,7 @@ object OverlayMapping {
                 rotationDegrees = l.rotationDegrees,
                 opacity = l.opacity,
                 // A web layer has nothing to draw until its first snapshot exists.
-                visible = l.visible && (l.mediaType != OverlayMediaType.WEB || webSnapshots.containsKey(l.id)),
+                visible = l.visible && (l.mediaType != OverlayMediaType.WEB || webSnapshots.containsKey(idPrefix + l.id)),
                 zIndex = index,
             )
         }
