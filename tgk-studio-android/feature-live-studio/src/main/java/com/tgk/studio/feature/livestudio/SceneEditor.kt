@@ -589,7 +589,11 @@ private fun WebLayerPreview(l: OverlayLayerModel, frameW: Float, frameH: Float) 
     val scale = bw / (cssW * density.density)
     val webView = remember {
         @Suppress("SetJavaScriptEnabled")
-        android.webkit.WebView(context).apply {
+        // Preview only: never takes touches, so dragging the canvas or scrolling the page is not blocked by the WebView.
+        object : android.webkit.WebView(context) {
+            override fun onTouchEvent(event: android.view.MotionEvent?): Boolean = false
+            override fun dispatchTouchEvent(event: android.view.MotionEvent?): Boolean = false
+        }.apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false

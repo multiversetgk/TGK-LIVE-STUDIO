@@ -399,6 +399,12 @@ fun OverlayToolbar(
                     )
                 }
                 // Prism-style banners: pin the widget across the full width at the top or bottom of the frame.
+                // A whole-frame page (TV frame, chat box, ...) is designed in vw/vh units and needs the full frame.
+                PrismPillChip(
+                    label = TgkI18n.t("Full screen", "Poori screen"),
+                    selected = false,
+                    onClick = { onUpdate(selected.id) { it.copy(widthPercent = 100f, heightPercent = 100f, scale = 1f, positionXPercent = 0f, positionYPercent = 0f, rotationDegrees = 0f) } },
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PrismPillChip(
                         label = TgkI18n.t("Top, full width", "Upar, poori width"),
@@ -514,7 +520,7 @@ fun WebOverlayDialog(
                     } else if (loaded.second.length >= MAX_WEB_SOURCE_CHARS) {
                         fileNotice = TgkI18n.t("This file is too big (max about 200 KB).", "Ye file bahut badi hai (max lagbhag 200 KB).")
                     } else {
-                        onAdd(loaded.first, loaded.second, 100f, 28f)
+                        onAdd(loaded.first, loaded.second, 100f, 100f)
                     }
                 }
             }

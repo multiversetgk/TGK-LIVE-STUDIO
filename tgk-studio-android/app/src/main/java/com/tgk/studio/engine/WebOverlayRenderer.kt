@@ -101,25 +101,26 @@ class WebOverlayRenderer @Inject constructor(
                 val quality = qualityFor(l, tall)
                 val existing = slots[key]
                 if (existing == null) {
-                    val slot = Slot(createWebView(l.webSource, w, h, quality), l.webSource, w, h, quality)
-                    slot.attached = attach(slot.webView, w, h, quality)
+                    val slot = Slot(createWebView(l.webSource, w, h), l.webSource, w, h, quality)
+                    slot.attached = attach(slot.webView, w, h)
                     slots[key] = slot
-                } else if (existing.source != l.webSource || kotlin.math.abs(existing.quality - quality) >= 0.25f) {
-                    // New page, or the box became much bigger/smaller: lay it out at the new sharpness and reload.
+                } else if (existing.source != l.webSource) {
                     existing.source = l.webSource
                     existing.w = w
                     existing.h = h
                     existing.quality = quality
-                    existing.webView.setInitialScale((density * quality * 100f).roundToInt())
-                    layout(existing.webView, w, h, quality)
-                    if (existing.attached) resizeWindow(existing.webView, w, h, quality)
+                    layout(existing.webView, w, h)
+                    if (existing.attached) resizeWindow(existing.webView, w, h)
                     load(existing.webView, l.webSource)
                 } else if (existing.w != w || existing.h != h) {
-                    // Only the box shape changed a little: re-layout the same page, do not reload it.
+                    // Only the box shape changed: re-layout the same page, do not reload it.
                     existing.w = w
                     existing.h = h
-                    layout(existing.webView, w, h, existing.quality)
-                    if (existing.attached) resizeWindow(existing.webView, w, h, existing.quality)
+                    existing.quality = quality
+                    layout(existing.webView, w, h)
+                    if (existing.attached) resizeWindow(existing.webView, w, h)
+                } else {
+                    existing.quality = quality
                 }
             }
         }
@@ -148,7 +149,7 @@ class WebOverlayRenderer @Inject constructor(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun createWebView(source: String, w: Int, h: Int, quality: Float): WebView =
+    private fun createWebView(source: String, w: Int, h: Int): WebView =
         WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -158,17 +159,15 @@ class WebOverlayRenderer @Inject constructor(
             settings.mediaPlaybackRequiresUserGesture = false
             setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             setBackgroundColor(Color.TRANSPARENT)
-            // Laid out at quality x device pixels, with the page scale raised to match: the page still sees a 640 css px
-            // wide viewport, but it is rasterised with more pixels (sharper in wide boxes).
-            setInitialScale((density * quality * 100f).roundToInt())
-            layout(this, w, h, quality)
+            // Laid out in device pixels at the normal page scale: the page sees a [w] css px wide viewport.
+            layout(this, w, h)
             load(this, source)
         }
 
     /** [w] x [h] are CSS pixels: the view is laid out in device pixels so the page sees a [w] px wide viewport. */
-    private fun layout(view: View, w: Int, h: Int, quality: Float) {
-        val pw = (w * density * quality).roundToInt()
-        val ph = (h * density * quality).roundToInt()
+    private fun layout(view: View, w: Int, h: Int) {
+        val pw = (w * density).roundToInt()
+        val ph = (h * density).roundToInt()
         view.measure(
             View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY),
@@ -181,19 +180,19 @@ class WebOverlayRenderer @Inject constructor(
      * overlay permission exists the view is hosted in an invisible, touch-through window. Without it we fall back
      * to the detached view.
      */
-    private fun attach(view: WebView, w: Int, h: Int, quality: Float): Boolean {
+    private fun attach(view: WebView, w: Int, h: Int): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) return false
         return runCatching {
-            val params = windowParams(w, h, quality)
+            val params = windowParams(w, h)
             windowManager.addView(view, params)
             true
         }.getOrDefault(false)
     }
 
-    private fun windowParams(w: Int, h: Int, quality: Float): WindowManager.LayoutParams =
+    private fun windowParams(w: Int, h: Int): WindowManager.LayoutParams =
         WindowManager.LayoutParams(
-            (w * density * quality).roundToInt(),
-            (h * density * quality).roundToInt(),
+            (w * density).roundToInt(),
+            (h * density).roundToInt(),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             } else {
@@ -212,8 +211,8 @@ class WebOverlayRenderer @Inject constructor(
             alpha = 0f
         }
 
-    private fun resizeWindow(view: WebView, w: Int, h: Int, quality: Float) {
-        runCatching { windowManager.updateViewLayout(view, windowParams(w, h, quality)) }
+    private fun resizeWindow(view: WebView, w: Int, h: Int) {
+        runCatching { windowManager.updateViewLayout(view, windowParams(w, h)) }
     }
 
     private fun destroySlot(slot: Slot) {
@@ -235,8 +234,9 @@ class WebOverlayRenderer @Inject constructor(
             val q = slot.quality
             Bitmap.createBitmap((slot.w * q).roundToInt(), (slot.h * q).roundToInt(), Bitmap.Config.ARGB_8888).also {
                 val canvas = Canvas(it)
-                // The view is laid out in q x device pixels and the bitmap is q x CSS pixels, so the scale stays 1/density.
-                canvas.scale(1f / density, 1f / density)
+                // The page is rendered at device resolution (density x CSS px); the bitmap is q x CSS px (q up to 2),
+                // so a wide box keeps more of that detail instead of being squeezed down to 640 px.
+                canvas.scale(q / density, q / density)
                 slot.webView.draw(canvas)
             }
         }.getOrNull() ?: return
