@@ -594,12 +594,39 @@ private fun WebLayerPreview(l: OverlayLayerModel, frameW: Float, frameH: Float) 
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            settings.mediaPlaybackRequiresUserGesture = false
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
             isClickable = false
             isFocusable = false
+            // Tell the layer panel what happened to the page (loaded / network error / JS error), so a blank widget can be traced.
+            val layerId = l.id
+            webViewClient = object : android.webkit.WebViewClient() {
+                override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
+                    if (WebPreviewStatus.map[layerId].let { it == null || it.startsWith("Loading") }) {
+                        WebPreviewStatus.map[layerId] = TgkI18n.t("Page loaded. If it looks empty, the page itself draws nothing here.", "Page load ho gaya. Khali dikhe to page khud yahan kuch draw nahi kar raha.")
+                    }
+                }
+
+                override fun onReceivedError(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                    if (request?.isForMainFrame == true) WebPreviewStatus.map[layerId] = TgkI18n.t("Page error: ${error?.description}", "Page error: ${error?.description}")
+                }
+
+                override fun onReceivedHttpError(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?, errorResponse: android.webkit.WebResourceResponse?) {
+                    if (request?.isForMainFrame == true) WebPreviewStatus.map[layerId] = "HTTP ${errorResponse?.statusCode} " + TgkI18n.t("from the page address.", "page ke address se.")
+                }
+            }
+            webChromeClient = object : android.webkit.WebChromeClient() {
+                override fun onConsoleMessage(m: android.webkit.ConsoleMessage?): Boolean {
+                    if (m?.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                        WebPreviewStatus.map[layerId] = "JS error: ${m.message().take(120)} (line ${m.lineNumber()})"
+                    }
+                    return true
+                }
+            }
         }
     }
-    DisposableEffect(Unit) { onDispose { runCatching { webView.destroy() } } }
+    DisposableEffect(Unit) { onDispose { runCatching { webView.destroy() }; WebPreviewStatus.map.remove(l.id) } }
     Box(
         Modifier
             .offset { IntOffset(x.toInt(), y.toInt()) }
@@ -614,6 +641,7 @@ private fun WebLayerPreview(l: OverlayLayerModel, frameW: Float, frameH: Float) 
                     val src = l.webSource.trim()
                     if (v.tag != src) {
                         v.tag = src
+                        WebPreviewStatus.map[l.id] = TgkI18n.t("Loading page…", "Loading page…")
                         if (src.startsWith("http://") || src.startsWith("https://")) v.loadUrl(src)
                         else v.loadDataWithBaseURL("https://tgk.local/", src, "text/html", "utf-8", null)
                     }
@@ -628,4 +656,10 @@ private fun WebLayerPreview(l: OverlayLayerModel, frameW: Float, frameH: Float) 
             )
         }
     }
+}
+
+
+/** Last known state of each web layer's editor preview (layer id -> text), shown under its URL/HTML field. */
+internal object WebPreviewStatus {
+    val map = androidx.compose.runtime.mutableStateMapOf<String, String>()
 }
