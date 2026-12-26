@@ -94,7 +94,8 @@ class AndroidDeviceReliabilityMonitor @Inject constructor(
                     PowerManager.THERMAL_STATUS_LIGHT -> ThermalProtectionLevel.LIGHT
                     PowerManager.THERMAL_STATUS_MODERATE -> ThermalProtectionLevel.MODERATE
                     PowerManager.THERMAL_STATUS_SEVERE -> ThermalProtectionLevel.SEVERE
-                    else -> ThermalProtectionLevel.CRITICAL
+                    PowerManager.THERMAL_STATUS_CRITICAL -> ThermalProtectionLevel.CRITICAL
+                    else -> ThermalProtectionLevel.EMERGENCY
                 }
                 emitIfActionable(coordinator.onThermalStatusChanged(mapped))
             }
