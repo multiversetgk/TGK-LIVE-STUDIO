@@ -146,7 +146,7 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
                 }
                 continue
             }
-            val textureId = ensureLayerTextureOnGlThread(layer, timestampNs, targetAspect)
+            val textureId = ensureLayerTextureOnGlThread(layer, timestampNs, targetAspect, targetWidth)
             if (textureId == 0) continue
 
             buildLayerTransformMatrix(layer, targetWidth, targetHeight)
@@ -206,13 +206,18 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         Matrix.scaleM(modelMatrix, 0, normW, normH, 1f)
     }
 
+    /** Width in output pixels the layer box really covers; overlays are drawn with at least that many pixels so they stay sharp. */
+    private fun boxPixels(layer: CreatorOverlayLayer, targetWidth: Int): Float =
+        targetWidth.coerceAtLeast(1) * layer.widthPercent * layer.scale.coerceAtLeast(0.2f) / 100f
+
     private fun ensureLayerTextureOnGlThread(
         layer: CreatorOverlayLayer,
         timestampNs: Long,
         targetAspect: Float,
+        targetWidth: Int,
     ): Int {
         val gifFrame = if (layer.sourceType == CreatorMediaSourceType.GIF) gifFrameIndex(layer.assetUri, timestampNs) else 0
-        val contentHash = (layer.content + "|" + layer.subtext + "|" + (layer.qrPayload ?: "") + "|" + layer.sourceType.name + "|" + (layer.assetUri ?: "") + "|" + layer.widthPercent + "x" + layer.heightPercent + "|" + (targetAspect * 100f).toInt() + "|" + gifFrame + "|" + (layer.textStyle?.name ?: "") + "|" + styledTextPhase(layer, timestampNs)).hashCode()
+        val contentHash = (layer.content + "|" + layer.subtext + "|" + (layer.qrPayload ?: "") + "|" + layer.sourceType.name + "|" + (layer.assetUri ?: "") + "|" + layer.widthPercent + "x" + layer.heightPercent + "|" + (targetAspect * 100f).toInt() + "|" + gifFrame + "|" + (layer.textStyle?.name ?: "") + "|" + styledTextPhase(layer, timestampNs) + "|" + (boxPixels(layer, targetWidth) / 32f).toInt()).hashCode()
         val cached = textureCache[layer.id]
         if (cached != null && cached.contentHash == contentHash) {
             textureCache[layer.id] = cached.copy(lastUsedTimestampNs = timestampNs)
@@ -232,7 +237,7 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         }[0]
 
-        val bitmap = rasterizeLayerBitmap(layer, timestampNs, targetAspect)
+        val bitmap = rasterizeLayerBitmap(layer, timestampNs, targetAspect, boxPixels(layer, targetWidth))
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
         bitmap.recycle()
@@ -257,7 +262,7 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         return (((timestampNs / 1_000_000L) % duration) / GIF_FRAME_STEP_MS).toInt() + 1
     }
 
-    private fun rasterizeGifFrame(layer: CreatorOverlayLayer, timestampNs: Long, targetAspect: Float): Bitmap? {
+    private fun rasterizeGifFrame(layer: CreatorOverlayLayer, timestampNs: Long, targetAspect: Float, boxPx: Float): Bitmap? {
         if (layer.sourceType != CreatorMediaSourceType.GIF) return null
         val path = layer.assetUri?.takeIf { it.isNotBlank() } ?: return null
         val movie = gifMovie(path) ?: return null
@@ -265,8 +270,8 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
             val duration = movie.duration()
             movie.setTime(if (duration > 0) ((timestampNs / 1_000_000L) % duration).toInt() else 0)
             val boxAspect = (layer.widthPercent * targetAspect) / layer.heightPercent
-            val outW = 512
-            val outH = (outW / boxAspect).toInt().coerceIn(32, 1024)
+            val outW = boxPx.toInt().coerceIn(512, 1280)
+            val outH = (outW / boxAspect).toInt().coerceIn(32, 1280)
             val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
             val scale = minOf(outW.toFloat() / movie.width(), outH.toFloat() / movie.height())
@@ -278,7 +283,7 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
     }
 
     /** Image overlays (PNG/JPEG/GIF first frame/logo) from a local file; null when not an image layer or unreadable. */
-    private fun rasterizeImageLayer(layer: CreatorOverlayLayer, targetAspect: Float): Bitmap? {
+    private fun rasterizeImageLayer(layer: CreatorOverlayLayer, targetAspect: Float, boxPx: Float): Bitmap? {
         val path = layer.assetUri?.takeIf { it.isNotBlank() } ?: return null
         if (layer.sourceType !in setOf(
                 CreatorMediaSourceType.PNG,
@@ -292,15 +297,15 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
             android.graphics.BitmapFactory.decodeFile(path, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
             var sample = 1
-            while (bounds.outWidth / sample > 1024 || bounds.outHeight / sample > 1024) sample *= 2
+            while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
             val src = android.graphics.BitmapFactory.decodeFile(
                 path,
                 android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
             ) ?: return null
             // Box aspect on the frame this output actually has (16:9 or 9:16), so the image is not stretched.
             val boxAspect = (layer.widthPercent * targetAspect) / layer.heightPercent
-            val outW = 512
-            val outH = (outW / boxAspect).toInt().coerceIn(32, 1024)
+            val outW = boxPx.toInt().coerceIn(512, 1280)
+            val outH = (outW / boxAspect).toInt().coerceIn(32, 1280)
             val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
             val scale = minOf(outW.toFloat() / src.width, outH.toFloat() / src.height)
@@ -325,12 +330,15 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
     }
 
     /** Ready-made text looks: LIVE badge, Playing badge, subscribe pill, lower third and a scrolling ticker. */
-    private fun rasterizeStyledText(layer: CreatorOverlayLayer, timestampNs: Long, targetAspect: Float): Bitmap {
+    private fun rasterizeStyledText(layer: CreatorOverlayLayer, timestampNs: Long, targetAspect: Float, boxPx: Float): Bitmap {
         val boxAspect = ((layer.widthPercent * targetAspect) / layer.heightPercent).coerceIn(1f, 20f)
         val w = 640
         val h = (w / boxAspect).toInt().coerceIn(48, 480)
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        // Drawn in a 640-unit-wide space, rasterised with up to 2x the pixels so wide pills stay sharp.
+        val k = (boxPx / w).coerceIn(1f, 2f)
+        val bmp = Bitmap.createBitmap((w * k).toInt(), (h * k).toInt(), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
+        canvas.scale(k, k)
         val r = h / 2f
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; isFakeBoldText = true }
@@ -402,12 +410,14 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
     }
 
     /** Draws the newest chat lines, bottom-aligned, in a box that has the same aspect ratio as the layer on screen. */
-    private fun rasterizeChat(layer: CreatorOverlayLayer, targetAspect: Float): Bitmap {
+    private fun rasterizeChat(layer: CreatorOverlayLayer, targetAspect: Float, boxPx: Float): Bitmap {
         val boxAspect = ((layer.widthPercent * targetAspect) / layer.heightPercent).coerceIn(0.3f, 4f)
         val w = 640
         val h = (w / boxAspect).toInt().coerceIn(160, 1400)
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val k = (boxPx / w).coerceIn(1f, 2f)
+        val bmp = Bitmap.createBitmap((w * k).toInt(), (h * k).toInt(), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
+        canvas.scale(k, k)
         val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#990B0E14") }
         canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 18f, 18f, bg)
         val pad = 16f
@@ -450,15 +460,18 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         return bmp
     }
 
-    private fun rasterizeLayerBitmap(layer: CreatorOverlayLayer, timestampNs: Long, targetAspect: Float): Bitmap {
-        rasterizeGifFrame(layer, timestampNs, targetAspect)?.let { return it }
-        if (layer.sourceType == CreatorMediaSourceType.CHAT) return rasterizeChat(layer, targetAspect)
-        if (layer.sourceType == CreatorMediaSourceType.TEXT && layer.textStyle != null) return rasterizeStyledText(layer, timestampNs, targetAspect)
-        rasterizeImageLayer(layer, targetAspect)?.let { return it }
+    private fun rasterizeLayerBitmap(layer: CreatorOverlayLayer, timestampNs: Long, targetAspect: Float, boxPx: Float): Bitmap {
+        rasterizeGifFrame(layer, timestampNs, targetAspect, boxPx)?.let { return it }
+        if (layer.sourceType == CreatorMediaSourceType.CHAT) return rasterizeChat(layer, targetAspect, boxPx)
+        if (layer.sourceType == CreatorMediaSourceType.TEXT && layer.textStyle != null) return rasterizeStyledText(layer, timestampNs, targetAspect, boxPx)
+        rasterizeImageLayer(layer, targetAspect, boxPx)?.let { return it }
         val w = if (layer.sourceType == CreatorMediaSourceType.QR_CODE) 256 else 512
         val h = if (layer.sourceType == CreatorMediaSourceType.QR_CODE) 256 else 160
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        // Plain text/title cards are drawn in a 512x160 space and rasterised with up to 2.5x the pixels, not stretched.
+        val k = if (layer.sourceType == CreatorMediaSourceType.QR_CODE) 1f else (boxPx / w).coerceIn(1f, 2.5f)
+        val bmp = Bitmap.createBitmap((w * k).toInt(), (h * k).toInt(), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
+        canvas.scale(k, k)
 
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#DC0B0E14")
