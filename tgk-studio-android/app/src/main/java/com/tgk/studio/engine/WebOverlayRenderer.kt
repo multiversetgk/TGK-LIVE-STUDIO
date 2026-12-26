@@ -39,6 +39,7 @@ class WebOverlayRenderer @Inject constructor(
         var source: String,
         var w: Int,
         var h: Int,
+        var quality: Float = 1f,
         var seq: Int = 0,
         var lastFile: File? = null,
         var attached: Boolean = false,
@@ -97,27 +98,42 @@ class WebOverlayRenderer @Inject constructor(
             wanted.forEach { (key, entry) ->
                 val (l, tall) = entry
                 val (w, h) = sizeFor(l, tall)
+                val quality = qualityFor(l, tall)
                 val existing = slots[key]
                 if (existing == null) {
-                    val slot = Slot(createWebView(l.webSource, w, h), l.webSource, w, h)
-                    slot.attached = attach(slot.webView, w, h)
+                    val slot = Slot(createWebView(l.webSource, w, h, quality), l.webSource, w, h, quality)
+                    slot.attached = attach(slot.webView, w, h, quality)
                     slots[key] = slot
-                } else if (existing.source != l.webSource) {
+                } else if (existing.source != l.webSource || kotlin.math.abs(existing.quality - quality) >= 0.25f) {
+                    // New page, or the box became much bigger/smaller: lay it out at the new sharpness and reload.
                     existing.source = l.webSource
                     existing.w = w
                     existing.h = h
-                    layout(existing.webView, w, h)
-                    if (existing.attached) resizeWindow(existing.webView, w, h)
+                    existing.quality = quality
+                    existing.webView.setInitialScale((density * quality * 100f).roundToInt())
+                    layout(existing.webView, w, h, quality)
+                    if (existing.attached) resizeWindow(existing.webView, w, h, quality)
                     load(existing.webView, l.webSource)
                 } else if (existing.w != w || existing.h != h) {
-                    // Only the box was resized: re-layout the same page, do not reload it.
+                    // Only the box shape changed a little: re-layout the same page, do not reload it.
                     existing.w = w
                     existing.h = h
-                    layout(existing.webView, w, h)
-                    if (existing.attached) resizeWindow(existing.webView, w, h)
+                    layout(existing.webView, w, h, existing.quality)
+                    if (existing.attached) resizeWindow(existing.webView, w, h, existing.quality)
                 }
             }
         }
+    }
+
+    /**
+     * The page is laid out at 640 css px, but a box that is wide in the stream (e.g. a full-width bar in a 1280 px
+     * frame) needs more pixels than that or it is stretched and looks soft. The snapshot is drawn at up to 2x
+     * (about 1280 px wide), not more, to keep the PNG encoding light on mid-range phones.
+     */
+    private fun qualityFor(l: OverlayLayerModel, tall: Boolean): Float {
+        val framePx = if (tall) 720f else 1280f
+        val boxPx = framePx * l.widthPercent * l.scale.coerceAtLeast(0.2f) / 100f
+        return (boxPx / RENDER_WIDTH).coerceIn(1f, 2f)
     }
 
     private fun isRenderable(l: OverlayLayerModel) =
@@ -132,7 +148,7 @@ class WebOverlayRenderer @Inject constructor(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun createWebView(source: String, w: Int, h: Int): WebView =
+    private fun createWebView(source: String, w: Int, h: Int, quality: Float): WebView =
         WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -140,14 +156,17 @@ class WebOverlayRenderer @Inject constructor(
             settings.allowContentAccess = false
             setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             setBackgroundColor(Color.TRANSPARENT)
-            layout(this, w, h)
+            // Laid out at quality x device pixels, with the page scale raised to match: the page still sees a 640 css px
+            // wide viewport, but it is rasterised with more pixels (sharper in wide boxes).
+            setInitialScale((density * quality * 100f).roundToInt())
+            layout(this, w, h, quality)
             load(this, source)
         }
 
     /** [w] x [h] are CSS pixels: the view is laid out in device pixels so the page sees a [w] px wide viewport. */
-    private fun layout(view: View, w: Int, h: Int) {
-        val pw = (w * density).roundToInt()
-        val ph = (h * density).roundToInt()
+    private fun layout(view: View, w: Int, h: Int, quality: Float) {
+        val pw = (w * density * quality).roundToInt()
+        val ph = (h * density * quality).roundToInt()
         view.measure(
             View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY),
@@ -160,19 +179,19 @@ class WebOverlayRenderer @Inject constructor(
      * overlay permission exists the view is hosted in an invisible, touch-through window. Without it we fall back
      * to the detached view.
      */
-    private fun attach(view: WebView, w: Int, h: Int): Boolean {
+    private fun attach(view: WebView, w: Int, h: Int, quality: Float): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) return false
         return runCatching {
-            val params = windowParams(w, h)
+            val params = windowParams(w, h, quality)
             windowManager.addView(view, params)
             true
         }.getOrDefault(false)
     }
 
-    private fun windowParams(w: Int, h: Int): WindowManager.LayoutParams =
+    private fun windowParams(w: Int, h: Int, quality: Float): WindowManager.LayoutParams =
         WindowManager.LayoutParams(
-            (w * density).roundToInt(),
-            (h * density).roundToInt(),
+            (w * density * quality).roundToInt(),
+            (h * density * quality).roundToInt(),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             } else {
@@ -191,8 +210,8 @@ class WebOverlayRenderer @Inject constructor(
             alpha = 0f
         }
 
-    private fun resizeWindow(view: WebView, w: Int, h: Int) {
-        runCatching { windowManager.updateViewLayout(view, windowParams(w, h)) }
+    private fun resizeWindow(view: WebView, w: Int, h: Int, quality: Float) {
+        runCatching { windowManager.updateViewLayout(view, windowParams(w, h, quality)) }
     }
 
     private fun destroySlot(slot: Slot) {
@@ -211,9 +230,10 @@ class WebOverlayRenderer @Inject constructor(
 
     private fun snapshot(id: String, slot: Slot) {
         val bmp = runCatching {
-            Bitmap.createBitmap(slot.w, slot.h, Bitmap.Config.ARGB_8888).also {
+            val q = slot.quality
+            Bitmap.createBitmap((slot.w * q).roundToInt(), (slot.h * q).roundToInt(), Bitmap.Config.ARGB_8888).also {
                 val canvas = Canvas(it)
-                // The view is laid out in device pixels; the snapshot is in CSS pixels.
+                // The view is laid out in q x device pixels and the bitmap is q x CSS pixels, so the scale stays 1/density.
                 canvas.scale(1f / density, 1f / density)
                 slot.webView.draw(canvas)
             }
