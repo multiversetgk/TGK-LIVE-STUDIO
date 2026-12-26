@@ -231,7 +231,33 @@ internal fun LiveLauncher(
                 .padding(bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(16.dp))
+            if (!isCamera && !state.isStreamingLive && !state.isRecording) {
+                if (state.isMasterRunning) {
+                    Text(
+                        TgkI18n.t(
+                            "Preview is on. Open your game and tap the eye in the TGK panel: that is exactly what viewers will see.",
+                            "Preview chalu hai. Game kholo aur TGK panel me eye dabao: viewers ko bilkul wahi dikhega.",
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Prism.TextSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp),
+                    )
+                }
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { if (state.isMasterRunning) viewModel.stopPreview() else viewModel.startGamePreview() },
+                    shape = RoundedCornerShape(50),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Prism.NeonLime),
+                    modifier = Modifier.width(220.dp).height(44.dp),
+                ) {
+                    Text(
+                        if (state.isMasterRunning) TgkI18n.t("Stop preview", "Preview band karo")
+                        else TgkI18n.t("Preview before live", "Live se pehle preview"),
+                        color = Prism.NeonLime,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             Button(
                 onClick = onReady,
                 shape = RoundedCornerShape(50),

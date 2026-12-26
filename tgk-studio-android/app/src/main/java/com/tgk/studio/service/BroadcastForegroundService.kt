@@ -254,7 +254,9 @@ class BroadcastForegroundService : Service() {
                 }
                 val showForScreencast = screencastState.floatingPanel.visible && screencastState.isScreencastActive
                 // Go Live runs on the multi-output engine: show the floating panel over the game while live.
-                val showForLive = outputsBusy && prefs.enabledDuringLive
+                // Preview before Live (Launcher "Preview" button): capture is running but nothing is streaming yet; the same
+                // panel (with the eye) is shown over the game so the streamer can check how the stream will look.
+                val showForLive = (outputsBusy || multi.isMasterCaptureActive) && prefs.enabledDuringLive
                 if (showForScreencast || showForLive) {
                     floatingOverlayManager.attachIfPermitted()
                 } else {
