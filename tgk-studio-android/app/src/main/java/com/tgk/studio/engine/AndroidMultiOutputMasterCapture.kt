@@ -208,7 +208,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
                 layouts to web
             }.collect { (layouts, web) ->
                 val effects = interactionManager.state.value.effects
-                webOverlayRenderer.sync(layouts.landscape + layouts.portrait)
+                webOverlayRenderer.sync(layouts.landscape, layouts.portrait)
                 val wide = OverlayMapping.toCreatorLayers(layouts.landscape, logoPath, web)
                 val tall = OverlayMapping.toCreatorLayers(layouts.portrait, logoPath, web, idPrefix = "p:")
                 sceneCompositor.setActiveCreatorOverlays(
