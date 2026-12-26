@@ -756,6 +756,14 @@ class LiveStudioViewModel @Inject constructor(
         }
     }
 
+    /** Pre-live check: starts the capture, then opens the chosen game; the floating panel's eye shows what viewers will get. */
+    fun startGamePreview() {
+        viewModelScope.launch {
+            val res = previewController.startPreviewCapture()
+            if (res is TgkResult.Failure) controls.update { it.copy(statusNotice = res.error.userMessage) } else launchSelectedGame()
+        }
+    }
+
     fun stopPreview() {
         viewModelScope.launch { previewController.stopPreviewCapture() }
     }
