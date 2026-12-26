@@ -275,9 +275,19 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
             val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
             val scale = minOf(outW.toFloat() / movie.width(), outH.toFloat() / movie.height())
-            canvas.translate((outW - movie.width() * scale) / 2f, (outH - movie.height() * scale) / 2f)
-            canvas.scale(scale, scale)
-            movie.draw(canvas, 0f, 0f)
+            // Movie.draw does no filtering when the canvas is scaled (hard, jagged pixels), so the frame is drawn at its
+            // own size first and then scaled smoothly (bilinear) into the box.
+            val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            movie.draw(Canvas(frame), 0f, 0f)
+            val dw = movie.width() * scale
+            val dh = movie.height() * scale
+            canvas.drawBitmap(
+                frame,
+                null,
+                RectF((outW - dw) / 2f, (outH - dh) / 2f, (outW + dw) / 2f, (outH + dh) / 2f),
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG),
+            )
+            frame.recycle()
             out
         }.getOrNull()
     }
