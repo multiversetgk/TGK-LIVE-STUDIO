@@ -442,8 +442,21 @@ class OutputSessionManager(
         scope.cancel()
     }
 
+    @Volatile private var requestedScalePercent = 100
+    @Volatile private var protectionCapPercent = 100
+
     override suspend fun setLiveBitrateScalePercent(percent: Int) {
-        val scale = percent.coerceIn(20, 100)
+        requestedScalePercent = percent.coerceIn(20, 100)
+        applyBitrateScale()
+    }
+
+    override suspend fun setProtectionBitrateCapPercent(percent: Int) {
+        protectionCapPercent = percent.coerceIn(20, 100)
+        applyBitrateScale()
+    }
+
+    private suspend fun applyBitrateScale() {
+        val scale = minOf(requestedScalePercent, protectionCapPercent)
         stateMutex.withLock {
             for (slot in activePipelines.values) {
                 val target = (slot.profile.videoBitrateBps.toLong() * scale / 100L).toInt().coerceAtLeast(300_000)

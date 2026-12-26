@@ -18,12 +18,20 @@ class ReliabilityAndRecoveryTest {
         val severe = coordinator.onThermalStatusChanged(ThermalProtectionLevel.SEVERE)
         assertThat(severe.action).isEqualTo(ReliabilityActionKind.STEP_DOWN_RESOLUTION_AND_FPS)
 
+        // CRITICAL keeps the live running at a lower bitrate; only an emergency stops it.
         val critical = coordinator.onThermalStatusChanged(ThermalProtectionLevel.CRITICAL)
-        assertThat(critical.action).isEqualTo(ReliabilityActionKind.GRACEFUL_BROADCAST_SHUTDOWN)
+        assertThat(critical.action).isEqualTo(ReliabilityActionKind.STEP_DOWN_RESOLUTION_AND_FPS)
+        assertThat(coordinator.bitrateCapPercent()).isEqualTo(50)
+
+        val emergency = coordinator.onThermalStatusChanged(ThermalProtectionLevel.EMERGENCY)
+        assertThat(emergency.action).isEqualTo(ReliabilityActionKind.GRACEFUL_BROADCAST_SHUTDOWN)
+
+        coordinator.onThermalStatusChanged(ThermalProtectionLevel.NOMINAL)
+        assertThat(coordinator.bitrateCapPercent()).isEqualTo(100)
     }
 
     @Test
-    fun `battery monitor warns at 10 percent unplugged and triggers graceful shutdown at 5 percent or 48C`() {
+    fun `battery monitor warns at 10 percent unplugged and triggers graceful shutdown at 5 percent or 55C and only lowers bitrate from 45C`() {
         val coordinator = BroadcastReliabilityCoordinator()
 
         val low = coordinator.onBatteryUpdated(
@@ -39,7 +47,13 @@ class ReliabilityAndRecoveryTest {
         val overheatingBattery = coordinator.onBatteryUpdated(
             BatteryHealthSnapshot(levelPercent = 80, isCharging = true, temperatureCelsius = 48.5f),
         )
-        assertThat(overheatingBattery.action).isEqualTo(ReliabilityActionKind.GRACEFUL_BROADCAST_SHUTDOWN)
+        assertThat(overheatingBattery.action).isEqualTo(ReliabilityActionKind.STEP_DOWN_BITRATE_25_PERCENT)
+        assertThat(coordinator.bitrateCapPercent()).isEqualTo(50)
+
+        val dangerousBattery = coordinator.onBatteryUpdated(
+            BatteryHealthSnapshot(levelPercent = 80, isCharging = true, temperatureCelsius = 56f),
+        )
+        assertThat(dangerousBattery.action).isEqualTo(ReliabilityActionKind.GRACEFUL_BROADCAST_SHUTDOWN)
     }
 
     @Test

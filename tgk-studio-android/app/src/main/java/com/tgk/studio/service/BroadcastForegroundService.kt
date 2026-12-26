@@ -31,6 +31,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -73,6 +75,13 @@ class BroadcastForegroundService : Service() {
         ensureNotificationChannel()
         observeEngineStateForNotification()
         observeGamingScreencastState()
+        // Hot phone / low battery: lower the stream bitrate instead of stopping the live (restored when it cools down).
+        serviceScope.launch {
+            reliabilityMonitor.coordinator.state
+                .map { reliabilityMonitor.coordinator.bitrateCapPercent() }
+                .distinctUntilChanged()
+                .collect { cap -> runCatching { multiOutputEngine.setProtectionBitrateCapPercent(cap) } }
+        }
         reliabilityMonitor.startMonitoring { directive ->
             if (directive.action == com.tgk.studio.domain.reliability.ReliabilityActionKind.GRACEFUL_BROADCAST_SHUTDOWN) {
                 serviceScope.launch {

@@ -13,6 +13,8 @@ enum class ThermalProtectionLevel {
     MODERATE,
     SEVERE,
     CRITICAL,
+    /** Android says key components are shutting down: the only thermal level that stops the broadcast. */
+    EMERGENCY,
 }
 
 enum class MemoryPressureLevel {
@@ -87,6 +89,9 @@ data class DeviceReliabilityState(
  * low memory pressure, network outage recovery, audio device disconnect recovery,
  * encoder failure recovery, and ordered graceful shutdown.
  */
+const val BATTERY_WARM_CELSIUS = 45.0f
+const val BATTERY_SHUTDOWN_CELSIUS = 55.0f
+
 class BroadcastReliabilityCoordinator(
     private val maxConsecutiveEncoderFailures: Int = 3,
     private val nowMs: () -> Long = { System.currentTimeMillis() },
@@ -112,8 +117,13 @@ class BroadcastReliabilityCoordinator(
                 timestampMs = nowMs(),
             )
             ThermalProtectionLevel.CRITICAL -> ReliabilityDirective(
+                action = ReliabilityActionKind.STEP_DOWN_RESOLUTION_AND_FPS,
+                reason = "Critical thermal load: cutting the stream bitrate by half but keeping the live running.",
+                timestampMs = nowMs(),
+            )
+            ThermalProtectionLevel.EMERGENCY -> ReliabilityDirective(
                 action = ReliabilityActionKind.GRACEFUL_BROADCAST_SHUTDOWN,
-                reason = "Critical device thermal limit reached: initiating graceful broadcast shutdown to protect hardware.",
+                reason = "Device reports a thermal emergency: initiating graceful broadcast shutdown to protect hardware.",
                 timestampMs = nowMs(),
             )
         }
@@ -123,14 +133,19 @@ class BroadcastReliabilityCoordinator(
 
     fun onBatteryUpdated(snapshot: BatteryHealthSnapshot): ReliabilityDirective {
         val directive = when {
-            snapshot.temperatureCelsius >= 48.0f -> ReliabilityDirective(
+            snapshot.temperatureCelsius >= BATTERY_SHUTDOWN_CELSIUS -> ReliabilityDirective(
                 action = ReliabilityActionKind.GRACEFUL_BROADCAST_SHUTDOWN,
-                reason = "Battery temperature (${snapshot.temperatureCelsius}C) exceeded 48C safety limit; stopping broadcast cleanly.",
+                reason = "Battery temperature (${snapshot.temperatureCelsius}C) exceeded the ${BATTERY_SHUTDOWN_CELSIUS}C safety limit; stopping broadcast cleanly.",
                 timestampMs = nowMs(),
             )
             !snapshot.isCharging && snapshot.levelPercent <= 5 -> ReliabilityDirective(
                 action = ReliabilityActionKind.GRACEFUL_BROADCAST_SHUTDOWN,
                 reason = "Battery critically low (${snapshot.levelPercent}%, unplugged); finalizing recording and stopping stream cleanly.",
+                timestampMs = nowMs(),
+            )
+            snapshot.temperatureCelsius >= BATTERY_WARM_CELSIUS -> ReliabilityDirective(
+                action = ReliabilityActionKind.STEP_DOWN_BITRATE_25_PERCENT,
+                reason = "Battery hot (${snapshot.temperatureCelsius}C): reducing encoder bitrate, the live keeps running.",
                 timestampMs = nowMs(),
             )
             !snapshot.isCharging && snapshot.levelPercent <= 10 -> ReliabilityDirective(
@@ -146,6 +161,26 @@ class BroadcastReliabilityCoordinator(
         }
         _state.update { it.copy(battery = snapshot, lastDirective = directive) }
         return directive
+    }
+
+    /**
+     * How much of the chosen bitrate the encoders may use right now (100 = all). A hot phone playing a heavy game
+     * keeps streaming at a lower bitrate instead of the stream being stopped.
+     */
+    fun bitrateCapPercent(): Int {
+        val s = _state.value
+        var cap = 100
+        cap = minOf(
+            cap,
+            when (s.thermalLevel) {
+                ThermalProtectionLevel.MODERATE -> 75
+                ThermalProtectionLevel.SEVERE, ThermalProtectionLevel.CRITICAL, ThermalProtectionLevel.EMERGENCY -> 50
+                else -> 100
+            },
+        )
+        cap = minOf(cap, if (s.battery.temperatureCelsius >= 48.0f) 50 else if (s.battery.temperatureCelsius >= BATTERY_WARM_CELSIUS) 75 else 100)
+        if (!s.battery.isCharging && s.battery.levelPercent <= 10) cap = minOf(cap, 75)
+        return cap
     }
 
     fun onMemoryPressure(level: MemoryPressureLevel): ReliabilityDirective {

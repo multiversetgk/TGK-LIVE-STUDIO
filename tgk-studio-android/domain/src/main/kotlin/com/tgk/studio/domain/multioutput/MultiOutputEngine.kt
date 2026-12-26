@@ -40,5 +40,8 @@ interface MultiOutputEngine {
 
     /** Scales the video bitrate of every running encoder to [percent] (20..100) of its profile, without restarting. */
     suspend fun setLiveBitrateScalePercent(percent: Int) {}
+
+    /** Upper limit (percent of the chosen bitrate) set by heat / low-battery protection; the lower of this and the live scale wins. */
+    suspend fun setProtectionBitrateCapPercent(percent: Int) {}
     suspend fun release()
 }
