@@ -82,6 +82,8 @@ data class AccountLiveUiState(
     val chatStatus: String? = null,
     /** "fast" while chat arrives by push stream, "slow" while it is polled every few seconds. */
     val chatMode: String? = null,
+    /** Why chat is slow (last stream error), shown next to the fast/slow label so a problem can be traced. */
+    val chatNote: String? = null,
     /** True once the first account lookup finished (so the UI can tell 'still loading' from 'none connected'). */
     val loaded: Boolean = false,
 )
@@ -165,6 +167,7 @@ class AccountLiveController @Inject constructor(
         liveFps = fps
         liveShortHeight = minOf(width, height)
         lastViewers.clear(); peakPerSession.clear(); peakTotalViewers = 0L; viewersSeen = false
+        sessionChatModes.clear(); sessionChatNotes.clear()
         _viewers.value = emptyMap()
         _portraitOnly.value = portraitOnly
         _summary.value = null
@@ -357,6 +360,18 @@ class AccountLiveController @Inject constructor(
     }
 
     /** Reads real viewer chat (official API only) once the broadcast is LIVE and feeds it to the chat list. */
+    /** One chat mode per live session; the label shows "slow" as soon as any session is slow. */
+    private val sessionChatModes = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val sessionChatNotes = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun setSessionChatMode(key: String, mode: String, note: String? = null) {
+        sessionChatModes[key] = mode
+        if (note != null) sessionChatNotes[key] = note else sessionChatNotes.remove(key)
+        val combined = if (sessionChatModes.values.any { it == "slow" }) "slow" else "fast"
+        val combinedNote = if (combined == "slow") sessionChatNotes.values.firstOrNull() else null
+        _state.update { it.copy(chatMode = combined, chatNote = combinedNote) }
+    }
+
     private suspend fun pollChat(ad: PlatformAdapter, s: AccountLiveSession, b: PlatformBroadcast) {
         val source = if (s.platform == DestinationPlatform.YOUTUBE) ChatPlatformSource.YOUTUBE else ChatPlatformSource.FACEBOOK_LIVE
         val provider = chatProviders[source] ?: return
@@ -379,6 +394,8 @@ class AccountLiveController @Inject constructor(
         // fall back to polling and try the stream again after a few minutes.
         var streamFailures = 0
         var streamRetryAtMs = 0L
+        var lastResyncMs = System.currentTimeMillis()
+        var lastStreamError: String? = null
         while (_state.value.sessions.any { it.key == s.key && it.phase != SessionPhase.FAILED }) {
             runCatching { ad.refreshAuthorization(s.accountId, false) }
             val token = (tokenStore.loadTokens(s.platform, s.accountId) as? TgkResult.Success)?.data?.accessToken
@@ -390,7 +407,7 @@ class AccountLiveController @Inject constructor(
                 val startedAt = System.currentTimeMillis()
                 var gotPage = false
                 val res = provider.streamMessages(token, resourceId, pageToken) { page ->
-                    if (!gotPage) _state.update { it.copy(chatMode = "fast") }
+                    if (!gotPage) setSessionChatMode(s.key, "fast")
                     gotPage = true
                     pageToken = page.nextPageToken ?: pageToken
                     interaction.ingestVerifiedPlatformMessages(page.messages)
@@ -402,9 +419,18 @@ class AccountLiveController @Inject constructor(
                 val tooQuick = System.currentTimeMillis() - startedAt < 2_000L && !gotPage
                 if (res is TgkResult.Success && !tooQuick) {
                     streamFailures = 0
+                    // Safety net: now and then read the recent chat history once more. Messages the stream missed
+                    // (dropped connection, gap between two streams) show up here; duplicates are removed by id.
+                    if (System.currentTimeMillis() - lastResyncMs >= 45_000L) {
+                        lastResyncMs = System.currentTimeMillis()
+                        (provider.pollMessages(token, resourceId, null) as? TgkResult.Success)?.let {
+                            interaction.ingestVerifiedPlatformMessages(it.data.messages)
+                        }
+                    }
                     delay(300L)
                     continue
                 }
+                if (res is TgkResult.Failure) lastStreamError = res.error.userMessage.take(60)
                 streamFailures++
                 if (streamFailures < 3) {
                     delay(2_000L)
@@ -412,14 +438,14 @@ class AccountLiveController @Inject constructor(
                 }
                 streamFailures = 0
                 streamRetryAtMs = System.currentTimeMillis() + 5 * 60_000L
-                _state.update { it.copy(chatMode = "slow") }
+                setSessionChatMode(s.key, "slow", lastStreamError)
             }
             var waitMs = 8_000L
             when (val res = provider.pollMessages(token, resourceId, pageToken)) {
                 is TgkResult.Success -> {
                     failures = 0
                     pageToken = res.data.nextPageToken ?: pageToken
-                    waitMs = res.data.pollingIntervalMillis.coerceIn(6_000L, 30_000L)
+                    waitMs = res.data.pollingIntervalMillis.coerceIn(5_000L, 15_000L)
                     interaction.ingestVerifiedPlatformMessages(res.data.messages)
                     if (!announcedFirstPoll) {
                         announcedFirstPoll = true
@@ -453,7 +479,7 @@ class AccountLiveController @Inject constructor(
                     .map { ChannelSummary(it.label, it.platform, peakPerSession[it.key], it.watchUrl) },
             )
         }
-        _state.update { it.copy(sessions = emptyList(), working = false, chatStatus = null, chatMode = null) }
+        _state.update { it.copy(sessions = emptyList(), working = false, chatStatus = null, chatMode = null, chatNote = null) }
         for (s in sessions) {
             runCatching { engine.stopOutput(s.destinationId, "user_stopped_from_live_studio") }
             if (s.phase != SessionPhase.FAILED || s.broadcastId.isNotBlank()) {

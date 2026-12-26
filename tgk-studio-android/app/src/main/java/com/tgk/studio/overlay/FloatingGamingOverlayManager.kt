@@ -255,10 +255,11 @@ class FloatingGamingOverlayManager @Inject constructor(
                     liveSinceMs = liveSince,
                     nowMs = nowMs,
                     viewerCount = if (viewerMap.isEmpty()) null else viewerMap.values.sum(),
-                    chatLines = chatState.chatMessages.filter { !it.isRemovedByModeration }.takeLast(6)
+                    chatLines = chatState.chatMessages.filter { !it.isRemovedByModeration }.takeLast(10)
                         .map { it.authorName to it.text },
                     chatStatus = liveUi.chatStatus,
                     chatMode = liveUi.chatMode,
+                    chatNote = liveUi.chatNote,
                     voicePreset = voicePreset,
                     onVoicePreset = { name -> voicePreset = name; masterCapture.setVoicePreset(name) },
                     chatEditing = chatEditingNow,
@@ -619,6 +620,7 @@ private fun FloatingGamingOverlayContent(
     chatLines: List<Pair<String, String>>,
     chatStatus: String?,
     chatMode: String?,
+    chatNote: String? = null,
     voicePreset: String,
     onVoicePreset: (String) -> Unit,
     chatEditing: Boolean,
@@ -914,7 +916,7 @@ private fun FloatingGamingOverlayContent(
                 Text(
                     text = "Viewers ki chat" + when (chatMode) {
                         "fast" -> " · fast"
-                        "slow" -> " · slow"
+                        "slow" -> " · slow" + (chatNote?.let { " ($it)" } ?: "")
                         else -> ""
                     },
                     color = Color.White,
