@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.ImageBitmap
@@ -384,7 +385,7 @@ fun OverlayToolbar(
             if (selected.mediaType == OverlayMediaType.WEB) {
                 OutlinedTextField(
                     value = selected.webSource,
-                    onValueChange = { v -> onUpdate(selected.id) { it.copy(webSource = v.take(20_000)) } },
+                    onValueChange = { v -> onUpdate(selected.id) { it.copy(webSource = v.take(MAX_WEB_SOURCE_CHARS)) } },
                     label = { Text("URL ya HTML") },
                     minLines = 2,
                     maxLines = 6,
@@ -492,10 +493,40 @@ fun WebOverlayDialog(
         text = {
             var accent by remember { mutableStateOf(DEFAULT_ACCENT) }
             var own by remember { mutableStateOf("") }
+            var fileNotice by remember { mutableStateOf<String?>(null) }
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            // Pick an .html file from the phone: its text becomes the overlay's HTML (same as pasted code).
+            val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+            ) { uri ->
+                if (uri != null) scope.launch {
+                    val loaded = withContext(Dispatchers.IO) { readHtmlFile(context, uri) }
+                    if (loaded == null) {
+                        fileNotice = TgkI18n.t("Could not read this file.", "Ye file padh nahi paya.")
+                    } else if (loaded.second.length >= MAX_WEB_SOURCE_CHARS) {
+                        fileNotice = TgkI18n.t("This file is too big (max about 200 KB).", "Ye file bahut badi hai (max lagbhag 200 KB).")
+                    } else {
+                        onAdd(loaded.first, loaded.second, 100f, 28f)
+                    }
+                }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(
+                    onClick = { picker.launch(arrayOf("text/html", "application/xhtml+xml", "text/plain", "*/*")) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(TgkI18n.t("Load HTML file from phone", "Phone se HTML file load karo")) }
+                fileNotice?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
+                Text(
+                    TgkI18n.t(
+                        "Works best with a single file: put CSS, JS and images inside it, or use https links.",
+                        "Ek hi file best chalti hai: CSS, JS aur images file ke andar rakho, ya https link use karo.",
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                )
                 OutlinedTextField(
                     value = own,
-                    onValueChange = { own = it.take(20_000) },
+                    onValueChange = { own = it.take(MAX_WEB_SOURCE_CHARS) },
                     label = { Text(TgkI18n.t("Your own URL or HTML", "Apna URL ya HTML")) },
                     minLines = 2,
                     maxLines = 4,
@@ -534,3 +565,25 @@ fun WebOverlayDialog(
         dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+
+/** Longest URL/HTML source a web overlay keeps (about 200 KB of text). */
+const val MAX_WEB_SOURCE_CHARS = 200_000
+
+/** Reads a picked HTML file as (display name without extension, text); null if unreadable. Longer files come back at the limit. */
+private fun readHtmlFile(context: android.content.Context, uri: android.net.Uri): Pair<String, String>? = runCatching {
+    val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+    }?.substringBeforeLast('.')?.ifBlank { null } ?: "HTML widget"
+    val text = context.contentResolver.openInputStream(uri)?.use { input ->
+        val buf = ByteArray(MAX_WEB_SOURCE_CHARS * 2 + 1)
+        var n = 0
+        while (n < buf.size) {
+            val r = input.read(buf, n, buf.size - n)
+            if (r < 0) break
+            n += r
+        }
+        String(buf, 0, n, Charsets.UTF_8)
+    } ?: return@runCatching null
+    name to text.removePrefix("\uFEFF")
+}.getOrNull()
