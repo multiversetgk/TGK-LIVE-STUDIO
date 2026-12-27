@@ -87,9 +87,29 @@ class BroadcastForegroundService : Service() {
             when (directive.action) {
                 com.tgk.studio.domain.reliability.ReliabilityActionKind.GRACEFUL_BROADCAST_SHUTDOWN ->
                     serviceScope.launch { performGracefulShutdown(reason = directive.reason) }
-                com.tgk.studio.domain.reliability.ReliabilityActionKind.TRIM_OVERLAY_AND_PREVIEW_CACHES ->
+                com.tgk.studio.domain.reliability.ReliabilityActionKind.TRIM_OVERLAY_AND_PREVIEW_CACHES -> {
+                    clearOtherAppsForMemory()
                     dropWebOverlaysForMemory()
+                }
                 else -> Unit
+            }
+        }
+    }
+
+    private var lastFocusBoostMs = 0L
+
+    /** Focus mode during the live: when RAM runs low again, clear other apps once more (at most every 30 s). */
+    private fun clearOtherAppsForMemory() {
+        val now = System.currentTimeMillis()
+        if (now - lastFocusBoostMs < 30_000L) return
+        if (!com.tgk.studio.feature.livestudio.FocusBooster.isEnabled(applicationContext)) return
+        lastFocusBoostMs = now
+        val game = applicationContext
+            .getSharedPreferences(com.tgk.studio.feature.livestudio.FocusBooster.PREFS, Context.MODE_PRIVATE)
+            .getString(com.tgk.studio.feature.livestudio.FocusBooster.KEY_LAST_GAME, null)
+        serviceScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching {
+                com.tgk.studio.feature.livestudio.FocusBooster.boost(applicationContext, setOfNotNull(game))
             }
         }
     }

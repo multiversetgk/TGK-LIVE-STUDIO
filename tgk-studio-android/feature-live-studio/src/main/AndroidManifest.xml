@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Needed to list installed games/apps for the "which game to stream" picker (Android 11+ package visibility). -->
+    <!-- Focus mode: lets TGK ask Android to drop other apps' BACKGROUND processes to free RAM for the game. -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
