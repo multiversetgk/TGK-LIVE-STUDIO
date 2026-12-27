@@ -120,6 +120,7 @@ enum class QualityPreset(val label: String, val shortHeight: Int, val fps: Int, 
     LIGHT_540P30("Light 540p30", 540, 30, 2000, "Low data / older phone", "Kam net/purana phone"),
     MID_720P30("Mid-range 720p30", 720, 30, 3500, "Safe for mid-range phones", "Mid-range phone ke liye safe"),
     GAMING_720P60("Gaming 720p60", 720, 60, 6000, "Smooth gameplay"),
+    SAFE_1080P30("1080p Safe", 1080, 30, 4500, "Sharp and stable (best for 2+ channels)", "Sharp aur stable (2+ channel ke liye best)"),
     HD_1080P30("HD 1080p30", 1080, 30, 6000, "Sharp, low motion", "Sharp, kam motion"),
     PRO_1080P60("Pro 1080p60", 1080, 60, 9000, "Flagship phone + fast net"),
     ;
