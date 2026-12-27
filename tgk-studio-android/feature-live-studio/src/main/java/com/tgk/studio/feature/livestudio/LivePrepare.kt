@@ -305,6 +305,30 @@ internal fun LivePrepare(
                         }
                     }
                 }
+                val c = state.controls
+                if (chosen.size >= 2 && minOf(c.resolution.width, c.resolution.height) >= 1080 &&
+                    (c.bitrateKbps > QualityPreset.SAFE_1080P30.bitrateKbps || c.fps > QualityPreset.SAFE_1080P30.fps)
+                ) {
+                    PrepareCard(onClick = { viewModel.applyQualityPreset(QualityPreset.SAFE_1080P30) }) {
+                        Text(
+                            TgkI18n.t(
+                                "${chosen.size} channels at 1080p: upload is ${chosen.size} x ${c.bitrateKbps / 1000.0} Mbps.",
+                                "${chosen.size} channels 1080p par: upload ${chosen.size} x ${c.bitrateKbps / 1000.0} Mbps lagega.",
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White,
+                        )
+                        Text(
+                            TgkI18n.t(
+                                "Tap for 1080p Safe (30 fps, 4.5 Mbps): stays sharp, fewer drops and less heat.",
+                                "1080p Safe ke liye tap karo (30 fps, 4.5 Mbps): sharp rehta hai, drop aur garmi kam.",
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Prism.NeonLime,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
             }
         }
 
