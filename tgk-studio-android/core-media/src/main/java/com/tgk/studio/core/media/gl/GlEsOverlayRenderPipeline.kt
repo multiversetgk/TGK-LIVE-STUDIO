@@ -207,8 +207,11 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
     }
 
     /** Width in output pixels the layer box really covers; overlays are drawn with at least that many pixels so they stay sharp. */
-    private fun boxPixels(layer: CreatorOverlayLayer, targetWidth: Int): Float =
-        targetWidth.coerceAtLeast(1) * layer.widthPercent * layer.scale.coerceAtLeast(0.2f) / 100f
+    private fun boxPixels(layer: CreatorOverlayLayer, targetWidth: Int): Float {
+        val px = targetWidth.coerceAtLeast(1) * layer.widthPercent * layer.scale.coerceAtLeast(0.2f) / 100f
+        // Low phone RAM: smaller textures (the size is part of the cache hash, so layers are redrawn smaller once).
+        return if (MemorySaver.active) minOf(px, MemorySaver.MAX_BOX_PX) else px
+    }
 
     private fun ensureLayerTextureOnGlThread(
         layer: CreatorOverlayLayer,
@@ -254,12 +257,12 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
         runCatching { android.graphics.Movie.decodeFile(path) }.getOrNull()?.takeIf { it.width() > 0 && it.height() > 0 }
     }
 
-    /** 0 for a still image; otherwise a changing number every [GIF_FRAME_STEP_MS] so the texture is refreshed. */
+    /** 0 for a still image; otherwise a changing number every [MemorySaver.gifStepMs] so the texture is refreshed. */
     private fun gifFrameIndex(path: String?, timestampNs: Long): Int {
         val movie = path?.let { gifMovie(it) } ?: return 0
         val duration = movie.duration()
         if (duration <= 0) return 0
-        return (((timestampNs / 1_000_000L) % duration) / GIF_FRAME_STEP_MS).toInt() + 1
+        return (((timestampNs / 1_000_000L) % duration) / MemorySaver.gifStepMs()).toInt() + 1
     }
 
     private fun rasterizeGifFrame(layer: CreatorOverlayLayer, timestampNs: Long, targetAspect: Float, boxPx: Float): Bitmap? {
@@ -562,7 +565,6 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
     }
 
     private companion object {
-        private const val GIF_FRAME_STEP_MS = 50L
         val QUAD_COORDS = floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
         val TEX_COORDS = floatArrayOf(0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f)
 
