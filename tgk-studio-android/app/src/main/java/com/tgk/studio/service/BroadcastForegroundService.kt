@@ -72,6 +72,7 @@ class BroadcastForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        com.tgk.studio.core.media.gl.MemorySaver.active = false
         serviceScope = CoroutineScope(SupervisorJob() + dispatchers.main)
         ensureNotificationChannel()
         observeEngineStateForNotification()
@@ -119,6 +120,8 @@ class BroadcastForegroundService : Service() {
      * the biggest part we control, so free them as soon as the system says memory is low and tell the user once.
      */
     private fun dropWebOverlaysForMemory() {
+        // Images/text/GIF overlays stay, but are drawn with fewer pixels until this live ends.
+        com.tgk.studio.core.media.gl.MemorySaver.active = true
         if (webOverlayRenderer.isMemorySuspended) return
         webOverlayRenderer.suspendForMemory()
         android.os.Handler(android.os.Looper.getMainLooper()).post {
