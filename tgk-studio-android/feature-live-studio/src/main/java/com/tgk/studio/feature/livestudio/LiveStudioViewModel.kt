@@ -236,6 +236,36 @@ class LiveStudioViewModel @Inject constructor(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     private val gamePrefs = appContext.getSharedPreferences("tgk_live_prefs", android.content.Context.MODE_PRIVATE)
+    /** Focus mode: free RAM from other apps when a game preview/live starts (switch in Screen settings). */
+    private val _focusMode = MutableStateFlow(FocusBooster.isEnabled(appContext))
+    val focusMode: kotlinx.coroutines.flow.StateFlow<Boolean> = _focusMode
+    private val _focusNote = MutableStateFlow(focusNoteText(FocusBooster.lastNote(appContext)))
+    val focusNote: kotlinx.coroutines.flow.StateFlow<String?> = _focusNote
+
+    fun setFocusMode(on: Boolean) {
+        FocusBooster.setEnabled(appContext, on)
+        _focusMode.value = on
+    }
+
+    private fun focusNoteText(raw: String?): String? {
+        val parts = raw?.split("|") ?: return null
+        val apps = parts.getOrNull(0)?.toIntOrNull() ?: return null
+        val mb = parts.getOrNull(1)?.toLongOrNull() ?: return null
+        return TgkI18n.t(
+            "Last time: $apps apps cleared, about $mb MB freed.",
+            "Pichhli baar: $apps apps band kiye, lagbhag $mb MB RAM free hui.",
+        )
+    }
+
+    private fun runFocusBoost() {
+        if (!_focusMode.value) return
+        val keep = setOfNotNull(controls.value.selectedGame?.packageName, gamePrefs.getString("last_game_pkg", null))
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { FocusBooster.boost(appContext, keep) }
+            _focusNote.value = focusNoteText(FocusBooster.lastNote(appContext))
+        }
+    }
+
     private val _installedApps = kotlinx.coroutines.flow.MutableStateFlow<List<GameInfo>>(emptyList())
     val installedApps: kotlinx.coroutines.flow.StateFlow<List<GameInfo>> = _installedApps
 
@@ -327,6 +357,7 @@ class LiveStudioViewModel @Inject constructor(
     }
 
     private fun launchSelectedGame() {
+        runFocusBoost()
         val game = controls.value.selectedGame ?: return
         if (controls.value.selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE) return
         // In single-app mode the streamer already picked the app in Android's dialog; opening another one would hide it.

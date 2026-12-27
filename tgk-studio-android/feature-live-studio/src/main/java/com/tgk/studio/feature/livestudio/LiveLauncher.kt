@@ -78,6 +78,8 @@ internal fun LiveLauncher(
     val source = state.controls.selectedVideoSource
     val isCamera = source != VideoSourceKind.SCREEN_CAPTURE
     val form by viewModel.liveForm.collectAsStateWithLifecycle()
+    val focusOn by viewModel.focusMode.collectAsStateWithLifecycle()
+    val focusNote by viewModel.focusNote.collectAsStateWithLifecycle()
     var showMenu by remember { mutableStateOf(false) }
     var showScreenSettings by remember { mutableStateOf(false) }
 
@@ -284,6 +286,9 @@ internal fun LiveLauncher(
             onOrientation = viewModel::setGameOrientation,
             onSceneEditing = { showScreenSettings = false; onOpenSceneEditor() },
             onAudioMixer = { showScreenSettings = false; onNavigate(TgkRoute.Audio) },
+            focusOn = focusOn,
+            focusNote = focusNote,
+            onFocus = viewModel::setFocusMode,
             onDismiss = { showScreenSettings = false },
         )
     }
@@ -387,9 +392,23 @@ private fun ScreenSettingsSheet(
     onOrientation: (Boolean) -> Unit,
     onSceneEditing: () -> Unit,
     onAudioMixer: () -> Unit,
+    focusOn: Boolean,
+    focusNote: String?,
+    onFocus: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     SheetScaffold(TgkI18n.t("Screen settings", "Screen settings"), onDismiss) {
+        SheetRow(
+            TgkI18n.t("Focus mode (save RAM)", "Focus mode (RAM bachao)"),
+            TgkI18n.t(
+                "Clears other apps from the background when preview/live starts. Only your game and TGK keep the RAM." +
+                    (focusNote?.let { " $it" } ?: ""),
+                "Preview/live shuru hote hi baaki apps background se hata deta hai. Sirf game aur TGK ke paas RAM rehti hai." +
+                    (focusNote?.let { " $it" } ?: ""),
+            ),
+        ) {
+            PrismToggleSwitch(checked = focusOn, onCheckedChange = onFocus)
+        }
         SheetRow(
             TgkI18n.t("Broadcast aspect ratio", "Broadcast aspect ratio"),
             TgkI18n.t("'16:9 + 9:16' goes live in both at once", "'16:9 + 9:16' dono ek saath live jaate hain"),
