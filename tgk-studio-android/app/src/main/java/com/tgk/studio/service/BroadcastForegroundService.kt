@@ -60,6 +60,7 @@ class BroadcastForegroundService : Service() {
     @Inject lateinit var floatingOverlayManager: FloatingGamingOverlayManager
     @Inject lateinit var overlaySettings: com.tgk.studio.overlay.OverlaySettingsStore
     @Inject lateinit var sceneCompositor: MultiTargetGlEsSceneCompositor
+    @Inject lateinit var webOverlayRenderer: com.tgk.studio.engine.WebOverlayRenderer
 
     private val binder = LocalBinder()
     private lateinit var serviceScope: CoroutineScope
@@ -83,11 +84,32 @@ class BroadcastForegroundService : Service() {
                 .collect { cap -> runCatching { multiOutputEngine.setProtectionBitrateCapPercent(cap) } }
         }
         reliabilityMonitor.startMonitoring { directive ->
-            if (directive.action == com.tgk.studio.domain.reliability.ReliabilityActionKind.GRACEFUL_BROADCAST_SHUTDOWN) {
-                serviceScope.launch {
-                    performGracefulShutdown(reason = directive.reason)
-                }
+            when (directive.action) {
+                com.tgk.studio.domain.reliability.ReliabilityActionKind.GRACEFUL_BROADCAST_SHUTDOWN ->
+                    serviceScope.launch { performGracefulShutdown(reason = directive.reason) }
+                com.tgk.studio.domain.reliability.ReliabilityActionKind.TRIM_OVERLAY_AND_PREVIEW_CACHES ->
+                    dropWebOverlaysForMemory()
+                else -> Unit
             }
+        }
+    }
+
+    /**
+     * Android kills the app first when a heavy game + emulator eat all RAM (LOW_MEMORY). The HTML overlay WebViews are
+     * the biggest part we control, so free them as soon as the system says memory is low and tell the user once.
+     */
+    private fun dropWebOverlaysForMemory() {
+        if (webOverlayRenderer.isMemorySuspended) return
+        webOverlayRenderer.suspendForMemory()
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(
+                applicationContext,
+                com.tgk.studio.core.i18n.TgkI18n.t(
+                    "Phone RAM is low: HTML overlays turned off to keep the live running.",
+                    "Phone ki RAM kam hai: live bachane ke liye HTML overlay band kiye.",
+                ),
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
         }
     }
 

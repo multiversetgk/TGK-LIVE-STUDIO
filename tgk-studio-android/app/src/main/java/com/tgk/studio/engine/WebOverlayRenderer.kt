@@ -56,6 +56,22 @@ class WebOverlayRenderer @Inject constructor(
 
     @Volatile private var running = false
 
+    /** Set when the phone is almost out of RAM: web overlays stay off until the next start() so the live can survive. */
+    @Volatile private var memorySuspended = false
+    val isMemorySuspended: Boolean get() = memorySuspended
+
+    /** Frees every WebView (each one carries a heavy renderer process) and keeps them off until the next live/preview. */
+    fun suspendForMemory() {
+        if (memorySuspended) return
+        memorySuspended = true
+        main.post {
+            main.removeCallbacks(tick)
+            slots.values.forEach { destroySlot(it) }
+            slots.clear()
+            _snapshots.value = emptyMap()
+        }
+    }
+
     private val tick = object : Runnable {
         override fun run() {
             if (!running) return
@@ -67,6 +83,7 @@ class WebOverlayRenderer @Inject constructor(
     fun start() {
         if (running) return
         running = true
+        memorySuspended = false
         main.post(tick)
     }
 
@@ -87,7 +104,7 @@ class WebOverlayRenderer @Inject constructor(
      */
     fun sync(landscape: List<OverlayLayerModel>, portrait: List<OverlayLayerModel>) {
         main.post {
-            if (!running) return@post
+            if (!running || memorySuspended) return@post
             val wanted = LinkedHashMap<String, Pair<OverlayLayerModel, Boolean>>()
             landscape.filter(::isRenderable).forEach { wanted[it.id] = it to false }
             portrait.filter(::isRenderable).forEach { wanted["p:" + it.id] = it to true }
