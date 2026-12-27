@@ -265,16 +265,18 @@ class MultiTargetGlEsSceneCompositor(
         glThread = thread
         glHandler = handler
 
-        var initResult: TgkResult<Surface> = TgkResult.Failure(
-            TgkError.Hardware(
-                code = "GL_SCENE_INIT_TIMEOUT",
-                userMessage = "Timed out initializing multi-output OpenGL ES scene compositor.",
+        val initRef = java.util.concurrent.atomic.AtomicReference<TgkResult<Surface>>(
+            TgkResult.Failure(
+                TgkError.Hardware(
+                    code = "GL_SCENE_INIT_TIMEOUT",
+                    userMessage = "Timed out initializing multi-output OpenGL ES scene compositor.",
+                ),
             ),
         )
         val latch = CountDownLatch(1)
 
         handler.post {
-            initResult = try {
+            val outcome: TgkResult<Surface> = try {
                 initSharedEglContextAndScene(masterSourceWidth, masterSourceHeight)
                 running.set(true)
                 TgkResult.Success(checkNotNull(inputSurface))
@@ -286,12 +288,13 @@ class MultiTargetGlEsSceneCompositor(
                         userMessage = "Unable to create shared OpenGL ES 2.0 / EGL14 scene context.",
                     ),
                 )
-            } finally {
-                latch.countDown()
             }
+            initRef.set(outcome)
+            latch.countDown()
         }
 
         latch.await(3, TimeUnit.SECONDS)
+        val initResult = initRef.get()
         if (initResult is TgkResult.Failure) {
             release()
         }
@@ -378,14 +381,18 @@ class MultiTargetGlEsSceneCompositor(
             TgkError.Hardware(code = "GL_HANDLER_MISSING", userMessage = "OpenGL ES thread is unavailable."),
         )
 
-        var result: TgkResult<Unit> = TgkResult.Failure(
-            TgkError.Hardware(code = "GL_ATTACH_TIMEOUT", userMessage = "Timed out attaching EGL output surface."),
+        // The outcome must be stored BEFORE the latch opens (and through an AtomicReference): `result = try {} finally { countDown() }`
+        // opened the latch first, so the waiting thread could read the stale "timed out" default of a successful attach.
+        val resultRef = java.util.concurrent.atomic.AtomicReference<TgkResult<Unit>>(
+            TgkResult.Failure(
+                TgkError.Hardware(code = "GL_ATTACH_TIMEOUT", userMessage = "Timed out attaching EGL output surface."),
+            ),
         )
         val latch = CountDownLatch(1)
 
         // Front of the queue: a flood of frame callbacks must not delay attaching a surface.
         handler.postAtFrontOfQueue {
-            result = try {
+            val outcome: TgkResult<Unit> = try {
                 detachSurfaceInternalOnGlThread(pipelineId)
                 val cfg = checkNotNull(eglConfig) { "Missing EGLConfig" }
                 val eglSurface = EGL14.eglCreateWindowSurface(
@@ -427,9 +434,9 @@ class MultiTargetGlEsSceneCompositor(
                         userMessage = "Failed to bind EGLWindowSurface for pipeline $pipelineId (${t.javaClass.simpleName}: ${t.message?.take(80)}).",
                     ),
                 )
-            } finally {
-                latch.countDown()
             }
+            resultRef.set(outcome)
+            latch.countDown()
         }
 
         if (!latch.await(6, TimeUnit.SECONDS)) {
@@ -445,7 +452,7 @@ class MultiTargetGlEsSceneCompositor(
                 ),
             )
         }
-        return result
+        return resultRef.get()
     }
 
     fun detachOutputSurface(pipelineId: String) {
