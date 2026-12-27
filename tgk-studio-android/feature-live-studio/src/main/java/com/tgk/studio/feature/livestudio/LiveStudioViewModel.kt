@@ -1382,8 +1382,8 @@ class LiveStudioViewModel @Inject constructor(
         controls.update { it.copy(gamePortrait = portrait) }
         if (persist) gamePrefs.edit().putBoolean("game_portrait", portrait).apply()
         val running = uiState.value
-        if (running.isMasterRunning && (running.isStreamingLive || running.isRecording)) {
-            // Live: the running capture is resized (and the next frames are already upright).
+        if (running.isMasterRunning) {
+            // Live or "Preview before live": the running capture is resized (and the next frames are already upright).
             masterCapture.applyOrientationLive(portrait)
         } else {
             masterCapture.setMasterPortrait(portrait)
