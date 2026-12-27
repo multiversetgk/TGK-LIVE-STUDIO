@@ -109,16 +109,19 @@ class GlEsVideoCompositor : VideoCompositor {
         glThread = thread
         glHandler = handler
 
-        var initResult: TgkResult<Surface> = TgkResult.Failure(
-            TgkError.Hardware(
-                code = "GL_INIT_TIMEOUT",
-                userMessage = "Timed out initializing OpenGL ES EGL context.",
+        // Store the outcome before the latch opens (see MultiTargetGlEsSceneCompositor.attachOutputSurface).
+        val initRef = java.util.concurrent.atomic.AtomicReference<TgkResult<Surface>>(
+            TgkResult.Failure(
+                TgkError.Hardware(
+                    code = "GL_INIT_TIMEOUT",
+                    userMessage = "Timed out initializing OpenGL ES EGL context.",
+                ),
             ),
         )
         val latch = CountDownLatch(1)
 
         handler.post {
-            initResult = try {
+            val outcome: TgkResult<Surface> = try {
                 initEglAndShaders(encoderInputSurface, outputWidth, outputHeight)
                 val surface = checkNotNull(inputSurface)
                 running.set(true)
@@ -131,12 +134,13 @@ class GlEsVideoCompositor : VideoCompositor {
                         userMessage = "Unable to initialize OpenGL ES 2.0 / EGL14 compositor.",
                     ),
                 )
-            } finally {
-                latch.countDown()
             }
+            initRef.set(outcome)
+            latch.countDown()
         }
 
         latch.await(3, TimeUnit.SECONDS)
+        val initResult = initRef.get()
         if (initResult is TgkResult.Failure) {
             release()
         }
