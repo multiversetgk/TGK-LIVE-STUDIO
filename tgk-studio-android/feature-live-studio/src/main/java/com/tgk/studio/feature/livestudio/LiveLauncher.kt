@@ -504,6 +504,19 @@ private fun LauncherMenuSheet(
         }
         NavRow(TgkI18n.t("Audio Mixer", "Audio Mixer")) { onNavigate(TgkRoute.Audio) }
         Spacer(Modifier.height(4.dp))
+        Text(TgkI18n.t("Phone", "Phone"), style = MaterialTheme.typography.labelLarge, color = Prism.TextSecondary)
+        val focusOn by viewModel.focusMode.collectAsStateWithLifecycle()
+        val focusNote by viewModel.focusNote.collectAsStateWithLifecycle()
+        SheetRow(
+            TgkI18n.t("Focus mode (save RAM)", "Focus mode (RAM bachao)"),
+            TgkI18n.t(
+                "Clears other apps from the background when preview/live starts." + (focusNote?.let { " $it" } ?: ""),
+                "Preview/live shuru hote hi baaki apps background se hata deta hai." + (focusNote?.let { " $it" } ?: ""),
+            ),
+        ) {
+            PrismToggleSwitch(checked = focusOn, onCheckedChange = viewModel::setFocusMode)
+        }
+        Spacer(Modifier.height(4.dp))
         Text(TgkI18n.t("More", "More"), style = MaterialTheme.typography.labelLarge, color = Prism.TextSecondary)
         NavRow(TgkI18n.t("Scene editing", "Scene editing")) { onSceneEdit() }
         NavRow(TgkI18n.t("Live chat", "Live chat")) { onNavigate(TgkRoute.Chat) }
