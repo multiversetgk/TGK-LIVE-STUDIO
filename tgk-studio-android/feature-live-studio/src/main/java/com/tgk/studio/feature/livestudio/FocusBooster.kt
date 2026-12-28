@@ -14,7 +14,7 @@ import kotlinx.coroutines.delay
  * playing through a foreground service, or restarted by the system can come back; this only clears what is cached.
  */
 object FocusBooster {
-    data class Result(val closedApps: Int, val freedMb: Long)
+    data class Result(val closedApps: Int, val freedMb: Long, val strong: Boolean = false)
 
     const val PREFS = "tgk_live_prefs"
     const val KEY_ENABLED = "focus_mode"
@@ -51,6 +51,7 @@ object FocusBooster {
         runCatching { android.provider.Telephony.Sms.getDefaultSmsPackage(context)?.let { out += it } }
         out += "com.android.systemui"
         out += "com.google.android.gms"
+        out += ShizukuCleaner.SHIZUKU_PACKAGE   // stopping the helper would switch Strong clean off
         return out
     }
 
@@ -66,19 +67,28 @@ object FocusBooster {
             .distinctBy { it.packageName }
             .filter { ai ->
                 ai.packageName !in protectedSet &&
+                    !ai.packageName.startsWith("com.tgk.") &&   // TGK RETRO and other TGK apps are the game / the tools
                     // Pure system apps stay; user apps and updated ones (YouTube, Chrome, ...) are the big RAM users.
                     ((ai.flags and ApplicationInfo.FLAG_SYSTEM) == 0 || (ai.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0)
             }
         val before = availMb(am)
         var closed = 0
-        for (ai in targets) {
-            if (runCatching { am.killBackgroundProcesses(ai.packageName) }.isSuccess) closed++
+        var strong = false
+        // Strong clean first (real "Force stop" through Shizuku); the normal clean is the fallback / the extra pass.
+        if (ShizukuCleaner.state() == ShizukuCleaner.State.READY) {
+            val n = ShizukuCleaner.forceStop(targets.map { it.packageName })
+            if (n > 0) { closed = n; strong = true }
         }
-        delay(900)
+        if (!strong) {
+            for (ai in targets) {
+                if (runCatching { am.killBackgroundProcesses(ai.packageName) }.isSuccess) closed++
+            }
+        }
+        delay(if (strong) 1500 else 900)
         val freed = (availMb(am) - before).coerceAtLeast(0L)
-        val result = Result(closed, freed)
+        val result = Result(closed, freed, strong)
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_LAST_NOTE, "${result.closedApps}|${result.freedMb}")
+            .putString(KEY_LAST_NOTE, "${result.closedApps}|${result.freedMb}|${if (strong) 1 else 0}")
             .apply()
         return result
     }

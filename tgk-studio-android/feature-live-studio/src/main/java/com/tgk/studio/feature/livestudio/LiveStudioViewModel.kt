@@ -251,11 +251,75 @@ class LiveStudioViewModel @Inject constructor(
         val parts = raw?.split("|") ?: return null
         val apps = parts.getOrNull(0)?.toIntOrNull() ?: return null
         val mb = parts.getOrNull(1)?.toLongOrNull() ?: return null
-        return TgkI18n.t(
+        val strong = parts.getOrNull(2) == "1"
+        return if (strong) TgkI18n.t(
+            "Last time: $apps apps force-stopped, about $mb MB freed.",
+            "Pichhli baar: $apps apps force-stop kiye, lagbhag $mb MB RAM free hui.",
+        ) else TgkI18n.t(
             "Last time: $apps apps cleared, about $mb MB freed.",
             "Pichhli baar: $apps apps band kiye, lagbhag $mb MB RAM free hui.",
         )
     }
+
+    private val _shizuku = MutableStateFlow(ShizukuCleaner.state())
+
+    /** Strong clean (Shizuku helper app): NOT_RUNNING, NEED_PERMISSION or READY. Re-read every few seconds by the Go Live page. */
+    val shizukuState: kotlinx.coroutines.flow.StateFlow<ShizukuCleaner.State> = _shizuku
+
+    fun refreshShizuku() {
+        _shizuku.value = ShizukuCleaner.state()
+    }
+
+    fun requestShizukuPermission() {
+        ShizukuCleaner.requestPermission()
+    }
+
+    /** Opens the Shizuku helper app (installed) or its download page (not installed). */
+    fun openShizukuApp() {
+        val pm = appContext.packageManager
+        val launch = pm.getLaunchIntentForPackage(ShizukuCleaner.SHIZUKU_PACKAGE)
+        val intent = launch ?: android.content.Intent(
+            android.content.Intent.ACTION_VIEW,
+            android.net.Uri.parse("https://shizuku.rikka.app/download/"),
+        )
+        runCatching { appContext.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    /**
+     * Before the live starts: clear other apps one more time and look at the RAM that is really left. If it is still
+     * low, THIS live goes out in a lighter size (the saved preset is not changed), because a 1080p portrait stream
+     * needs a lot of RAM for its video buffers and Android closes the app first when the game takes the rest.
+     */
+    private suspend fun ramGuardBeforeLive(c: LiveStudioControlsState): RamGuardChoice {
+        val keep = setOfNotNull(c.selectedGame?.packageName, gamePrefs.getString("last_game_pkg", null))
+        if (_focusMode.value) {
+            runCatching { FocusBooster.boost(appContext, keep) }
+            _focusNote.value = focusNoteText(FocusBooster.lastNote(appContext))
+        }
+        refreshRam()
+        val free = _ramInfo.value?.freeMb ?: return RamGuardChoice(c.resolution.width, c.resolution.height, c.fps, c.bitrateKbps, null)
+        val shortSide = minOf(c.resolution.width, c.resolution.height)
+        val longSide = maxOf(c.resolution.width, c.resolution.height)
+        return when {
+            free < 1200L && shortSide > 540 -> RamGuardChoice(
+                960, 540, minOf(c.fps, 30), minOf(c.bitrateKbps, 2000),
+                TgkI18n.t(
+                    "Phone RAM is very low ($free MB free): going live in 540p30 so the app is not closed.",
+                    "Phone ki RAM bahut kam hai ($free MB free): app band na ho isliye 540p30 me live ja raha hu.",
+                ),
+            )
+            free < 2200L && (shortSide > 720 || c.fps > 30) -> RamGuardChoice(
+                1280, 720, minOf(c.fps, 30), minOf(c.bitrateKbps, 3500),
+                TgkI18n.t(
+                    "Phone RAM is low ($free MB free): going live in 720p30 so the app is not closed.",
+                    "Phone ki RAM kam hai ($free MB free): app band na ho isliye 720p30 me live ja raha hu.",
+                ),
+            )
+            else -> RamGuardChoice(longSide, shortSide, c.fps, c.bitrateKbps, null)
+        }
+    }
+
+    private class RamGuardChoice(val width: Int, val height: Int, val fps: Int, val bitrateKbps: Int, val notice: String?)
 
     data class RamInfo(val freeMb: Long, val totalMb: Long)
 
@@ -1108,6 +1172,8 @@ class LiveStudioViewModel @Inject constructor(
                 return@launch
             }
             val c = controls.value
+            val guard = ramGuardBeforeLive(c)
+            guard.notice?.let { n -> controls.update { it.copy(statusNotice = n) } }
             val res = accountLive.start(
                 selected = chosen,
                 title = form.title,
@@ -1120,15 +1186,15 @@ class LiveStudioViewModel @Inject constructor(
                 madeForKids = form.madeForKids,
                 lowLatency = form.lowLatency,
                 enableDvr = form.dvr,
-                width = maxOf(c.resolution.width, c.resolution.height),
-                height = minOf(c.resolution.width, c.resolution.height),
-                fps = c.fps,
-                bitrateKbps = c.bitrateKbps,
+                width = guard.width,
+                height = guard.height,
+                fps = guard.fps,
+                bitrateKbps = guard.bitrateKbps,
             )
             when (res) {
                 is TgkResult.Failure -> controls.update { it.copy(statusNotice = res.error.userMessage) }
                 is TgkResult.Success -> {
-                    controls.update { it.copy(statusNotice = dualNotice) }
+                    controls.update { it.copy(statusNotice = guard.notice ?: dualNotice) }
                     launchSelectedGame()
                 }
             }

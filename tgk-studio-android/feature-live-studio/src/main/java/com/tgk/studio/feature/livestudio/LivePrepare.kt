@@ -361,6 +361,50 @@ internal fun LivePrepare(
                         )
                     }
                 }
+                val shizuku by viewModel.shizukuState.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        viewModel.refreshShizuku()
+                        kotlinx.coroutines.delay(3_000L)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                PrepareCard(
+                    onClick = when (shizuku) {
+                        ShizukuCleaner.State.READY -> viewModel::cleanRamNow
+                        ShizukuCleaner.State.NEED_PERMISSION -> viewModel::requestShizukuPermission
+                        ShizukuCleaner.State.NOT_RUNNING -> viewModel::openShizukuApp
+                    },
+                ) {
+                    Text(
+                        when (shizuku) {
+                            ShizukuCleaner.State.READY -> TgkI18n.t("Strong clean: ON", "Strong clean: ON")
+                            ShizukuCleaner.State.NEED_PERMISSION -> TgkI18n.t("Strong clean: allow it once", "Strong clean: ek baar allow karo")
+                            ShizukuCleaner.State.NOT_RUNNING -> TgkI18n.t("Strong clean: needs the Shizuku app", "Strong clean: Shizuku app chahiye")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (shizuku == ShizukuCleaner.State.READY) Prism.NeonLime else Color.White,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        when (shizuku) {
+                            ShizukuCleaner.State.READY -> TgkI18n.t(
+                                "Other apps are really force-stopped when you go live. (Their notifications stop until you open them again.)",
+                                "Live shuru hote hi baaki apps asli me force-stop honge. (Unki notification tab tak band jab tak app dobara na khule.)",
+                            )
+                            ShizukuCleaner.State.NEED_PERMISSION -> TgkI18n.t(
+                                "Shizuku is running. Tap here and press Allow.",
+                                "Shizuku chalu hai. Yahan tap karo aur Allow dabao.",
+                            )
+                            ShizukuCleaner.State.NOT_RUNNING -> TgkI18n.t(
+                                "Normal clean frees almost nothing. Install Shizuku, start it (Wireless debugging), then tap here.",
+                                "Normal clean se lagbhag RAM free nahi hoti. Shizuku install karo, chalu karo (Wireless debugging), phir yahan tap karo.",
+                            )
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFFB8B8B8),
+                    )
+                }
             }
         }
 

@@ -19,3 +19,7 @@
     public static int v(...);
     public static int d(...);
 }
+
+# Shizuku "strong clean" calls a private method by reflection
+-keep class rikka.shizuku.** { *; }
+-keep class moe.shizuku.** { *; }
