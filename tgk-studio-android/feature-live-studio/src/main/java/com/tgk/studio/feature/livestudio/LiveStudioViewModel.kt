@@ -494,8 +494,8 @@ class LiveStudioViewModel @Inject constructor(
         startHealthSampler()
         startChatOverlayFeed()
         masterCapture.setVoicePreset(gamePrefs.getString("voice_preset", "CLEAR") ?: "CLEAR")
-        masterCapture.setBlurredBackgroundEnabled(_blurBgEnabled.value)
-        masterCapture.setAudioDuckingEnabled(_audioDucking.value)
+        masterCapture.setBlurredBackgroundEnabled(gamePrefs.getBoolean("blur_bg_9_16", true))
+        masterCapture.setAudioDuckingEnabled(gamePrefs.getBoolean("audio_ducking", false))
         if (gamePrefs.getBoolean("game_portrait", false)) {
             controls.update { it.copy(gamePortrait = true) }
             masterCapture.setMasterPortrait(true)
