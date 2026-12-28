@@ -52,6 +52,7 @@ object TwitchIrcParser {
             isModerator = tags["mod"] == "1" || badges.contains("moderator/") || badges.contains("broadcaster/"),
             isMemberOrSupporter = tags["subscriber"] == "1" || badges.contains("subscriber/"),
             isOwner = badges.contains("broadcaster/"),
+            sourceChannelName = "#$channel",
         )
     }
 }

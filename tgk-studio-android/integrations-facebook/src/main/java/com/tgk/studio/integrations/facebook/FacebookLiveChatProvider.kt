@@ -112,7 +112,7 @@ class FacebookLiveChatProvider @Inject constructor(
                     ChatPollPage(
                         messages = messages,
                         nextPageToken = nextCursor,
-                        pollingIntervalMillis = 5_000L,
+                        pollingIntervalMillis = 3_000L,
                     ),
                 )
             }

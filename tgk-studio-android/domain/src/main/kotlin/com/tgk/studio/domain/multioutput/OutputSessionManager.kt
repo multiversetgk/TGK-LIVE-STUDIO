@@ -26,6 +26,9 @@ import java.util.concurrent.atomic.AtomicLong
  */
 interface MasterCaptureController {
     val isRunning: Boolean
+    /** Observable running state of the master capture (true during live AND pre-live preview). */
+    val isRunningFlow: StateFlow<Boolean>
+        get() = MutableStateFlow(isRunning)
     suspend fun ensureStarted(): TgkResult<Unit>
     suspend fun stopIfUnused()
 
@@ -83,6 +86,16 @@ interface MasterCaptureController {
 
     /** Silences game/system audio in the master mix (mic keeps going). */
     fun setGameMuted(muted: Boolean) {}
+
+    /** Smart Audio Ducking: automatically lowers game audio slightly while speaking into the mic. */
+    fun setAudioDuckingEnabled(on: Boolean) {}
+    val audioDuckingEnabled: Boolean
+        get() = false
+
+    /** Soft blurred game background behind horizontal game boxes in 9:16 Short Lives (zero extra VRAM). */
+    fun setBlurredBackgroundEnabled(on: Boolean) {}
+    val blurredBackgroundEnabled: Boolean
+        get() = false
 
     /** Remembers the source for the next start and, if capture is running, hot-swaps it. */
     suspend fun switchVideoSource(source: com.tgk.studio.domain.streaming.VideoSourceKind): TgkResult<Unit> =
@@ -963,7 +976,8 @@ class OutputSessionManager(
     }
 
     private companion object {
-        const val DEFAULT_PACKET_QUEUE_CAPACITY = 90
+        // Keep queue tight (~1.5s at 30fps) so slow networks drop stale frames instead of building multi-second delay.
+        const val DEFAULT_PACKET_QUEUE_CAPACITY = 45
         const val BANDWIDTH_WINDOW_MS = 1_000L
         const val TELEMETRY_REFRESH_THROTTLE_MS = 500L
     }

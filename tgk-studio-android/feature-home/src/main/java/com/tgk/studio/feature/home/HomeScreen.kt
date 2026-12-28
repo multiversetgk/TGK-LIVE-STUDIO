@@ -207,7 +207,6 @@ fun HomeDashboardScreen(
                 QuickTile("Overlays", Icons.Outlined.Layers, Prism.PrismCyan, Modifier.weight(1f)) { onNavigate(TgkRoute.Overlays) }
                 QuickTile("Chat", Icons.Outlined.Forum, Prism.NeonLime, Modifier.weight(1f)) { onNavigate(TgkRoute.Chat) }
                 QuickTile("Multi", Icons.Outlined.Hub, Prism.NeonMint, Modifier.weight(1f)) { onNavigate(TgkRoute.Multistream) }
-                QuickTile("Videos", Icons.Outlined.Movie, Prism.SignalAmber, Modifier.weight(1f)) { onNavigate(TgkRoute.Recordings) }
             }
         }
 
@@ -278,7 +277,6 @@ fun HomeDashboardScreen(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Pichhli streams", style = MaterialTheme.typography.titleMedium, color = Prism.TextPrimary)
-                        TextButton(onClick = { onNavigate(TgkRoute.Recordings) }) { Text("Recordings", color = Prism.NeonLime) }
                     }
                     if (state.recentSessions.isEmpty()) {
                         Text(

@@ -331,33 +331,69 @@ internal fun LivePrepare(
                 }
                 val ram by viewModel.ramInfo.collectAsStateWithLifecycle()
                 val focusNote by viewModel.focusNote.collectAsStateWithLifecycle()
+                val shizuku by viewModel.shizukuState.collectAsStateWithLifecycle()
                 LaunchedEffect(Unit) {
                     while (true) {
                         viewModel.refreshRam()
-                        kotlinx.coroutines.delay(5_000L)
+                        viewModel.refreshShizuku()
+                        kotlinx.coroutines.delay(4_000L)
                     }
                 }
-                ram?.let { r ->
-                    val low = r.freeMb < 1800L
-                    val freeGb = String.format(java.util.Locale.US, "%.1f", r.freeMb / 1024.0)
-                    val totalGb = String.format(java.util.Locale.US, "%.1f", r.totalMb / 1024.0)
-                    PrepareCard(onClick = viewModel::cleanRamNow) {
+                val lowRam = (ram?.freeMb ?: 9999L) < 1800L
+                val freeGb = ram?.let { String.format(java.util.Locale.US, "%.1f", it.freeMb / 1024.0) } ?: "…"
+                val totalGb = ram?.let { String.format(java.util.Locale.US, "%.1f", it.totalMb / 1024.0) } ?: "…"
+                val shizukuLabel = when (shizuku) {
+                    ShizukuCleaner.State.READY -> TgkI18n.t("Shizuku ON", "Shizuku ON")
+                    ShizukuCleaner.State.NEED_PERMISSION -> TgkI18n.t("Allow Shizuku", "Shizuku allow")
+                    ShizukuCleaner.State.NOT_RUNNING -> TgkI18n.t("Setup Shizuku", "Shizuku chalu karo")
+                }
+                PrepareCard(
+                    onClick = when (shizuku) {
+                        ShizukuCleaner.State.READY -> viewModel::cleanRamNow
+                        ShizukuCleaner.State.NEED_PERMISSION -> viewModel::requestShizukuPermission
+                        ShizukuCleaner.State.NOT_RUNNING -> viewModel::cleanRamNow
+                    },
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                TgkI18n.t(
+                                    "RAM: $freeGb / $totalGb GB free",
+                                    "RAM: $freeGb / $totalGb GB free",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (lowRam) Color(0xFFFF6B6B) else Color.White,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                (if (lowRam) TgkI18n.t("Low RAM — tap to clear apps.", "RAM kam hai — tap karke apps band karo.")
+                                else TgkI18n.t("Tap to clear background apps.", "Tap karke background apps band karo.")) +
+                                    (focusNote?.let { " $it" } ?: ""),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFB8B8B8),
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
                         Text(
-                            TgkI18n.t(
-                                "Phone RAM: $freeGb GB free of $totalGb GB",
-                                "Phone RAM: $freeGb GB free (kul $totalGb GB)",
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (low) Color(0xFFFF6B6B) else Color.White,
-                        )
-                        Text(
-                            TgkI18n.t(
-                                if (low) "Low. Tap to clear other apps before you go live." else "Tap to clear other apps from the background.",
-                                if (low) "Kam hai. Tap karo, live se pehle baaki apps band honge." else "Tap karo: baaki apps background se band honge.",
-                            ) + (focusNote?.let { " $it" } ?: ""),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Prism.NeonLime,
+                            shizukuLabel,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
+                            color = if (shizuku == ShizukuCleaner.State.READY) Color.Black else Prism.NeonLime,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (shizuku == ShizukuCleaner.State.READY) Prism.NeonLime else Color(0xFF2F333C))
+                                .clickable {
+                                    when (shizuku) {
+                                        ShizukuCleaner.State.READY -> viewModel.cleanRamNow()
+                                        ShizukuCleaner.State.NEED_PERMISSION -> viewModel.requestShizukuPermission()
+                                        ShizukuCleaner.State.NOT_RUNNING -> viewModel.openShizukuApp()
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
                         )
                     }
                 }
@@ -691,10 +727,10 @@ private fun ChannelSettingsSheet(
         SheetRow(TgkI18n.t("Made for kids", "Bachon ke liye"), TgkI18n.t("Audience: tell YouTube if the live is for kids", "Audience: YouTube ko batao live bachon ke liye hai ya nahi")) {
             PrismToggleSwitch(checked = form.madeForKids, onCheckedChange = viewModel::setLiveMadeForKids)
         }
-        SheetRow("Enable DVR", TgkI18n.t("Viewers can rewind the live", "Viewers live ko peeche kar sakte hain")) {
+        SheetRow("Enable DVR", TgkI18n.t("Viewers can rewind (OFF = ultra-low ~2–5s delay)", "Viewers live peeche kar sakte hain (OFF = ultra-low ~2–5s delay)")) {
             PrismToggleSwitch(checked = form.dvr, onCheckedChange = viewModel::setLiveDvr)
         }
-        SheetRow(TgkI18n.t("Low-latency", "Low-latency"), TgkI18n.t("Chat feels faster, a little less stable", "Chat tez, thoda kam stable")) {
+        SheetRow(TgkI18n.t("Low-latency", "Low-latency"), TgkI18n.t("Faster chat & stream (turn DVR off for ultra-low)", "Tez stream & chat (ultra-low ke liye DVR band rakho)")) {
             PrismToggleSwitch(checked = form.lowLatency, onCheckedChange = viewModel::setLiveLowLatency)
         }
     }

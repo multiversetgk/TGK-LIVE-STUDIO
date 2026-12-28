@@ -53,9 +53,14 @@ object CrashLog {
                 else -> return // normal closes (user swipe, app update, ...) are not reported
             }
             val rssMb = info.rss / 1024
+            val lastFreeMb = prefs.getLong("last_free_mb", -1L)
+            val lastCapture = prefs.getString("last_capture_info", null)
+            val extra = if (lastFreeMb >= 0L || !lastCapture.isNullOrBlank()) {
+                "\nLast snapshot: freeRAM=${if (lastFreeMb >= 0L) "$lastFreeMb MB" else "?"} · ${lastCapture ?: "-"}"
+            } else ""
             val text = "Android ne bataya: $name\n" +
                 "Description: ${info.description ?: "-"}\n" +
-                "RAM jab band hua (RSS): ${rssMb} MB, importance: ${info.importance}\n" +
+                "RAM jab band hua (RSS): ${rssMb} MB, importance: ${info.importance}$extra\n" +
                 "Time: ${java.text.SimpleDateFormat("dd MMM HH:mm:ss", java.util.Locale.US).format(java.util.Date(info.timestamp))}"
             file.writeText(text)
         }

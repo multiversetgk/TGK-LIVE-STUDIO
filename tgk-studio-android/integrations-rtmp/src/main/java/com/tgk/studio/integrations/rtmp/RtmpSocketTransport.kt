@@ -440,6 +440,7 @@ class RtmpSocketTransport(
         return if (endpoint.useTls) {
             val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
             val sslSocket = factory.createSocket() as SSLSocket
+            sslSocket.tcpNoDelay = true
             sslSocket.soTimeout = readTimeoutMs
             sslSocket.sslParameters = sslSocket.sslParameters.apply {
                 serverNames = listOf(SNIHostName(endpoint.host))

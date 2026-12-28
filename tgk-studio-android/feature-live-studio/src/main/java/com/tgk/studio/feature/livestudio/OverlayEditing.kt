@@ -118,10 +118,11 @@ fun OverlayEditCanvas(
                         if (l.assetUri != null) {
                             android.graphics.BitmapFactory.decodeFile(l.assetUri, opts)
                         } else {
-                            val resId = context.resources.getIdentifier("tgk_logo", "raw", context.packageName)
-                            if (resId == 0) null else context.resources.openRawResource(resId).use {
-                                android.graphics.BitmapFactory.decodeStream(it, null, opts)
-                            }
+                            android.graphics.BitmapFactory.decodeResource(
+                                context.resources,
+                                com.tgk.studio.core.ui.R.drawable.tgk_logo,
+                                opts,
+                            )
                         }
                     }.getOrNull()
                 }
@@ -311,6 +312,9 @@ fun OverlayToolbar(
     modifier: Modifier = Modifier,
     showAddButtons: Boolean = true,
     onScreenFit: (fill: Boolean) -> Unit = {},
+    onScreenShortBig: () -> Unit = {},
+    /** True when editing the 9:16 portrait canvas (shows the Short Big 4:3 game box preset). */
+    portraitCanvas: Boolean = false,
     /** The app is set to a Portrait game but this is the 16:9 frame: offer one tap to go back to a Landscape game. */
     showLandscapeHint: Boolean = false,
     onGameLandscape: () -> Unit = {},
@@ -333,10 +337,13 @@ fun OverlayToolbar(
             if (showAddButtons) {
             PrismPillChip(label = "+ Text", selected = false, onClick = onAddText)
             PrismPillChip(label = "+ Image", selected = false, onClick = onAddImage)
-            PrismPillChip(label = "+ HTML", selected = false, onClick = onAddWeb)
+            PrismPillChip(label = "+ Web URL", selected = false, onClick = onAddWeb)
             }
             if (selected != null && selected.mediaType == OverlayMediaType.SCREEN) {
                 PrismPillChip(label = TgkI18n.t("Fit (whole game)", "Fit (poori game)"), selected = false, onClick = { onScreenFit(false) })
+                if (portraitCanvas) {
+                    PrismPillChip(label = TgkI18n.t("Short Big (banner fit)", "Short Big (badi game)"), selected = false, onClick = onScreenShortBig)
+                }
                 PrismPillChip(label = TgkI18n.t("Fill (crop to fill)", "Fill (bhar do)"), selected = false, onClick = { onScreenFit(true) })
                 PrismPillChip(label = TgkI18n.t("Center", "Beech me"), selected = false, onClick = onCenter)
                 if (showLandscapeHint) {
@@ -383,14 +390,25 @@ fun OverlayToolbar(
                 }
             }
             if (selected.mediaType == OverlayMediaType.WEB) {
+                val isHttpUrl = isValidOverlayUrl(selected.webSource)
                 OutlinedTextField(
                     value = selected.webSource,
-                    onValueChange = { v -> onUpdate(selected.id) { it.copy(webSource = v.take(MAX_WEB_SOURCE_CHARS)) } },
-                    label = { Text("URL ya HTML") },
-                    minLines = 2,
-                    maxLines = 6,
+                    onValueChange = { v -> onUpdate(selected.id) { it.copy(webSource = v.trim().take(MAX_WEB_SOURCE_CHARS)) } },
+                    label = { Text(TgkI18n.t("Overlay URL (https://...)", "Overlay link (https://...)")) },
+                    singleLine = true,
+                    isError = selected.webSource.isNotBlank() && !isHttpUrl,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (selected.webSource.isNotBlank() && !isHttpUrl) {
+                    Text(
+                        TgkI18n.t(
+                            "Only hosted http(s) links are supported now. Replace this old HTML overlay with an https:// link or delete it.",
+                            "Ab sirf hosted http(s) link chalta hai. Is purane HTML overlay ko https:// link se badlo ya delete karo.",
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 WebPreviewStatus.map[selected.id]?.let { status ->
                     Text(
                         status,
@@ -421,7 +439,7 @@ fun OverlayToolbar(
                     onUpdate(selected.id) { it.copy(heightPercent = v) }
                 }
                 Text(
-                    TgkI18n.t("The HTML overlay refreshes about once per second in the stream (for clock/alert/widget; not for video).", "HTML overlay stream me ~1 baar/second refresh hota hai (clock/alert/widget ke liye; video ke liye nahi)."),
+                    TgkI18n.t("The web overlay link refreshes about once per second in the stream (for clock/alert/widget; not for video).", "Web overlay link stream me ~1 baar/second refresh hota hai (clock/alert/widget ke liye; video ke liye nahi)."),
                     style = MaterialTheme.typography.labelSmall,
                     color = TgkPalette.TextSecondary,
                 )
@@ -445,56 +463,7 @@ fun OverlayToolbar(
     }
 }
 
-private data class WebTemplate(val label: String, val html: String, val w: Float, val h: Float)
-
-private const val CARD_CSS = "margin:0;display:flex;align-items:center;justify-content:center;height:100vh;background:transparent;font-family:sans-serif;"
-private const val DEFAULT_ACCENT = "#00E5FF"
-
-/** Colour choices shown in the template dialog (name, CSS hex). */
-private val accentChoices = listOf(
-    "Cyan" to DEFAULT_ACCENT,
-    "Green" to "#00E676",
-    "Pink" to "#FF4081",
-    "Yellow" to "#FFD600",
-    "Orange" to "#FF9100",
-    "White" to "#FFFFFF",
-)
-
-private fun badge(accent: String) =
-    "padding:6px 22px;border-radius:14px;background:rgba(11,14,20,.78);border:2px solid $accent;color:$accent;font-weight:700;"
-
-private fun webTemplates(accent: String): List<WebTemplate> {
-    val b = badge(accent)
-    // The banner keeps its classic red unless the streamer picked another colour.
-    val banner = if (accent == DEFAULT_ACCENT) "background:rgba(220,30,30,.85);color:#fff;border-color:#fff" else "background:$accent;color:#0B0E14;border-color:#0B0E14"
-    return listOf(
-        WebTemplate(
-            "Clock (time)",
-            "<html><body style=\"$CARD_CSS\"><div id=c style=\"$b;font-size:15vh\"></div>" +
-                "<script>function t(){c.textContent=new Date().toLocaleTimeString()}t();setInterval(t,1000)</script></body></html>",
-            20f, 12f,
-        ),
-        WebTemplate(
-            "Stream timer",
-            "<html><body style=\"$CARD_CSS\"><div id=c style=\"$b;font-size:15vh\"></div>" +
-                "<script>var s=Date.now();function t(){var d=Math.floor((Date.now()-s)/1000),h=Math.floor(d/3600),m=Math.floor(d%3600/60),x=d%60;" +
-                "c.textContent=('0'+h).slice(-2)+':'+('0'+m).slice(-2)+':'+('0'+x).slice(-2)}t();setInterval(t,1000)</script></body></html>",
-            20f, 12f,
-        ),
-        WebTemplate(
-            "Subscribe banner",
-            "<html><body style=\"$CARD_CSS\"><div style=\"$b;font-size:30vh;$banner\">LIVE NOW - Like + Subscribe!</div></body></html>",
-            50f, 10f,
-        ),
-        WebTemplate(
-            TgkI18n.t("Custom (your own URL/HTML)", "Custom (apna URL/HTML)"),
-            "<html><body style=\"$CARD_CSS\"><div style=\"$b;font-size:16vh\">Apna HTML yahan</div></body></html>",
-            30f, 14f,
-        ),
-    )
-}
-
-/** Pick an HTML widget template, or paste your own URL/HTML after adding (edit field under the preview). */
+/** Adds a hosted URL ("browser source") overlay using an http(s) link only. */
 @Composable
 fun WebOverlayDialog(
     onAdd: (title: String, source: String, widthPercent: Float, heightPercent: Float) -> Unit,
@@ -502,76 +471,53 @@ fun WebOverlayDialog(
 ) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(TgkI18n.t("Add HTML overlay", "HTML overlay add karo")) },
+        title = { Text(TgkI18n.t("Add Web overlay link", "Web overlay link add karo")) },
         text = {
-            var accent by remember { mutableStateOf(DEFAULT_ACCENT) }
-            var own by remember { mutableStateOf("") }
-            var fileNotice by remember { mutableStateOf<String?>(null) }
-            val context = androidx.compose.ui.platform.LocalContext.current
-            val scope = androidx.compose.runtime.rememberCoroutineScope()
-            // Pick an .html file from the phone: its text becomes the overlay's HTML (same as pasted code).
-            val picker = androidx.activity.compose.rememberLauncherForActivityResult(
-                androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
-            ) { uri ->
-                if (uri != null) scope.launch {
-                    val loaded = withContext(Dispatchers.IO) { readHtmlFile(context, uri) }
-                    if (loaded == null) {
-                        fileNotice = TgkI18n.t("Could not read this file.", "Ye file padh nahi paya.")
-                    } else if (loaded.second.length >= MAX_WEB_SOURCE_CHARS) {
-                        fileNotice = TgkI18n.t("This file is too big (max about 200 KB).", "Ye file bahut badi hai (max lagbhag 200 KB).")
-                    } else {
-                        onAdd(loaded.first, loaded.second, 100f, 100f)
-                    }
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(
-                    onClick = { picker.launch(arrayOf("text/html", "application/xhtml+xml", "text/plain", "*/*")) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(TgkI18n.t("Load HTML file from phone", "Phone se HTML file load karo")) }
-                fileNotice?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
+            var title by remember { mutableStateOf("") }
+            var url by remember { mutableStateOf("") }
+            val trimmed = url.trim()
+            val valid = isValidOverlayUrl(trimmed)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     TgkI18n.t(
-                        "Works best with a single file: put CSS, JS and images inside it, or use https links.",
-                        "Ek hi file best chalti hai: CSS, JS aur images file ke andar rakho, ya https link use karo.",
+                        "Paste a hosted overlay link (https://...). Raw HTML code and local HTML files were removed to keep the app light.",
+                        "Apna hosted overlay link (https://...) paste karo. App halka rakhne ke liye HTML code aur local HTML file hata diye gaye hain.",
                     ),
                     style = MaterialTheme.typography.labelSmall,
                 )
                 OutlinedTextField(
-                    value = own,
-                    onValueChange = { own = it.take(MAX_WEB_SOURCE_CHARS) },
-                    label = { Text(TgkI18n.t("Your own URL or HTML", "Apna URL ya HTML")) },
-                    minLines = 2,
-                    maxLines = 4,
+                    value = title,
+                    onValueChange = { title = it.take(42) },
+                    label = { Text(TgkI18n.t("Name (optional)", "Naam (optional)")) },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it.take(MAX_WEB_SOURCE_CHARS) },
+                    label = { Text(TgkI18n.t("Overlay URL (https://...)", "Overlay link (https://...)")) },
+                    singleLine = true,
+                    isError = trimmed.isNotEmpty() && !valid,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (trimmed.isNotEmpty() && !valid) {
+                    Text(
+                        TgkI18n.t("Link must start with https:// or http://", "Link https:// ya http:// se shuru hona chahiye"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                val label = title.trim().ifBlank { TgkI18n.t("Web overlay", "Web overlay") }
                 OutlinedButton(
-                    onClick = { onAdd(TgkI18n.t("My widget", "Mera widget"), own.trim(), 100f, 28f) },
-                    enabled = own.isNotBlank(),
+                    onClick = { onAdd(label, trimmed, 100f, 100f) },
+                    enabled = valid,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(TgkI18n.t("Add my overlay (full width)", "Mera overlay lagao (poori width)")) }
-                Text(
-                    TgkI18n.t("Or choose a ready template; you can change the URL/HTML later in the layer.", "Ya ready template chuno; URL/HTML baad me layer me badal sakte ho."),
-                    style = MaterialTheme.typography.labelSmall,
-                )
-                Text(TgkI18n.t("Choose colour", "Rang chuno"), style = MaterialTheme.typography.labelSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    accentChoices.forEach { (name, hex) ->
-                        val chosen = hex == accent
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color(android.graphics.Color.parseColor(hex)))
-                                .border(if (chosen) 3.dp else 1.dp, if (chosen) Color.White else Color.Gray, CircleShape)
-                                .clickable { accent = hex }
-                                .semantics { contentDescription = name },
-                        )
-                    }
-                }
-                webTemplates(accent).forEach { t ->
-                    OutlinedButton(onClick = { onAdd(t.label, t.html, t.w, t.h) }, modifier = Modifier.fillMaxWidth()) { Text(t.label) }
-                }
+                ) { Text(TgkI18n.t("Add full screen (100%)", "Poori screen par lagao (100%)")) }
+                OutlinedButton(
+                    onClick = { onAdd(label, trimmed, 100f, 28f) },
+                    enabled = valid,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(TgkI18n.t("Add as top banner", "Upar banner ki tarah lagao")) }
             }
         },
         confirmButton = {},
@@ -579,24 +525,11 @@ fun WebOverlayDialog(
     )
 }
 
+/** Longest URL a web overlay keeps. */
+const val MAX_WEB_SOURCE_CHARS = 4_096
 
-/** Longest URL/HTML source a web overlay keeps (about 200 KB of text). */
-const val MAX_WEB_SOURCE_CHARS = 200_000
-
-/** Reads a picked HTML file as (display name without extension, text); null if unreadable. Longer files come back at the limit. */
-private fun readHtmlFile(context: android.content.Context, uri: android.net.Uri): Pair<String, String>? = runCatching {
-    val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-        if (c.moveToFirst()) c.getString(0) else null
-    }?.substringBeforeLast('.')?.ifBlank { null } ?: "HTML widget"
-    val text = context.contentResolver.openInputStream(uri)?.use { input ->
-        val buf = ByteArray(MAX_WEB_SOURCE_CHARS * 2 + 1)
-        var n = 0
-        while (n < buf.size) {
-            val r = input.read(buf, n, buf.size - n)
-            if (r < 0) break
-            n += r
-        }
-        String(buf, 0, n, Charsets.UTF_8)
-    } ?: return@runCatching null
-    name to text.removePrefix("\uFEFF")
-}.getOrNull()
+/** True when [source] is an http(s) overlay link (raw HTML code is no longer supported). */
+fun isValidOverlayUrl(source: String): Boolean {
+    val s = source.trim()
+    return s.startsWith("https://", ignoreCase = true) || s.startsWith("http://", ignoreCase = true)
+}

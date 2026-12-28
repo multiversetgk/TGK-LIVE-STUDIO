@@ -32,6 +32,9 @@ tink = "1.16.0"
 
 # Networking & OAuth (PKCE — zero client secrets in APK)
 okhttp = "4.12.0"
+
+# Optional "strong clean" (force-stops other apps) through the Shizuku app
+shizuku = "13.1.5"
 retrofit = "2.11.0"
 appauth = "0.11.1"
 
@@ -108,6 +111,8 @@ google-tink-android = { group = "com.google.crypto.tink", name = "tink-android",
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 okhttp-logging = { group = "com.squareup.okhttp3", name = "logging-interceptor", version.ref = "okhttp" }
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }
+shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
+shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
 retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = "retrofit" }
 retrofit-kotlinx-serialization = { group = "com.squareup.retrofit2", name = "converter-kotlinx-serialization", version.ref = "retrofit" }
 appauth = { group = "net.openid", name = "appauth", version.ref = "appauth" }

@@ -67,7 +67,7 @@ data class LiveStudioControlsState(
     val resolution: OutputResolution = OutputResolution.HD_720P_LANDSCAPE,
     val fps: Int = 30,
     val bitrateKbps: Int = 4500,
-    val isLocalRecordingActive: Boolean = false,
+    val isMasterCaptureRunning: Boolean = false,
     val statusNotice: String? = null,
     /** Game (installed app) the user wants to stream when capturing the screen. */
     val selectedGame: GameInfo? = null,
@@ -90,7 +90,7 @@ data class LiveStudioControlsState(
     val chatOnVideo: Boolean = false,
     /** The game on the screen is a portrait game (phone held upright). */
     val gamePortrait: Boolean = false,
-    /** Marker times (ms since this live/recording started). */
+    /** Marker times (ms since this live started). */
     val markersMs: List<Long> = emptyList(),
 )
 
@@ -128,7 +128,7 @@ enum class QualityPreset(val label: String, val shortHeight: Int, val fps: Int, 
     val hint: String get() = TgkI18n.t(hintEn, hintHi)
 }
 
-enum class GamePendingAction { START_STREAM, START_RECORDING, START_ACCOUNT_LIVE }
+enum class GamePendingAction { START_STREAM, START_ACCOUNT_LIVE }
 
 data class LiveStudioUiState(
     val controls: LiveStudioControlsState = LiveStudioControlsState(),
@@ -144,26 +144,12 @@ data class LiveStudioUiState(
     val localRecordingIds: Set<String>
         get() = multiOutput.destinations.filter { it.adapterKey == RecordingPaths.ADAPTER_KEY }.map { it.id }.toSet()
 
-    /** Real state of the local MP4 output (not a UI flag). */
-    val isRecording: Boolean
-        get() = localRecordingIds.any {
-            when (multiOutput.statuses[it]) {
-                is OutputConnectionStatus.Live,
-                is OutputConnectionStatus.Starting,
-                is OutputConnectionStatus.Connecting -> true
-                else -> false
-            }
-        }
-
-    val recordingBytes: Long
-        get() = localRecordingIds.sumOf { multiOutput.telemetry[it]?.totalBytesSent ?: 0L }
-
-    /** Live network outputs only; a local MP4 recording is not a "stream". */
+    /** Live network outputs only. */
     val liveStreamOutputCount: Int
         get() = multiOutput.statuses.filter { (id, st) -> id !in localRecordingIds && st is OutputConnectionStatus.Live }.size
 
     val isMasterRunning: Boolean
-        get() = multiOutput.isMasterCaptureActive
+        get() = multiOutput.isMasterCaptureActive || controls.isMasterCaptureRunning
 
     val streamHealth: List<StreamHealthLine>
         get() = multiOutput.destinations
@@ -214,7 +200,6 @@ class LiveStudioViewModel @Inject constructor(
     private val overlayService: StudioOverlayService,
     private val broadcastPrepService: BroadcastPreparationService,
     private val masterCapture: MasterCaptureController,
-    private val localRecording: LocalRecordingController,
     private val accountLive: AccountLiveController,
     private val encoderPreflight: com.tgk.studio.domain.multioutput.ConcurrentEncoderPreflightProbe,
     private val interactionManager: com.tgk.studio.domain.interaction.VtuberAndInteractionManager,
@@ -251,11 +236,77 @@ class LiveStudioViewModel @Inject constructor(
         val parts = raw?.split("|") ?: return null
         val apps = parts.getOrNull(0)?.toIntOrNull() ?: return null
         val mb = parts.getOrNull(1)?.toLongOrNull() ?: return null
-        return TgkI18n.t(
+        val strong = parts.getOrNull(2) == "1"
+        return if (strong) TgkI18n.t(
+            "Last time: $apps apps force-stopped, about $mb MB freed.",
+            "Pichhli baar: $apps apps force-stop kiye, lagbhag $mb MB RAM free hui.",
+        ) else TgkI18n.t(
             "Last time: $apps apps cleared, about $mb MB freed.",
             "Pichhli baar: $apps apps band kiye, lagbhag $mb MB RAM free hui.",
         )
     }
+
+    private val _shizuku = MutableStateFlow(ShizukuCleaner.state())
+
+    /** Strong clean (Shizuku helper app): NOT_RUNNING, NEED_PERMISSION or READY. Re-read every few seconds by the Go Live page. */
+    val shizukuState: kotlinx.coroutines.flow.StateFlow<ShizukuCleaner.State> = _shizuku
+
+    fun refreshShizuku() {
+        _shizuku.value = ShizukuCleaner.state()
+    }
+
+    fun requestShizukuPermission() {
+        ShizukuCleaner.requestPermission()
+    }
+
+    /** Opens the Shizuku helper app (installed) or its download page (not installed). */
+    fun openShizukuApp() {
+        val pm = appContext.packageManager
+        val launch = pm.getLaunchIntentForPackage(ShizukuCleaner.SHIZUKU_PACKAGE)
+        val intent = launch ?: android.content.Intent(
+            android.content.Intent.ACTION_VIEW,
+            android.net.Uri.parse("https://shizuku.rikka.app/download/"),
+        )
+        runCatching { appContext.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    /**
+     * Before the live starts: clear other apps one more time and look at the RAM that is really left. If it is still
+     * low, THIS live goes out in a lighter size (the saved preset is not changed), because a 1080p portrait stream
+     * needs a lot of RAM for its video buffers and Android closes the app first when the game takes the rest.
+     */
+    private suspend fun ramGuardBeforeLive(c: LiveStudioControlsState): RamGuardChoice {
+        val keep = setOfNotNull(c.selectedGame?.packageName, gamePrefs.getString("last_game_pkg", null))
+        if (_focusMode.value) {
+            runCatching { FocusBooster.boost(appContext, keep) }
+            _focusNote.value = focusNoteText(FocusBooster.lastNote(appContext))
+        }
+        refreshRam()
+        val free = _ramInfo.value?.freeMb ?: return RamGuardChoice(c.resolution.width, c.resolution.height, c.fps, c.bitrateKbps, null)
+        val shortSide = minOf(c.resolution.width, c.resolution.height)
+        val longSide = maxOf(c.resolution.width, c.resolution.height)
+        // The streamer chose the quality (1080p30 for RE6): never shrink the picture behind their back. Only 60 fps is
+        // capped to 30 when RAM is very low (the picture size stays), and a warning tells them what to do.
+        return when {
+            free < 1500L && c.fps > 30 -> RamGuardChoice(
+                longSide, shortSide, 30, c.bitrateKbps,
+                TgkI18n.t(
+                    "Phone RAM is very low ($free MB free): fps set to 30. Close other apps or turn on Strong clean.",
+                    "Phone ki RAM bahut kam hai ($free MB free): fps 30 kiya. Baaki apps band karo ya Strong clean on karo.",
+                ),
+            )
+            free < 1500L -> RamGuardChoice(
+                longSide, shortSide, c.fps, c.bitrateKbps,
+                TgkI18n.t(
+                    "Phone RAM is low ($free MB free): quality kept. Close other apps or turn on Strong clean.",
+                    "Phone ki RAM kam hai ($free MB free): quality wahi rakhi. Baaki apps band karo ya Strong clean on karo.",
+                ),
+            )
+            else -> RamGuardChoice(longSide, shortSide, c.fps, c.bitrateKbps, null)
+        }
+    }
+
+    private class RamGuardChoice(val width: Int, val height: Int, val fps: Int, val bitrateKbps: Int, val notice: String?)
 
     data class RamInfo(val freeMb: Long, val totalMb: Long)
 
@@ -335,7 +386,6 @@ class LiveStudioViewModel @Inject constructor(
     private fun resumePending(p: GamePendingAction?) {
         when (p) {
             GamePendingAction.START_STREAM -> toggleStreaming()
-            GamePendingAction.START_RECORDING -> toggleLocalRecording()
             GamePendingAction.START_ACCOUNT_LIVE -> goLiveWithAccounts()
             null -> Unit
         }
@@ -427,9 +477,14 @@ class LiveStudioViewModel @Inject constructor(
             markerRecorder.markers.collect { list -> controls.update { it.copy(markersMs = list) } }
         }
         viewModelScope.launch {
+            masterCapture.isRunningFlow.collect { running ->
+                controls.update { it.copy(isMasterCaptureRunning = running) }
+            }
+        }
+        viewModelScope.launch {
             kotlinx.coroutines.yield()
             var wasActive = false
-            uiState.map { it.isStreamingLive || it.isRecording }.distinctUntilChanged().collect { active ->
+            uiState.map { it.isStreamingLive }.distinctUntilChanged().collect { active ->
                 if (active && !wasActive) {
                     markerRecorder.begin()
                 } else if (!active && wasActive) {
@@ -441,6 +496,8 @@ class LiveStudioViewModel @Inject constructor(
         startHealthSampler()
         startChatOverlayFeed()
         masterCapture.setVoicePreset(gamePrefs.getString("voice_preset", "CLEAR") ?: "CLEAR")
+        masterCapture.setBlurredBackgroundEnabled(gamePrefs.getBoolean("blur_bg_9_16", false))
+        masterCapture.setAudioDuckingEnabled(gamePrefs.getBoolean("audio_ducking", false))
         if (gamePrefs.getBoolean("game_portrait", false)) {
             controls.update { it.copy(gamePortrait = true) }
             masterCapture.setMasterPortrait(true)
@@ -545,7 +602,7 @@ class LiveStudioViewModel @Inject constructor(
     fun selectLauncherSource(source: VideoSourceKind) {
         viewModelScope.launch {
             val st = uiState.value
-            if (source == VideoSourceKind.SCREEN_CAPTURE && st.isMasterRunning && !st.isStreamingLive && !st.isRecording) {
+            if (source == VideoSourceKind.SCREEN_CAPTURE && st.isMasterRunning && !st.isStreamingLive) {
                 previewController.stopPreviewCapture()
             }
             selectVideoSource(source)
@@ -600,11 +657,20 @@ class LiveStudioViewModel @Inject constructor(
             else -> if (portrait) OutputResolution.FHD_1080P_PORTRAIT else OutputResolution.FHD_1080P_LANDSCAPE
         }
         controls.update { it.copy(resolution = resolution, fps = preset.fps, bitrateKbps = preset.bitrateKbps) }
+        // Size the master capture to the chosen quality (saves huge RAM & GPU on 540p/720p vs always allocating 1080p).
+        masterCapture.setMasterSizeHint(
+            maxOf(resolution.width, resolution.height),
+            minOf(resolution.width, resolution.height),
+        )
         applyProfileToOutputs()
     }
 
     fun selectResolution(resolution: OutputResolution) {
         controls.update { it.copy(resolution = resolution) }
+        masterCapture.setMasterSizeHint(
+            maxOf(resolution.width, resolution.height),
+            minOf(resolution.width, resolution.height),
+        )
         applyProfileToOutputs()
     }
 
@@ -660,6 +726,28 @@ class LiveStudioViewModel @Inject constructor(
         masterCapture.setVoicePreset(name)
     }
 
+    private val _audioDucking = kotlinx.coroutines.flow.MutableStateFlow(gamePrefs.getBoolean("audio_ducking", false))
+
+    /** Smart Audio Ducking (-8 dB game audio while speaking into mic). */
+    val audioDucking: kotlinx.coroutines.flow.StateFlow<Boolean> = _audioDucking
+
+    fun setAudioDucking(on: Boolean) {
+        _audioDucking.value = on
+        gamePrefs.edit().putBoolean("audio_ducking", on).apply()
+        masterCapture.setAudioDuckingEnabled(on)
+    }
+
+    private val _blurBgEnabled = kotlinx.coroutines.flow.MutableStateFlow(gamePrefs.getBoolean("blur_bg_9_16", false))
+
+    /** Soft blurred game background behind horizontal game boxes in 9:16 Short Lives. */
+    val blurBgEnabled: kotlinx.coroutines.flow.StateFlow<Boolean> = _blurBgEnabled
+
+    fun setBlurBg(on: Boolean) {
+        _blurBgEnabled.value = on
+        gamePrefs.edit().putBoolean("blur_bg_9_16", on).apply()
+        masterCapture.setBlurredBackgroundEnabled(on)
+    }
+
     fun setMicVolume(volumePercent: Int) {
         audioMixerEngine.setBusVolume(AudioStudioState.BUS_MICROPHONE, volumePercent)
         masterCapture.setMicVolumePercent(volumePercent)
@@ -697,8 +785,8 @@ class LiveStudioViewModel @Inject constructor(
 
     fun addMarker() {
         val s = uiState.value
-        if (!(s.isStreamingLive || s.isRecording)) {
-            controls.update { it.copy(statusNotice = TgkI18n.t("Markers work while live or recording.", "Marker live ya recording ke dauran lagta hai.")) }
+        if (!s.isStreamingLive) {
+            controls.update { it.copy(statusNotice = TgkI18n.t("Markers work while live.", "Marker live ke dauran lagta hai.")) }
             return
         }
         val elapsed = markerRecorder.add()
@@ -781,31 +869,12 @@ class LiveStudioViewModel @Inject constructor(
         }
     }
 
-    /** Real local MP4 recording: starts/stops the "Local MP4" output of the shared encoder (works without streaming). */
-    fun toggleLocalRecording() {
-        viewModelScope.launch {
-            if (uiState.value.isRecording) {
-                localRecording.stop()
-                controls.update { it.copy(statusNotice = "Recording save ho gayi. MEDIA tab me dekho.") }
-                return@launch
-            }
-            if (needsGamePick()) {
-                openGamePicker(GamePendingAction.START_RECORDING)
-                return@launch
-            }
-            when (val res = localRecording.start()) {
-                is TgkResult.Failure -> controls.update { it.copy(statusNotice = res.error.userMessage) }
-                is TgkResult.Success -> {
-                    controls.update { it.copy(statusNotice = TgkI18n.t("Recording started. Files will be in the MEDIA tab.", "Recording shuru. Files MEDIA tab me milengi.")) }
-                    launchSelectedGame()
-                }
-            }
-        }
-    }
-
     // ---- Real preview ----
     fun startPreview() {
         viewModelScope.launch {
+            val guard = ramGuardBeforeLive(controls.value)
+            guard.notice?.let { msg -> controls.update { it.copy(statusNotice = msg) } }
+            masterCapture.setMasterSizeHint(maxOf(guard.width, guard.height), minOf(guard.width, guard.height))
             val res = previewController.startPreviewCapture()
             if (res is TgkResult.Failure) controls.update { it.copy(statusNotice = res.error.userMessage) }
         }
@@ -814,6 +883,9 @@ class LiveStudioViewModel @Inject constructor(
     /** Pre-live check: starts the capture, then opens the chosen game; the floating panel's eye shows what viewers will get. */
     fun startGamePreview() {
         viewModelScope.launch {
+            val guard = ramGuardBeforeLive(controls.value)
+            guard.notice?.let { msg -> controls.update { it.copy(statusNotice = msg) } }
+            masterCapture.setMasterSizeHint(maxOf(guard.width, guard.height), minOf(guard.width, guard.height))
             val res = previewController.startPreviewCapture()
             if (res is TgkResult.Failure) controls.update { it.copy(statusNotice = res.error.userMessage) } else launchSelectedGame()
         }
@@ -1101,13 +1173,17 @@ class LiveStudioViewModel @Inject constructor(
                     controls.update { it.copy(statusNotice = dualNotice) }
                 }
             }
-            // Capture permissions first, so we never create an empty broadcast on YouTube/Facebook for nothing.
+            // RAM guard & Shizuku Focus clean FIRST so masterCapture allocates the lighter size right from frame 1!
+            val c = controls.value
+            val guard = ramGuardBeforeLive(c)
+            guard.notice?.let { n -> controls.update { it.copy(statusNotice = n) } }
+            masterCapture.setMasterSizeHint(maxOf(guard.width, guard.height), minOf(guard.width, guard.height))
+            // Capture permissions next, so we never create an empty broadcast on YouTube/Facebook for nothing.
             val capture = masterCapture.ensureStarted()
             if (capture is TgkResult.Failure) {
                 controls.update { it.copy(statusNotice = capture.error.userMessage) }
                 return@launch
             }
-            val c = controls.value
             val res = accountLive.start(
                 selected = chosen,
                 title = form.title,
@@ -1120,15 +1196,15 @@ class LiveStudioViewModel @Inject constructor(
                 madeForKids = form.madeForKids,
                 lowLatency = form.lowLatency,
                 enableDvr = form.dvr,
-                width = maxOf(c.resolution.width, c.resolution.height),
-                height = minOf(c.resolution.width, c.resolution.height),
-                fps = c.fps,
-                bitrateKbps = c.bitrateKbps,
+                width = guard.width,
+                height = guard.height,
+                fps = guard.fps,
+                bitrateKbps = guard.bitrateKbps,
             )
             when (res) {
                 is TgkResult.Failure -> controls.update { it.copy(statusNotice = res.error.userMessage) }
                 is TgkResult.Success -> {
-                    controls.update { it.copy(statusNotice = dualNotice) }
+                    controls.update { it.copy(statusNotice = guard.notice ?: dualNotice) }
                     launchSelectedGame()
                 }
             }
@@ -1409,7 +1485,42 @@ class LiveStudioViewModel @Inject constructor(
     fun fitScreenLayer(fill: Boolean) {
         val portrait = overlayService.editingCanvas.value == com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT
         val (w, h) = screenBox(frameAspect = if (portrait) 9f / 16f else 16f / 9f, fill = fill)
-        overlayService.updateLayer(com.tgk.studio.domain.studio.SCREEN_LAYER_ID) { it.withScreenBox(w, h) }
+        overlayService.updateLayer(com.tgk.studio.domain.studio.SCREEN_LAYER_ID) { it.withScreenBox(w, h).copy(visible = true) }
+    }
+
+    /** Big centered game box for 9:16 Short Lives (fits cleanly between top and bottom TGK banners). */
+    fun fitScreenShortBig() {
+        overlayService.updateLayer(com.tgk.studio.domain.studio.SCREEN_LAYER_ID) {
+            it.copy(
+                widthPercent = 100f,
+                heightPercent = 42f,
+                scale = 1f,
+                rotationDegrees = 0f,
+                positionXPercent = 0f,
+                positionYPercent = 29f,
+                visible = true,
+            )
+        }
+    }
+
+    /** 1-tap 9:16 template: large centered game box with blurred background (room for TGK banners). */
+    fun applyShortTemplateRetro() {
+        overlayService.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT)
+        fitScreenShortBig()
+        setBlurBg(true)
+    }
+
+    /** 1-tap 9:16 template: entire uncropped game centered over soft blurred background. */
+    fun applyShortTemplateCleanFit() {
+        overlayService.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT)
+        fitScreenLayer(fill = false)
+        setBlurBg(true)
+    }
+
+    /** 1-tap 9:16 template: cropped full-screen 9:16 fill. */
+    fun applyShortTemplateFullFill() {
+        overlayService.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT)
+        fitScreenLayer(fill = true)
     }
 
     private fun contentAspect(): Float = masterCapture.captureAspect.let { if (controls.value.gamePortrait) 1f / it else it }
@@ -1447,15 +1558,6 @@ class LiveStudioViewModel @Inject constructor(
         val (lw, lh) = screenBox(16f / 9f, fill = false)
         val (pw, ph) = screenBox(9f / 16f, fill = false)
         overlayService.updateScreenLayers({ it.withScreenBox(lw, lh) }, { it.withScreenBox(pw, ph) })
-        val s = uiState.value
-        if (s.isMasterRunning && !s.isStreamingLive && !s.isRecording) {
-            // Preview only: restart it so the capture gets the new size.
-            viewModelScope.launch {
-                previewController.stopPreviewCapture()
-                kotlinx.coroutines.delay(400)
-                previewController.startPreviewCapture()
-            }
-        }
     }
 
     fun moveOverlayOrder(id: String, delta: Int) {
@@ -1480,15 +1582,20 @@ class LiveStudioViewModel @Inject constructor(
         controls.value.selectedOverlayId?.let { overlayService.moveLayerOrder(it, delta) }
     }
 
-    /** Adds an HTML/URL "browser source" overlay. [source] is an http(s) URL or raw HTML; size is % of the frame. */
+    /** Adds a hosted URL "browser source" overlay. [source] must be an http(s) URL; size is % of the frame. */
     fun addWebOverlay(title: String, source: String, widthPercent: Float, heightPercent: Float) {
+        val url = source.trim()
+        if (!isValidOverlayUrl(url)) {
+            controls.update { it.copy(statusNotice = TgkI18n.t("Enter a valid https:// or http:// overlay link.", "Sahi https:// ya http:// overlay link daalo.")) }
+            return
+        }
         val id = "ov-${UUID.randomUUID().toString().substring(0, 6)}"
         overlayService.addLayer(
             OverlayLayerModel(
                 id = id,
                 title = title.take(42).ifBlank { "Web overlay" },
                 mediaType = com.tgk.studio.domain.studio.OverlayMediaType.WEB,
-                webSource = source.take(MAX_WEB_SOURCE_CHARS),
+                webSource = url.take(MAX_WEB_SOURCE_CHARS),
                 positionXPercent = if (widthPercent >= 99f) 0f else 4f,
                 positionYPercent = 4f,
                 widthPercent = widthPercent,

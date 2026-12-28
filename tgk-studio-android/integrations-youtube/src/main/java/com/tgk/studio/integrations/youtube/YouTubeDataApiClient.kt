@@ -127,7 +127,15 @@ class YouTubeDataApiClient @Inject constructor(
                 "contentDetails",
                 JSONObject().apply {
                     put("enableDvr", request.enableDvr)
-                    put("latencyPreference", if (request.lowLatency) "low" else "normal")
+                    // YouTube allows "ultraLow" (~2-5s) only when DVR is disabled; with DVR on, use "low".
+                    put(
+                        "latencyPreference",
+                        when {
+                            request.lowLatency && !request.enableDvr -> "ultraLow"
+                            request.lowLatency -> "low"
+                            else -> "normal"
+                        },
+                    )
                     put("enableAutoStart", false)
                     put("enableAutoStop", false)
                     // No "test preview" step: the broadcast can go straight from ready to LIVE (faster, fewer failure points).

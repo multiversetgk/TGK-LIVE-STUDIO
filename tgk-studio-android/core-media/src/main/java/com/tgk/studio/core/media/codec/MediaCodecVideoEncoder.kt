@@ -67,22 +67,15 @@ class MediaCodecVideoEncoder(
 
         return try {
             val mediaCodec = MediaCodec.createByCodecName(reservation.capability.codecName)
-            val format = MediaFormat.createVideoFormat(
-                reservation.capability.mimeType,
-                request.width,
-                request.height,
-            ).apply {
-                setInteger(
-                    MediaFormat.KEY_COLOR_FORMAT,
-                    MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface,
-                )
-                setInteger(MediaFormat.KEY_BIT_RATE, request.bitrateBps)
-                setInteger(MediaFormat.KEY_FRAME_RATE, request.fps)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, request.keyframeIntervalSeconds)
-                setInteger(
-                    MediaFormat.KEY_BITRATE_MODE,
-                    MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR,
-                )
+            val format = createBaseFormat(reservation.capability.mimeType, request)
+            val lowLatencyFormat = createBaseFormat(reservation.capability.mimeType, request).apply {
+                setInteger(MediaFormat.KEY_PRIORITY, 0) // 0 = realtime priority
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    setInteger(MediaFormat.KEY_LATENCY, 0)
+                }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
+                }
             }
 
             val thread = HandlerThread("TgkVideoEncoderCb").apply { start() }
@@ -147,7 +140,12 @@ class MediaCodecVideoEncoder(
                 Handler(thread.looper),
             )
 
-            mediaCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            try {
+                mediaCodec.configure(lowLatencyFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            } catch (_: Exception) {
+                // Some older hardware codecs reject optional latency/B-frame keys; fall back to baseline format.
+                mediaCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            }
             val surface = mediaCodec.createInputSurface()
             mediaCodec.start()
 
@@ -195,6 +193,21 @@ class MediaCodecVideoEncoder(
         }
         runCatching { codec?.setParameters(params) }
     }
+
+    private fun createBaseFormat(mimeType: String, request: VideoEncodeRequest): MediaFormat =
+        MediaFormat.createVideoFormat(mimeType, request.width, request.height).apply {
+            setInteger(
+                MediaFormat.KEY_COLOR_FORMAT,
+                MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface,
+            )
+            setInteger(MediaFormat.KEY_BIT_RATE, request.bitrateBps)
+            setInteger(MediaFormat.KEY_FRAME_RATE, request.fps)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, request.keyframeIntervalSeconds)
+            setInteger(
+                MediaFormat.KEY_BITRATE_MODE,
+                MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR,
+            )
+        }
 
     fun stopAndRelease() {
         running.set(false)

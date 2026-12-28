@@ -44,22 +44,20 @@ import com.tgk.studio.feature.livestudio.navigation.streamSetupScreen
 import com.tgk.studio.feature.livestudio.navigation.streamEndedScreen
 import com.tgk.studio.feature.multistream.navigation.multistreamScreen
 import com.tgk.studio.feature.overlays.navigation.overlaysScreen
-import com.tgk.studio.feature.recordings.navigation.recordingsScreen
 import com.tgk.studio.feature.scenes.navigation.scenesScreen
 import com.tgk.studio.feature.settings.navigation.settingsScreen
 import com.tgk.studio.feature.video.navigation.videoScreen
 
 /**
- * Primary 5-tab TGK STUDIO navigation architecture:
- * HOME | LIVE | STUDIO | MEDIA | PROFILE
+ * Primary 4-tab TGK STUDIO navigation architecture:
+ * HOME | LIVE | STUDIO | PROFILE
  * Secondary studio sub-tools remain accessible in the expanded tablet drawer and inside STUDIO/PROFILE hubs.
  */
 private val StudioNavigationItems = listOf(
     StudioNavItem(TgkRoute.Home, "HOME", Icons.Outlined.Home, isPrimaryBar = true),
     StudioNavItem(TgkRoute.LiveStudio, "LIVE", Icons.Outlined.Videocam, isPrimaryBar = true),
     StudioNavItem(TgkRoute.StudioHub, "STUDIO", Icons.Outlined.Tune, isPrimaryBar = true),
-    StudioNavItem(TgkRoute.Recordings, "MEDIA", Icons.Outlined.Movie, isPrimaryBar = true),
-    StudioNavItem(TgkRoute.Profile, "Profile", Icons.Outlined.Person),
+    StudioNavItem(TgkRoute.Profile, "PROFILE", Icons.Outlined.Person, isPrimaryBar = true),
     // Direct studio tool shortcuts for expanded tablet permanent drawer
     StudioNavItem(TgkRoute.GamingScreencast, "Gaming Screencast", Icons.Outlined.Videocam),
     StudioNavItem(TgkRoute.Multistream, "Multi-Stream", Icons.Outlined.Hub),
@@ -84,8 +82,7 @@ private fun resolvePrimaryTabRoute(route: TgkRoute): TgkRoute = when (route) {
     TgkRoute.Overlays,
     TgkRoute.Chat,
     -> TgkRoute.StudioHub
-    TgkRoute.Recordings -> TgkRoute.Recordings
-    TgkRoute.Profile,
+    TgkRoute.Profile -> TgkRoute.Profile
     TgkRoute.Analytics,
     TgkRoute.CreatorHub,
     TgkRoute.Settings,
@@ -160,7 +157,6 @@ fun TgkNavHost(
         scenesScreen(layoutMode = layoutMode)
         overlaysScreen(layoutMode = layoutMode, onNavigate = onNavigate)
         chatScreen(layoutMode = layoutMode)
-        recordingsScreen(layoutMode = layoutMode)
         analyticsScreen(layoutMode = layoutMode)
         creatorHubScreen(layoutMode = layoutMode, onNavigate = onNavigate)
         settingsScreen(layoutMode = layoutMode, onNavigate = onNavigate)

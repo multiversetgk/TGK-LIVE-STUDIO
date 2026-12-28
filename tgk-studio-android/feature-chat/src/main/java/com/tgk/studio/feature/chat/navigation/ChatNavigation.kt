@@ -250,7 +250,7 @@ fun ChatStudioScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
-                                        PrismBadge(text = msg.platform.shortTag(), dot = null)
+                                        PrismBadge(text = msg.sourceBadgeLabel(), dot = null)
                                         Text(
                                             msg.authorName,
                                             color = Prism.NeonLime,

@@ -25,7 +25,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +46,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tgk.studio.core.i18n.TgkI18n
-import com.tgk.studio.core.recording.RecordingPaths
 import com.tgk.studio.core.ui.components.PrismGlassCard
 import com.tgk.studio.core.ui.components.PrismPrimaryButton
 import com.tgk.studio.core.ui.navigation.TgkRoute
@@ -64,20 +65,13 @@ import javax.inject.Inject
 class StreamEndedViewModel @Inject constructor(
     @ApplicationContext private val ctx: Context,
     private val accountLive: AccountLiveController,
+    private val markerRecorder: MarkerRecorder,
 ) : ViewModel() {
     val summary: StateFlow<LiveSummary?> = accountLive.summary
+    val markers: StateFlow<List<Long>> = markerRecorder.markers
 
     fun markShown() = accountLive.markSummaryShown()
     fun clear() = accountLive.clearSummary()
-
-    /** Newest local MP4 written since the live started (null if none was recorded). */
-    fun recordingSince(startedAtMs: Long): File? {
-        val base = ctx.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: ctx.filesDir
-        val dir = File(base, RecordingPaths.SUBDIR)
-        return dir.listFiles { f -> f.isFile && f.extension.equals(RecordingPaths.FILE_EXTENSION, true) && f.length() > 0 }
-            ?.filter { it.lastModified() >= startedAtMs }
-            ?.maxByOrNull { it.lastModified() }
-    }
 }
 
 @Composable
@@ -86,6 +80,14 @@ fun StreamEndedScreen(
     viewModel: StreamEndedViewModel = hiltViewModel(),
 ) {
     val summary by viewModel.summary.collectAsStateWithLifecycle()
+    val markers by viewModel.markers.collectAsStateWithLifecycle()
+    var chaptersCopied by remember { mutableStateOf(false) }
+    LaunchedEffect(chaptersCopied) {
+        if (chaptersCopied) {
+            kotlinx.coroutines.delay(2_000L)
+            chaptersCopied = false
+        }
+    }
     LaunchedEffect(Unit) { viewModel.markShown() }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val s = summary
@@ -172,26 +174,6 @@ fun StreamEndedScreen(
                         }
                     }
                 }
-                val rec = remember(s.startedAtMs) { viewModel.recordingSince(s.startedAtMs) }
-                if (rec != null) {
-                    PrismGlassCard(Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Column(Modifier.weight(1f)) {
-                                Text(TgkI18n.t("Local Recording Saved", "Local Recording Save Hui"), color = Prism.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text("MP4 (${Formatter.formatShortFileSize(ctx, rec.length())})", color = Prism.TextSecondary, fontSize = 13.sp)
-                            }
-                            Text(
-                                TgkI18n.t("Open", "Kholo"),
-                                color = Prism.NeonLime, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .border(1.dp, Prism.NeonLime.copy(alpha = 0.6f), RoundedCornerShape(50))
-                                    .clickable { onNavigate(TgkRoute.Recordings) }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                            )
-                        }
-                    }
-                }
             }
             Spacer(Modifier.height(4.dp))
         }
@@ -200,16 +182,44 @@ fun StreamEndedScreen(
                 text = TgkI18n.t("Back to Home", "Home par wapas"),
                 onClick = { viewModel.clear(); onNavigate(TgkRoute.Home) },
             )
+            if (markers.isNotEmpty()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, Prism.NeonLime.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                        .clickable {
+                            val clip = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                            clip?.setPrimaryClip(
+                                android.content.ClipData.newPlainText(
+                                    "YouTube Chapters",
+                                    StreamMarkers.toText(markers),
+                                ),
+                            )
+                            chaptersCopied = true
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (chaptersCopied) {
+                            TgkI18n.t("Copied!", "Copy ho gaya!")
+                        } else {
+                            TgkI18n.t("Copy Chapters (${markers.size})", "Chapters Copy (${markers.size})")
+                        },
+                        color = Prism.NeonLime, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                    )
+                }
+            }
             val links = s?.channels?.mapNotNull { it.watchUrl }.orEmpty()
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, Prism.HairlineBorder, RoundedCornerShape(14.dp))
-                    .clickable {
-                        if (links.isNotEmpty()) {
-                            // Share the replay link(s) of this live.
+            if (links.isNotEmpty()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, Prism.HairlineBorder, RoundedCornerShape(14.dp))
+                        .clickable {
                             val send = android.content.Intent(android.content.Intent.ACTION_SEND)
                                 .setType("text/plain")
                                 .putExtra(android.content.Intent.EXTRA_TEXT, links.joinToString("\n"))
@@ -218,16 +228,14 @@ fun StreamEndedScreen(
                                     android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
                                 )
                             }
-                        } else {
-                            viewModel.clear(); onNavigate(TgkRoute.Recordings)
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    if (links.isNotEmpty()) TgkI18n.t("Share live link", "Live ka link share karo") else TgkI18n.t("My recordings", "Meri recordings"),
-                    color = Prism.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
-                )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        TgkI18n.t("Share live link", "Live ka link share karo"),
+                        color = Prism.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                    )
+                }
             }
         }
     }

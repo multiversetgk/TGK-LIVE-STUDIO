@@ -123,6 +123,7 @@ fun LiveStudioScreen(
     }
     var showMixer by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     if (showMixer) {
+        val ducking by viewModel.audioDucking.collectAsStateWithLifecycle()
         AudioMixerSheet(
             audio = state.audio,
             micLevelDbfs = state.micLevelDbfs,
@@ -137,6 +138,8 @@ fun LiveStudioScreen(
             onOverlays = { showMixer = false; onNavigate(TgkRoute.Overlays) },
             onScenes = { showMixer = false; onNavigate(TgkRoute.Scenes) },
             onDismiss = { showMixer = false },
+            audioDucking = ducking,
+            onAudioDucking = viewModel::setAudioDucking,
         )
     }
     var showWebDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -186,7 +189,7 @@ fun LiveStudioScreen(
     // Prism style: the LIVE tab opens on a clean "Ready" launcher; the preparation page sits behind it.
     var launched by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     var classic by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    val sessionActive = state.isStreamingLive || state.isRecording || activeChannels > 0
+    val sessionActive = state.isStreamingLive || activeChannels > 0
     if (!launched && !sessionActive) {
         LiveLauncher(
             state = state,
@@ -221,8 +224,7 @@ fun LiveStudioScreen(
             onEnd = {
                 val action: () -> Unit = when {
                     activeChannels > 0 -> viewModel::stopAccountLive
-                    state.isStreamingLive -> viewModel::toggleStreaming
-                    else -> viewModel::toggleLocalRecording
+                    else -> viewModel::toggleStreaming
                 }
                 if (com.tgk.studio.core.ui.settings.TgkSettings.confirmStop(screenContext)) confirmEnd = action else action()
             },
@@ -317,11 +319,6 @@ fun LiveStudioScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (state.totalDroppedFrames > 0) TgkPalette.SignalWarning else TgkPalette.TextPrimary,
                             )
-                            Text(
-                                text = if (state.isRecording) "REC ● ${"%.1f".format(state.recordingBytes / 1_048_576.0)} MB" else "REC: STANDBY",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (state.isRecording) TgkPalette.SignalLive else TgkPalette.TextSecondary,
-                            )
                         }
                     }
 
@@ -365,7 +362,7 @@ fun LiveStudioScreen(
                     ) {
                         OutlinedButton(
                             onClick = { if (state.isMasterRunning) viewModel.stopPreview() else viewModel.startPreview() },
-                            enabled = !(state.isStreamingLive || state.isRecording) || !state.isMasterRunning,
+                            enabled = !state.isStreamingLive || !state.isMasterRunning,
                             border = BorderStroke(1.dp, TgkPalette.NeonCyan),
                         ) {
                             Text(
@@ -559,18 +556,6 @@ fun LiveStudioScreen(
                                 )
                             }
 
-                            }
-                            OutlinedButton(
-                                onClick = viewModel::toggleLocalRecording,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (state.isRecording) TgkPalette.SignalLive else TgkPalette.BorderHairline,
-                                ),
-                            ) {
-                                Text(
-                                    text = if (state.isRecording) "Stop REC" else "Record",
-                                    color = if (state.isRecording) TgkPalette.SignalLive else TgkPalette.TextPrimary,
-                                )
                             }
                         }
 
@@ -967,8 +952,8 @@ fun LiveStudioScreen(
                             val labelByChat = acct.sessions.mapNotNull { sess -> sess.liveChatId?.let { it to sess.label } }.toMap()
                             chat.takeLast(12).forEach { m ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    val src = m.platform.shortTag()
-                                    val where = labelByChat[m.platformAccountId]?.let { if (it.contains("· ")) it.substringAfterLast("· ") else "16:9" }
+                                    val src = m.sourceBadgeLabel()
+                                    val where = labelByChat[m.platformAccountId]?.takeIf { m.sourceChannelName.isBlank() }?.let { if (it.contains("· ")) it.substringAfterLast("· ") else "16:9" }
                                     Text(
                                         text = if (where != null) "$src $where" else src,
                                         style = MaterialTheme.typography.labelSmall,

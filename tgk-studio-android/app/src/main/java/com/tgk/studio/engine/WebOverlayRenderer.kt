@@ -61,22 +61,27 @@ class WebOverlayRenderer @Inject constructor(
     val isMemorySuspended: Boolean get() = memorySuspended
 
     /** Frees every WebView (each one carries a heavy renderer process) and keeps them off until the next live/preview. */
-    fun suspendForMemory() {
-        if (memorySuspended) return
+    fun suspendForMemory(): Boolean {
+        if (memorySuspended) return false
         memorySuspended = true
+        val hadWebOverlay = _snapshots.value.isNotEmpty() // thread-safe; slots is main-thread only
         main.post {
             main.removeCallbacks(tick)
             slots.values.forEach { destroySlot(it) }
             slots.clear()
             _snapshots.value = emptyMap()
         }
+        return hadWebOverlay
     }
 
     private val tick = object : Runnable {
         override fun run() {
             if (!running) return
-            slots.forEach { (id, slot) -> snapshot(id, slot) }
-            main.postDelayed(this, SNAPSHOT_PERIOD_MS)
+            if (slots.isNotEmpty()) {
+                slots.forEach { (id, slot) -> snapshot(id, slot) }
+                val period = if (com.tgk.studio.core.media.gl.MemorySaver.active) LOW_RAM_SNAPSHOT_PERIOD_MS else SNAPSHOT_PERIOD_MS
+                main.postDelayed(this, period)
+            }
         }
     }
 
@@ -140,6 +145,8 @@ class WebOverlayRenderer @Inject constructor(
                     existing.quality = quality
                 }
             }
+            main.removeCallbacks(tick)
+            if (slots.isNotEmpty()) main.postDelayed(tick, 300L)
         }
     }
 
@@ -149,13 +156,19 @@ class WebOverlayRenderer @Inject constructor(
      * (about 1280 px wide), not more, to keep the PNG encoding light on mid-range phones.
      */
     private fun qualityFor(l: OverlayLayerModel, tall: Boolean): Float {
+        if (com.tgk.studio.core.media.gl.MemorySaver.active) return 1f
         val framePx = if (tall) 720f else 1280f
         val boxPx = framePx * l.widthPercent * l.scale.coerceAtLeast(0.2f) / 100f
         return (boxPx / RENDER_WIDTH).coerceIn(1f, 2f)
     }
 
     private fun isRenderable(l: OverlayLayerModel) =
-        l.mediaType == OverlayMediaType.WEB && l.visible && l.webSource.isNotBlank()
+        l.mediaType == OverlayMediaType.WEB && l.visible && isOverlayHttpUrl(l.webSource)
+
+    private fun isOverlayHttpUrl(source: String): Boolean {
+        val s = source.trim()
+        return s.startsWith("https://", ignoreCase = true) || s.startsWith("http://", ignoreCase = true)
+    }
 
     private fun sizeFor(l: OverlayLayerModel, tall: Boolean): Pair<Int, Int> {
         // The layer box is widthPercent x heightPercent of its frame: 16:9 for the wide canvas, 9:16 for the tall one.
@@ -239,10 +252,10 @@ class WebOverlayRenderer @Inject constructor(
 
     private fun load(view: WebView, source: String) {
         val s = source.trim()
-        if (s.startsWith("http://") || s.startsWith("https://")) {
+        if (isOverlayHttpUrl(s)) {
             view.loadUrl(s)
         } else {
-            view.loadDataWithBaseURL("https://tgk.local/", s, "text/html", "utf-8", null)
+            view.loadUrl("about:blank")
         }
     }
 
@@ -284,5 +297,6 @@ class WebOverlayRenderer @Inject constructor(
     private companion object {
         const val RENDER_WIDTH = 640
         const val SNAPSHOT_PERIOD_MS = 1000L
+        const val LOW_RAM_SNAPSHOT_PERIOD_MS = 2500L
     }
 }

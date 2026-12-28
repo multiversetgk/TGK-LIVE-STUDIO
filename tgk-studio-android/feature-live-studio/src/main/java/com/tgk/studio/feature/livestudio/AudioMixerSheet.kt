@@ -79,6 +79,8 @@ fun AudioMixerSheet(
     onOverlays: () -> Unit,
     onScenes: () -> Unit,
     onDismiss: () -> Unit,
+    audioDucking: Boolean = false,
+    onAudioDucking: ((Boolean) -> Unit)? = null,
 ) {
     val mic = audio.inputBuses.firstOrNull { it.busId == AudioStudioState.BUS_MICROPHONE }
     val game = audio.inputBuses.firstOrNull { it.busId == AudioStudioState.BUS_INTERNAL_AUDIO }
@@ -201,6 +203,13 @@ fun AudioMixerSheet(
                             game.unavailableReason ?: TgkI18n.t("Needs Android 10+ and Screen Capture.", "Android 10+ aur Screen Capture chahiye."),
                             color = Prism.SignalAmber, fontSize = 11.sp,
                         )
+                    }
+                    onAudioDucking?.let { toggleDuck ->
+                        ActionChip(
+                            label = if (audioDucking) TgkI18n.t("Auto-duck -8dB: ON", "Auto-duck -8dB: ON") else TgkI18n.t("Auto-duck -8dB: OFF", "Auto-duck -8dB: OFF"),
+                            icon = Icons.Outlined.SportsEsports,
+                            active = audioDucking,
+                        ) { toggleDuck(!audioDucking) }
                     }
                 }
             }

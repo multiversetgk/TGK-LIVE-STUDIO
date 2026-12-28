@@ -104,6 +104,27 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         get() = voicePreset.name
     @Volatile private var gameGainDb = 0f
     @Volatile private var gameMuted = false
+    private val prefs by lazy { context.getSharedPreferences("tgk_live_prefs", Context.MODE_PRIVATE) }
+    @Volatile private var duckingEnabled = false
+    @Volatile private var duckingLastVoiceMs = 0L
+    @Volatile private var duckGainDb = 0f
+
+    override fun setAudioDuckingEnabled(on: Boolean) {
+        duckingEnabled = on
+        if (!on) duckGainDb = 0f
+        prefs.edit().putBoolean("audio_ducking", on).apply()
+    }
+
+    override val audioDuckingEnabled: Boolean
+        get() = duckingEnabled
+
+    override fun setBlurredBackgroundEnabled(on: Boolean) {
+        sceneCompositor.setBlurredBackgroundEnabled(on)
+        prefs.edit().putBoolean("blur_bg_9_16", on).apply()
+    }
+
+    override val blurredBackgroundEnabled: Boolean
+        get() = sceneCompositor.isBlurredBackgroundEnabled
 
     private fun percentToDb(percent: Int): Float {
         val p = percent.coerceIn(0, 150)
@@ -196,6 +217,8 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
 
     /** Pushes the user's overlay layers (text, logo, ...) into the GL scene so they appear in the stream. */
     private fun startOverlaySync() {
+        duckingEnabled = prefs.getBoolean("audio_ducking", false)
+        sceneCompositor.setBlurredBackgroundEnabled(prefs.getBoolean("blur_bg_9_16", false))
         overlayJob?.cancel()
         overlayJob = scope.launch {
             val logoPath = OverlayMapping.ensureBrandLogo(context)
@@ -222,6 +245,44 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     private val captureMutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.default)
     private val runningFlag = AtomicBoolean(false)
+    private val _isRunningFlow = kotlinx.coroutines.flow.MutableStateFlow(false)
+    override val isRunningFlow: kotlinx.coroutines.flow.StateFlow<Boolean> = _isRunningFlow
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val displayManager by lazy {
+        context.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+    }
+    @Volatile private var displayListenerRegistered = false
+
+    private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != android.view.Display.DEFAULT_DISPLAY) return
+            if (!runningFlag.get() || selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE) return
+            // Always follow the real display rotation when the phone flips between portrait menu and landscape game.
+            // Blocking this after the first portrait onCapturedContentResize kept VirtualDisplay stuck in portrait,
+            // making Android rotate the landscape game sideways and zoom it ~3x inside the 9:16 Short box.
+            val (rw, rh) = currentDisplaySize() ?: return
+            resizeScreenCaptureTo(rw, rh)
+        }
+    }
+
+    private fun registerDisplayListener() {
+        if (displayListenerRegistered) return
+        displayListenerRegistered = true
+        runCatching { displayManager.registerDisplayListener(displayListener, mainHandler) }
+    }
+
+    private fun unregisterDisplayListener() {
+        if (!displayListenerRegistered) return
+        displayListenerRegistered = false
+        runCatching { displayManager.unregisterDisplayListener(displayListener) }
+    }
+
+    private fun setRunning(running: Boolean) {
+        runningFlag.set(running)
+        _isRunningFlow.value = running
+    }
 
     @Volatile private var selectedVideoSource: VideoSourceKind = VideoSourceKind.CAMERA_BACK
     @Volatile private var selectedAudio: AudioCaptureSelection = AudioCaptureSelection()
@@ -232,6 +293,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     @Volatile private var masterHeight: Int = DEFAULT_MASTER_HEIGHT
 
     @Volatile private var masterPortrait = false
+    @Volatile private var actualCapturePortrait = false
 
     override fun setMasterPortrait(portrait: Boolean) {
         masterPortrait = portrait
@@ -246,16 +308,84 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         masterWidth = if (portrait) shortSide else longSide
         masterHeight = if (portrait) longSide else shortSide
         // Buffer size first, then the display, so the next frames already arrive with the new shape.
+        val dpi = scaledDensityDpiFor(masterWidth, masterHeight)
         sceneCompositor.resizeMasterInput(masterWidth, masterHeight)
         (videoCaptureSource as? com.tgk.studio.core.media.capture.MediaProjectionCaptureSource)
-            ?.resizeCapture(masterWidth, masterHeight, context.resources.displayMetrics.densityDpi)
+            ?.resizeCapture(masterWidth, masterHeight, dpi)
+    }
+
+    /**
+     * Resizes the active screen capture VirtualDisplay & GL input buffer to match the real orientation/aspect of the
+     * phone screen (or captured app window on Android 14+). Prevents Android from rotating/shrinking a landscape game
+     * inside a portrait VirtualDisplay when TGK starts in portrait and opens the game later.
+     */
+    private fun resizeScreenCaptureTo(rawW: Int, rawH: Int) {
+        if (!runningFlag.get() || selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE) return
+        if (rawW < 100 || rawH < 100) return
+        val (newW, newH) = computeMasterSizeForContent(rawW, rawH)
+        val orientChanged = (newH > newW) != (masterHeight > masterWidth)
+        val oldAspect = masterWidth.toFloat() / masterHeight.toFloat().coerceAtLeast(1f)
+        val newAspect = newW.toFloat() / newH.toFloat().coerceAtLeast(1f)
+        val aspectChanged = kotlin.math.abs(newAspect / oldAspect - 1f) > 0.03f
+        if (!orientChanged && !aspectChanged) return
+        masterWidth = newW
+        masterHeight = newH
+        actualCapturePortrait = newH > newW
+        sceneCompositor.resizeMasterInput(newW, newH)
+        (videoCaptureSource as? com.tgk.studio.core.media.capture.MediaProjectionCaptureSource)
+            ?.resizeCapture(newW, newH, scaledDensityDpiFor(newW, newH))
+    }
+
+    /** Scales densityDpi proportionally to the VirtualDisplay size so Android mirrors the whole screen un-zoomed. */
+    private fun scaledDensityDpiFor(targetW: Int, targetH: Int): Int {
+        val baseDpi = context.resources.displayMetrics.densityDpi.coerceAtLeast(160)
+        val real = currentDisplaySize() ?: return baseDpi
+        val rawLong = maxOf(real.first, real.second).toFloat().coerceAtLeast(1f)
+        val targetLong = maxOf(targetW, targetH).toFloat().coerceAtLeast(1f)
+        return (baseDpi * (targetLong / rawLong)).toInt().coerceIn(160, baseDpi)
+    }
+
+    private fun computeMasterSizeForContent(rawW: Int, rawH: Int): Pair<Int, Int> {
+        fun even(v: Float) = ((v.toInt() / 2) * 2).coerceAtLeast(256)
+        val longCap = maxOf(masterWidth, masterHeight).coerceIn(640, DEFAULT_MASTER_WIDTH)
+        val rawLong = maxOf(rawW, rawH).toFloat()
+        val rawShort = minOf(rawW, rawH).toFloat()
+        val aspect = (rawLong / rawShort.coerceAtLeast(1f)).coerceIn(1.2f, 2.6f)
+        val shortSide = even(longCap / aspect)
+        val longSide = even(longCap.toFloat())
+        return if (rawH > rawW) shortSide to longSide else longSide to shortSide
     }
 
     override fun setMasterSizeHint(width: Int, height: Int) {
-        if (isRunning) return
         // [width] x [height] is the landscape size; a portrait game swaps them (e.g. 1280x720 -> 720x1280).
         val w = width.coerceIn(640, DEFAULT_MASTER_WIDTH)
         val h = height.coerceIn(360, DEFAULT_MASTER_HEIGHT)
+        if (isRunning) {
+            // Allow live downscale (e.g. Preview started at 1080p, RAM Guard drops to 720p/540p before Go Live)
+            // without stopping/revoking MediaProjection consent.
+            if (selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE) return
+            val curLong = maxOf(masterWidth, masterHeight)
+            val newLong = maxOf(w, h)
+            if (newLong >= curLong) return
+            val real = currentDisplaySize()
+            val curAspect = if (real != null && real.first > 0 && real.second > 0) {
+                maxOf(real.first, real.second).toFloat() / minOf(real.first, real.second).toFloat()
+            } else {
+                maxOf(masterWidth, masterHeight).toFloat() / minOf(masterWidth, masterHeight).toFloat().coerceAtLeast(1f)
+            }
+            val safeAspect = curAspect.coerceIn(1.2f, 2.6f)
+            val shortSide = ((newLong / safeAspect).toInt() / 2 * 2).coerceAtLeast(256)
+            val longSide = ((newLong / 2) * 2).coerceAtLeast(256)
+            val portraitNow = masterHeight > masterWidth
+            val targetW = if (portraitNow) shortSide else longSide
+            val targetH = if (portraitNow) longSide else shortSide
+            masterWidth = targetW
+            masterHeight = targetH
+            sceneCompositor.resizeMasterInput(targetW, targetH)
+            (videoCaptureSource as? com.tgk.studio.core.media.capture.MediaProjectionCaptureSource)
+                ?.resizeCapture(targetW, targetH, scaledDensityDpiFor(targetW, targetH))
+            return
+        }
         masterWidth = if (masterPortrait) h else w
         masterHeight = if (masterPortrait) w else h
     }
@@ -290,7 +420,13 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
 
         VideoSourceKind.SCREEN_CAPTURE -> MediaProjectionCaptureSource(
             mediaProjectionProvider = mediaProjectionProvider,
-            onProjectionRevoked = { runningFlag.set(false) },
+            onProjectionRevoked = {
+                unregisterDisplayListener()
+                setRunning(false)
+            },
+            onCapturedSizeChanged = { w, h ->
+                resizeScreenCaptureTo(w, h)
+            },
         )
     }
 
@@ -327,7 +463,11 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         }
 
         // One persistent compositor surface: swap only the capture behind it; encoders/RTMP keep running.
-        val densityDpi = context.resources.displayMetrics.densityDpi
+        val densityDpi = if (selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE) {
+            scaledDensityDpiFor(masterWidth, masterHeight)
+        } else {
+            context.resources.displayMetrics.densityDpi
+        }
         runCatching { videoCaptureSource?.stopCapture() }
         videoCaptureSource = null
         val replacement = createSource(source)
@@ -343,6 +483,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
             return@withLock started
         }
         videoCaptureSource = replacement
+        if (source == VideoSourceKind.SCREEN_CAPTURE) registerDisplayListener() else unregisterDisplayListener()
         TgkResult.Success(Unit)
     }
 
@@ -409,28 +550,48 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     override val captureAspect: Float
         get() = realDisplayAspect()
 
-    private fun realDisplayAspect(): Float {
+    private fun currentDisplaySize(): Pair<Int, Int>? {
+        val display = displayManager.getDisplay(android.view.Display.DEFAULT_DISPLAY) ?: return null
         val dm = android.util.DisplayMetrics()
         @Suppress("DEPRECATION")
-        (context.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager)
-            .getDisplay(android.view.Display.DEFAULT_DISPLAY)?.getRealMetrics(dm)
-        val long = maxOf(dm.widthPixels, dm.heightPixels).toFloat()
-        val short = minOf(dm.widthPixels, dm.heightPixels).toFloat()
+        display.getRealMetrics(dm)
+        if (dm.widthPixels <= 0 || dm.heightPixels <= 0) return null
+        val long = maxOf(dm.widthPixels, dm.heightPixels)
+        val short = minOf(dm.widthPixels, dm.heightPixels)
+        // Use display.rotation as the authoritative orientation (some ROMs report stale width/height mid-rotation).
+        val landscapeByRotation = display.rotation == android.view.Surface.ROTATION_90 ||
+            display.rotation == android.view.Surface.ROTATION_270
+        return if (landscapeByRotation) long to short else short to long
+    }
+
+    private fun realDisplayAspect(): Float {
+        val (w, h) = currentDisplaySize() ?: return 16f / 9f
+        val long = maxOf(w, h).toFloat()
+        val short = minOf(w, h).toFloat()
         return if (short > 0f && long / short in 1.2f..2.6f) long / short else 16f / 9f
     }
 
     /**
-     * Shapes the captured picture like the phone's real screen. A fixed 16:9 capture of a 20:9 phone would
-     * get black bars above and below the game (the display is shrunk to fit).
+     * Shapes the captured picture to match the phone's real display orientation and aspect right now.
+     * Starting a landscape VirtualDisplay while TGK is in portrait makes Android rotate and shrink the screen;
+     * the display listener / onCapturedContentResize then flips it smoothly once a landscape game opens.
      */
     private fun matchMasterToDisplay() {
         if (selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE) return
-        val aspect = realDisplayAspect()
-        fun even(v: Float) = (v.toInt() / 2) * 2
-        if (masterPortrait) {
-            masterWidth = even(masterHeight / aspect)
+        val real = currentDisplaySize()
+        if (real != null) {
+            val (newW, newH) = computeMasterSizeForContent(real.first, real.second)
+            masterWidth = newW
+            masterHeight = newH
+            actualCapturePortrait = newH > newW
         } else {
-            masterHeight = even(masterWidth / aspect)
+            val aspect = realDisplayAspect()
+            fun even(v: Float) = (v.toInt() / 2) * 2
+            if (masterPortrait) {
+                masterWidth = even(masterHeight / aspect)
+            } else {
+                masterHeight = even(masterWidth / aspect)
+            }
         }
     }
 
@@ -490,7 +651,11 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         sceneCompositor.setCameraBase(selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE)
         val source = createSource(selectedVideoSource)
 
-        val densityDpi = context.resources.displayMetrics.densityDpi
+        val densityDpi = if (selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE) {
+            scaledDensityDpiFor(masterWidth, masterHeight)
+        } else {
+            context.resources.displayMetrics.densityDpi
+        }
         val videoStart = source.startCapture(
             targetSurface = masterInputSurface,
             width = masterWidth,
@@ -522,7 +687,12 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
             return@withLock audioRes
         }
 
-        runningFlag.set(true)
+        setRunning(true)
+        if (selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE) {
+            registerDisplayListener()
+            // Catch a rotation that happened during the permission dialog before the listener was active.
+            currentDisplaySize()?.let { (rw, rh) -> resizeScreenCaptureTo(rw, rh) }
+        }
         TgkResult.Success(Unit)
     }
 
@@ -584,11 +754,22 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
                     if (!micMuted && kotlin.math.abs(chunk.rmsDbfs - _micLevelDbfs.value) >= 1.5f) {
                         _micLevelDbfs.value = chunk.rmsDbfs
                     }
+                    // Smart Audio Ducking: smoothly lower game sound by ~8 dB while speaking into the mic.
+                    val effectiveGameGainDb = if (duckingEnabled && !micMuted) {
+                        val nowMs = System.currentTimeMillis()
+                        if (chunk.rmsDbfs > -32f) duckingLastVoiceMs = nowMs
+                        val targetDuck = if (nowMs - duckingLastVoiceMs < 650L) -8f else 0f
+                        duckGainDb += (targetDuck - duckGainDb) * if (targetDuck < duckGainDb) 0.35f else 0.08f
+                        gameGainDb + duckGainDb
+                    } else {
+                        duckGainDb = 0f
+                        gameGainDb
+                    }
                     val mixed = if (internalSamples != null) {
                         AudioPcmMixer.mix(
                             listOf(
                                 MixerInputChannel(micSamples, micGain),
-                                MixerInputChannel(internalSamples, gameGainDb, gameMuted),
+                                MixerInputChannel(internalSamples, effectiveGameGainDb, gameMuted),
                             ),
                         )
                     } else {
@@ -609,7 +790,8 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     }
 
     private suspend fun stopInternalLocked() {
-        runningFlag.set(false)
+        unregisterDisplayListener()
+        setRunning(false)
         runCatching { stopFacecamLocked() }
         overlayJob?.cancel()
         overlayJob = null

@@ -59,7 +59,6 @@ export const REQUIRED_MODULES: readonly string[] = [
   'feature-scenes',
   'feature-overlays',
   'feature-chat',
-  'feature-recordings',
   'feature-analytics',
   'feature-settings',
   'integrations-youtube',
@@ -614,11 +613,11 @@ export function analyzeAndroidProject(
   const checks: AuditCheck[] = [
     {
       id: 'modules-complete',
-      title: 'All 23 requested Gradle modules registered',
+      title: 'All 22 requested Gradle modules registered',
       passed: missingModules.length === 0 && danglingDeps.length === 0,
       detail:
         missingModules.length === 0 && danglingDeps.length === 0
-          ? `23/23 modules present in settings.gradle.kts with ${edges.length} verified internal edges.`
+          ? `22/22 modules present in settings.gradle.kts with ${edges.length} verified internal edges.`
           : `Missing: ${missingModules.join(', ')} | Dangling: ${danglingDeps.join(', ')}`,
       category: 'Gradle',
     },
@@ -628,7 +627,7 @@ export function analyzeAndroidProject(
       passed: !hasCycle,
       detail: hasCycle
         ? `Cycle detected involving: ${cycleNodes.join(', ')}`
-        : 'Topological sort verified zero circular module references across all 23 modules.',
+        : 'Topological sort verified zero circular module references across all 22 modules.',
       category: 'Architecture',
     },
     {
@@ -797,7 +796,7 @@ export function analyzeAndroidProject(
     },
     {
       id: 'five-tab-navigation-and-seven-step-wizard',
-      title: '5-Tab Primary Navigation (HOME/LIVE/STUDIO/MEDIA/PROFILE) & 7-Step Live Prep Wizard',
+      title: 'Primary Navigation (HOME/LIVE/STUDIO/PROFILE) & 7-Step Live Prep Wizard',
       passed:
         Boolean(normalizedFiles['domain/src/main/kotlin/com/tgk/studio/domain/studio/BroadcastPreparationService.kt']) &&
         Boolean(normalizedFiles['feature-live-studio/src/main/java/com/tgk/studio/feature/livestudio/BroadcastPrepWizardScreen.kt']) &&
@@ -806,10 +805,9 @@ export function analyzeAndroidProject(
         (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"HOME"') &&
         (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"LIVE"') &&
         (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"STUDIO"') &&
-        (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"MEDIA"') &&
-        (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"Profile"'),
+        (normalizedFiles['app/src/main/java/com/tgk/studio/navigation/TgkNavHost.kt'] ?? '').includes('"PROFILE"'),
       detail:
-        'Verified 4-tab primary navigation (HOME, LIVE, STUDIO, MEDIA; Profile via Home avatar), upgraded Home Dashboard shortcuts (Camera/Screen/VTuber), 7-step BroadcastPrepWizardScreen, and docked Live Studio Chat & Camera controls.',
+        'Verified 4-tab primary navigation (HOME, LIVE, STUDIO, PROFILE; the MEDIA/recordings tab was removed), upgraded Home Dashboard shortcuts (Camera/Screen/VTuber), 7-step BroadcastPrepWizardScreen, and docked Live Studio Chat & Camera controls.',
       category: 'Architecture',
     },
     {
@@ -879,8 +877,6 @@ export function analyzeAndroidProject(
         ) &&
         /setActiveCreatorOverlays/.test(multiTargetGlSrc) &&
         /READ_MEDIA_IMAGES/.test(manifest) &&
-        /READ_MEDIA_VIDEO/.test(manifest) &&
-        /READ_MEDIA_AUDIO/.test(manifest) &&
         /READ_MEDIA_VISUAL_USER_SELECTED/.test(manifest) &&
         /readLocalMediaPermissions/.test(
           normalizedFiles['app/src/main/java/com/tgk/studio/permissions/StudioPermissionManager.kt'] ?? '',

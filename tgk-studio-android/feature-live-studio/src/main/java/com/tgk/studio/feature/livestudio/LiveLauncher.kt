@@ -86,7 +86,7 @@ internal fun LiveLauncher(
     // Camera mode shows the real camera right away; screen mode must not trigger the capture permission yet.
     // The LIVE tab is screen/game only (the camera pill was removed); a camera left over from an older version is switched back.
     LaunchedEffect(isCamera) {
-        if (isCamera && !state.isStreamingLive && !state.isRecording) {
+        if (isCamera && !state.isStreamingLive) {
             viewModel.selectLauncherSource(VideoSourceKind.SCREEN_CAPTURE)
         }
     }
@@ -167,18 +167,50 @@ internal fun LiveLauncher(
                         }
                     }
                     Text(
-                        TgkI18n.t("Video aspect ratio: $ratioLabel", "Video aspect ratio: $ratioLabel"),
+                        TgkI18n.t("Output: $ratioLabel", "YouTube output: $ratioLabel"),
                         style = MaterialTheme.typography.labelMedium,
                         color = Prism.TextSecondary,
                     )
                     Text(
                         TgkI18n.t(
-                            "Capture orientation: ${if (state.controls.gamePortrait) "Portrait" else "Landscape"}",
-                            "Capture orientation: ${if (state.controls.gamePortrait) "Portrait" else "Landscape"}",
+                            "Game capture: auto (${if (state.controls.gamePortrait) "Portrait" else "Landscape"})",
+                            "Game capture: auto (${if (state.controls.gamePortrait) "Portrait" else "Landscape"})",
                         ),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = Prism.TextSecondary,
                     )
+                    val ramNow by viewModel.ramInfo.collectAsStateWithLifecycle()
+                    val shizukuNow by viewModel.shizukuState.collectAsStateWithLifecycle()
+                    LaunchedEffect(Unit) {
+                        viewModel.refreshRam()
+                        viewModel.refreshShizuku()
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ramNow?.let { r ->
+                            val freeGb = String.format(java.util.Locale.US, "%.1f", r.freeMb / 1024.0)
+                            val low = r.freeMb < 1800L
+                            Text(
+                                "RAM ${freeGb}G",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (low) Color(0xFFFF6B6B) else Prism.NeonLime,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0xFF1F232B))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                        Text(
+                            if (shizukuNow == ShizukuCleaner.State.READY) "Shizuku ON" else "Shizuku OFF",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (shizukuNow == ShizukuCleaner.State.READY) Prism.NeonLime else Prism.TextSecondary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFF1F232B))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
                 }
             }
         }
@@ -207,22 +239,28 @@ internal fun LiveLauncher(
             }
         }
 
-        // Why the picture is missing (camera/mic permission, camera busy...) instead of a silent black screen.
-        state.controls.statusNotice?.let { notice ->
-            if (isCamera) {
-                Text(
-                    notice,
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 32.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xCC1C1C1C))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                )
+        // Why preview/capture failed (permission denied, projection canceled, etc.) instead of a silent screen.
+        LaunchedEffect(state.controls.statusNotice) {
+            if (state.controls.statusNotice != null) {
+                kotlinx.coroutines.delay(6_000)
+                viewModel.dismissNotice()
             }
+        }
+        state.controls.statusNotice?.let { notice ->
+            Text(
+                notice,
+                color = Color.White,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 32.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xEE1C1C1C))
+                    .border(1.dp, Prism.NeonLime.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                    .clickable(onClick = viewModel::dismissNotice)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            )
         }
 
         // Bottom: Screen | Camera pill + Ready
@@ -233,15 +271,15 @@ internal fun LiveLauncher(
                 .padding(bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (!isCamera && !state.isStreamingLive && !state.isRecording) {
+            if (!isCamera && !state.isStreamingLive) {
                 if (state.isMasterRunning) {
                     Text(
                         TgkI18n.t(
-                            "Preview is on. Open your game and tap the eye in the TGK panel: that is exactly what viewers will see.",
-                            "Preview chalu hai. Game kholo aur TGK panel me eye dabao: viewers ko bilkul wahi dikhega.",
+                            "Preview is ON. Open your game and tap the eye in the floating TGK panel to see exactly what viewers will get.",
+                            "Preview chalu hai. Game kholo aur floating TGK panel me eye dabao: viewers ko bilkul wahi dikhega.",
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = Prism.TextSecondary,
+                        color = Prism.NeonLime,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp),
                     )

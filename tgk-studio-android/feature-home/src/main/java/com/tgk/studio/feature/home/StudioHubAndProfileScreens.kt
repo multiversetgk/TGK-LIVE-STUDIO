@@ -111,12 +111,11 @@ fun StudioHubScreen(
     val tiles = listOf(
         StudioTile("Live", "Game ya camera live", icons.Videocam, androidx.compose.ui.graphics.Color(0xFFE53935), TgkRoute.LiveStudio),
         StudioTile("Scene edit", TgkI18n.t("${state.savedScenes.size} scenes · set the layout", "${state.savedScenes.size} scene · layout set karo"), icons.ViewQuilt, androidx.compose.ui.graphics.Color(0xFF7C4DFF), TgkRoute.Scenes),
-        StudioTile("Overlays", "Text, image, GIF, HTML", icons.Layers, androidx.compose.ui.graphics.Color(0xFF00ACC1), TgkRoute.Overlays),
+        StudioTile("Overlays", "Text, image, GIF, Web link", icons.Layers, androidx.compose.ui.graphics.Color(0xFF00ACC1), TgkRoute.Overlays),
         StudioTile("Audio", state.activeMicName, icons.GraphicEq, androidx.compose.ui.graphics.Color(0xFF43A047), TgkRoute.Audio),
         StudioTile("Video", "Camera aur encoder", icons.CameraAlt, androidx.compose.ui.graphics.Color(0xFFFB8C00), TgkRoute.Video),
         StudioTile("Chat", "YouTube / Facebook chat", icons.Forum, androidx.compose.ui.graphics.Color(0xFF1E88E5), TgkRoute.Chat),
         StudioTile("Multi-stream", "Stream key se outputs", icons.Hub, androidx.compose.ui.graphics.Color(0xFF8E24AA), TgkRoute.Multistream),
-        StudioTile("Recordings", "Saved videos", icons.Movie, androidx.compose.ui.graphics.Color(0xFF546E7A), TgkRoute.Recordings),
     )
 
     LazyColumn(
@@ -225,7 +224,10 @@ class ProfileHistoryViewModel @Inject constructor(
     }
 }
 
-private val thumbCache = android.util.LruCache<String, android.graphics.Bitmap>(60)
+/** Byte-capped thumbnail cache (8 MB max) so broadcast history never bloats RAM during heavy gaming. */
+private val thumbCache = object : android.util.LruCache<String, android.graphics.Bitmap>(8 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: android.graphics.Bitmap): Int = value.byteCount
+}
 
 /** Tiny dependency-free image loader for the history thumbnails (YouTube serves small JPEGs). */
 @Composable

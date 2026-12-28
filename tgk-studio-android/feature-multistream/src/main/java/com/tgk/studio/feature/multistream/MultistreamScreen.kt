@@ -88,7 +88,6 @@ fun MultistreamScreen(
                 activeOutputCount = snapshot.statuses.values.count { it is OutputConnectionStatus.Live },
                 onAddDestination = { showAddDialog = true },
                 onAddDual = { showDualDialog = true },
-                onAddLocalRecording = viewModel::addLocalRecording,
                 onStartAllSelected = viewModel::startAllSelected,
                 onStopAll = viewModel::stopAllOutputs,
             )
@@ -221,7 +220,6 @@ private fun MultistreamHeaderToolbar(
     activeOutputCount: Int,
     onAddDestination: () -> Unit,
     onAddDual: () -> Unit,
-    onAddLocalRecording: () -> Unit,
     onStartAllSelected: () -> Unit,
     onStopAll: () -> Unit,
 ) {
@@ -273,11 +271,6 @@ private fun MultistreamHeaderToolbar(
                 label = TgkI18n.t("Dual 16:9 + 9:16", "Dual 16:9 + 9:16"),
                 selected = false,
                 onClick = onAddDual,
-            )
-            PrismPillChip(
-                label = TgkI18n.t("Record MP4", "MP4 record"),
-                selected = false,
-                onClick = onAddLocalRecording,
             )
             PrismPillChip(
                 label = TgkI18n.t("Stop all", "Sab band"),

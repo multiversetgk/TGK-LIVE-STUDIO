@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -61,6 +62,7 @@ class BroadcastForegroundService : Service() {
     @Inject lateinit var overlaySettings: com.tgk.studio.overlay.OverlaySettingsStore
     @Inject lateinit var sceneCompositor: MultiTargetGlEsSceneCompositor
     @Inject lateinit var webOverlayRenderer: com.tgk.studio.engine.WebOverlayRenderer
+    @Inject lateinit var masterCapture: com.tgk.studio.domain.multioutput.MasterCaptureController
 
     private val binder = LocalBinder()
     private lateinit var serviceScope: CoroutineScope
@@ -95,14 +97,59 @@ class BroadcastForegroundService : Service() {
                 else -> Unit
             }
         }
+        startRamWatchdog()
+    }
+
+    private var lastSavedFreeMb = -1L
+    private var lastSavedCaptureInfo = ""
+
+    /**
+     * Some OEM Android skins (Vivo/iQOO/Xiaomi/Realme) kill the foreground service via lmkd before delivering
+     * onTrimMemory. Watch free RAM every 10s while capture/live is active, activate MemorySaver + drop WebViews early,
+     * and snapshot the latest RAM/capture state for CrashLog diagnostics.
+     */
+    private fun startRamWatchdog() {
+        serviceScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val memInfo = android.app.ActivityManager.MemoryInfo()
+            val crashPrefs = getSharedPreferences("tgk_crashlog", Context.MODE_PRIVATE)
+            while (isActive) {
+                val active = masterCapture.isRunningFlow.value ||
+                    gamingScreencastController.state.value.isScreencastActive ||
+                    multiOutputEngine.snapshot.value.statuses.values.any {
+                        it is OutputConnectionStatus.Live || it is OutputConnectionStatus.Connecting ||
+                            it is OutputConnectionStatus.Starting || it is OutputConnectionStatus.Reconnecting
+                    }
+                if (active) {
+                    am.getMemoryInfo(memInfo)
+                    val freeMb = memInfo.availMem / (1024L * 1024L)
+                    val diag = com.tgk.studio.core.media.capture.CaptureDiagnostics
+                    val infoStr = "${diag.masterWidth}x${diag.masterHeight} · memSaver=${com.tgk.studio.core.media.gl.MemorySaver.active} · webOff=${webOverlayRenderer.isMemorySuspended}"
+                    if (kotlin.math.abs(freeMb - lastSavedFreeMb) >= 120L || infoStr != lastSavedCaptureInfo) {
+                        lastSavedFreeMb = freeMb
+                        lastSavedCaptureInfo = infoStr
+                        crashPrefs.edit()
+                            .putLong("last_free_mb", freeMb)
+                            .putString("last_capture_info", infoStr)
+                            .apply()
+                    }
+                    if (memInfo.lowMemory || freeMb < 950L) {
+                        com.tgk.studio.core.media.gl.MemorySaver.active = true
+                        clearOtherAppsForMemory()
+                        dropWebOverlaysForMemory()
+                    }
+                }
+                kotlinx.coroutines.delay(10_000L)
+            }
+        }
     }
 
     private var lastFocusBoostMs = 0L
 
-    /** Focus mode during the live: when RAM runs low again, clear other apps once more (at most every 30 s). */
+    /** Focus mode during the live: when RAM runs low again, clear other apps once more (at most every 20 s). */
     private fun clearOtherAppsForMemory() {
         val now = System.currentTimeMillis()
-        if (now - lastFocusBoostMs < 30_000L) return
+        if (now - lastFocusBoostMs < 20_000L) return
         if (!com.tgk.studio.feature.livestudio.FocusBooster.isEnabled(applicationContext)) return
         lastFocusBoostMs = now
         val game = applicationContext
@@ -123,7 +170,8 @@ class BroadcastForegroundService : Service() {
         // Images/text/GIF overlays stay, but are drawn with fewer pixels until this live ends.
         com.tgk.studio.core.media.gl.MemorySaver.active = true
         if (webOverlayRenderer.isMemorySuspended) return
-        webOverlayRenderer.suspendForMemory()
+        // Only tell the streamer when a web overlay was really switched off (no message if none was on).
+        if (!webOverlayRenderer.suspendForMemory()) return
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             android.widget.Toast.makeText(
                 applicationContext,
@@ -222,8 +270,15 @@ class BroadcastForegroundService : Service() {
         )
     }
 
+    @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        // React BEFORE Android LMK kills the live during heavy games: enable RAM saver & free WebViews on MODERATE too.
+        if (level >= TRIM_MEMORY_RUNNING_MODERATE) {
+            com.tgk.studio.core.media.gl.MemorySaver.active = true
+            clearOtherAppsForMemory()
+            dropWebOverlaysForMemory()
+        }
         if (level >= TRIM_MEMORY_RUNNING_CRITICAL) {
             reliabilityMonitor.coordinator.onMemoryPressure(
                 com.tgk.studio.domain.reliability.MemoryPressureLevel.CRITICAL,
@@ -289,7 +344,12 @@ class BroadcastForegroundService : Service() {
                 gamingScreencastController.state,
                 multiOutputEngine.snapshot,
                 overlaySettings.prefs,
-            ) { sc, multi, prefs -> Triple(sc, multi, prefs) }.collectLatest { (screencastState, multi, prefs) ->
+                masterCapture.isRunningFlow,
+            ) { sc, multi, prefs, masterRunning ->
+                Pair(Pair(sc, multi), Pair(prefs, masterRunning))
+            }.collectLatest { (statePair, optsPair) ->
+                val (screencastState, multi) = statePair
+                val (prefs, masterRunning) = optsPair
                 // Push Privacy Screen & FLAG_SECURE states directly to the OpenGL ES compositor
                 sceneCompositor.setPrivacyScreenState(
                     enabled = screencastState.privacyScreen.enabled,
@@ -308,9 +368,9 @@ class BroadcastForegroundService : Service() {
                 }
                 val showForScreencast = screencastState.floatingPanel.visible && screencastState.isScreencastActive
                 // Go Live runs on the multi-output engine: show the floating panel over the game while live.
-                // Preview before Live (Launcher "Preview" button): capture is running but nothing is streaming yet; the same
-                // panel (with the eye) is shown over the game so the streamer can check how the stream will look.
-                val showForLive = (outputsBusy || multi.isMasterCaptureActive) && prefs.enabledDuringLive
+                // Preview before Live (Launcher "Preview" button): capture is running (masterRunning) before any output
+                // starts; the same panel (with the eye) is shown over the game so the streamer can check how it looks.
+                val showForLive = (outputsBusy || multi.isMasterCaptureActive || masterRunning) && prefs.enabledDuringLive
                 if (showForScreencast || showForLive) {
                     floatingOverlayManager.attachIfPermitted()
                 } else {
@@ -324,8 +384,9 @@ class BroadcastForegroundService : Service() {
         serviceScope.launch {
             // Go Live runs on the multi-output engine, so its outputs count as "broadcast active" too.
             var wasActive = false
-            combine(mediaEngine.lifecycleState, multiOutputEngine.snapshot) { state, multi -> state to multi }
-                .collectLatest { (state, multi) ->
+            combine(mediaEngine.lifecycleState, multiOutputEngine.snapshot, masterCapture.isRunningFlow) { state, multi, masterRunning ->
+                Triple(state, multi, masterRunning)
+            }.collectLatest { (state, multi, masterRunning) ->
                     val notificationManager =
                         getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     val liveOutputs = multi.statuses.values.count { it is OutputConnectionStatus.Live }
@@ -372,6 +433,15 @@ class BroadcastForegroundService : Service() {
                                 "Connecting $busyOutputs output(s)…"
                             }
                             notificationManager.notify(NOTIFICATION_ID, buildNotification(text))
+                        }
+
+                        masterRunning -> {
+                            wasActive = true
+                            ensureStartedAsForeground()
+                            notificationManager.notify(
+                                NOTIFICATION_ID,
+                                buildNotification("Preview active · open your game and tap the eye in the TGK panel"),
+                            )
                         }
 
                         !engineBusy -> {
