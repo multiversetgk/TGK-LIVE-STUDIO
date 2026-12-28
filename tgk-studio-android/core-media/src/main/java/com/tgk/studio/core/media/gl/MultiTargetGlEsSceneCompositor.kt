@@ -97,6 +97,7 @@ class MultiTargetGlEsSceneCompositor(
     private var pbufferSurface: EGLSurface = EGL14.EGL_NO_SURFACE
 
     private var programId: Int = 0
+    private var bgBlurProgramId: Int = 0
     private var privacyProgramId: Int = 0
     private var oesTextureId: Int = 0
     private var privacyTextureId: Int = 0
@@ -106,6 +107,9 @@ class MultiTargetGlEsSceneCompositor(
 
     @Volatile private var masterSourceWidth: Int = 1920
     @Volatile private var masterSourceHeight: Int = 1080
+    @Volatile private var blurredBackgroundEnabled: Boolean = true
+    fun setBlurredBackgroundEnabled(on: Boolean) { blurredBackgroundEnabled = on }
+    val isBlurredBackgroundEnabled: Boolean get() = blurredBackgroundEnabled
     @Volatile private var privacyScreenActive: Boolean = false
     @Volatile private var protectedContentSlateActive: Boolean = false
     @Volatile private var privacyHeadline: String = "PRIVACY SCREEN ACTIVE"
@@ -552,6 +556,7 @@ class MultiTargetGlEsSceneCompositor(
         }
 
         programId = createShaderProgram(VERTEX_SHADER, FRAGMENT_SHADER_OES)
+        bgBlurProgramId = runCatching { createShaderProgram(VERTEX_SHADER, FRAGMENT_SHADER_OES_BLUR) }.getOrDefault(0)
         privacyProgramId = createShaderProgram(VERTEX_SHADER, FRAGMENT_SHADER_2D)
         val textures = IntArray(2)
         GLES20.glGenTextures(2, textures, 0)
@@ -589,18 +594,43 @@ class MultiTargetGlEsSceneCompositor(
         if (privacyTextureId == 0) return
         val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.parseColor("#0B0E14"))
+        // Sleek dark obsidian gradient backdrop (BRB / Starting Soon / Privacy slate)
+        val bgPaint = Paint().apply {
+            shader = android.graphics.LinearGradient(
+                0f, 0f, 1280f, 720f,
+                intArrayOf(Color.parseColor("#080B12"), Color.parseColor("#111728"), Color.parseColor("#0A1622")),
+                null,
+                android.graphics.Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, 1280f, 720f, bgPaint)
 
+        // Subtle glowing rounded card border (lime -> cyan)
+        val cardRect = android.graphics.RectF(64f, 64f, 1216f, 656f)
+        val cardFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#B0101522") }
+        canvas.drawRoundRect(cardRect, 36f, 36f, cardFill)
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#00E5FF")
+            shader = android.graphics.LinearGradient(
+                64f, 64f, 1216f, 656f,
+                Color.parseColor("#E2FF00"), Color.parseColor("#00E5FF"),
+                android.graphics.Shader.TileMode.CLAMP,
+            )
             style = Paint.Style.STROKE
             strokeWidth = 6f
         }
-        canvas.drawRect(48f, 48f, 1232f, 672f, borderPaint)
+        canvas.drawRoundRect(cardRect, 36f, 36f, borderPaint)
 
+        val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E2FF00") }
+        canvas.drawRoundRect(android.graphics.RectF(510f, 200f, 770f, 250f), 25f, 25f, pillPaint)
+        val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#0B0E14")
+            textSize = 24f
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+        }
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#F1F5F9")
-            textSize = 54f
+            color = Color.parseColor("#F8FAFC")
+            textSize = 58f
             textAlign = Paint.Align.CENTER
             isFakeBoldText = true
         }
@@ -609,15 +639,9 @@ class MultiTargetGlEsSceneCompositor(
             textSize = 30f
             textAlign = Paint.Align.CENTER
         }
-        val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#00E5FF")
-            textSize = 26f
-            textAlign = Paint.Align.CENTER
-            isFakeBoldText = true
-        }
-        canvas.drawText("TGK STUDIO", 640f, 260f, brandPaint)
-        canvas.drawText(title, 640f, 355f, titlePaint)
-        canvas.drawText(subtitle, 640f, 420f, subtitlePaint)
+        canvas.drawText("TGK STUDIO", 640f, 234f, brandPaint)
+        canvas.drawText(title, 640f, 365f, titlePaint)
+        canvas.drawText(subtitle, 640f, 430f, subtitlePaint)
 
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, privacyTextureId)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
@@ -669,8 +693,36 @@ class MultiTargetGlEsSceneCompositor(
                 GLES20.glClearColor(0.043f, 0.055f, 0.078f, 1.0f)
                 GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
+                // Soft blurred game background behind horizontal games in 9:16 Short Live (zero extra FBO / VRAM).
+                val isPortraitTarget = target.height > target.width
+                val bgRect = activeScreenRect(isPortraitTarget)
+                val drawBlurBg = !usePrivacySlate && !cameraBase && isPortraitTarget &&
+                    blurredBackgroundEnabled && !MemorySaver.active && bgBlurProgramId != 0 &&
+                    bgRect != null && !bgRect.hidden && bgRect.h < 95f
+                if (drawBlurBg) {
+                    GLES20.glDisable(GLES20.GL_BLEND)
+                    GLES20.glUseProgram(bgBlurProgramId)
+                    val bp = GLES20.glGetAttribLocation(bgBlurProgramId, "aPosition")
+                    val bt = GLES20.glGetAttribLocation(bgBlurProgramId, "aTexCoord")
+                    val bm = GLES20.glGetUniformLocation(bgBlurProgramId, "uMvpMatrix")
+                    val bx = GLES20.glGetUniformLocation(bgBlurProgramId, "uTexMatrix")
+                    val bs = GLES20.glGetUniformLocation(bgBlurProgramId, "sTexture")
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                    if (bs >= 0) GLES20.glUniform1i(bs, 0)
+                    GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
+                    GLES20.glUniformMatrix4fv(bm, 1, false, target.mvpMatrix, 0)
+                    GLES20.glUniformMatrix4fv(bx, 1, false, texMatrix, 0)
+                    GLES20.glEnableVertexAttribArray(bp)
+                    GLES20.glVertexAttribPointer(bp, 2, GLES20.GL_FLOAT, false, 0, vertexBuffer)
+                    GLES20.glEnableVertexAttribArray(bt)
+                    GLES20.glVertexAttribPointer(bt, 2, GLES20.GL_FLOAT, false, 0, texCoordBuffer)
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                    GLES20.glDisableVertexAttribArray(bp)
+                    GLES20.glDisableVertexAttribArray(bt)
+                }
+
                 // Layers the user put *behind* the game screen (a frame / background image) are drawn first.
-                val screenZ = activeScreenRect(target.height > target.width)?.z ?: -1
+                val screenZ = bgRect?.z ?: -1
                 if (!usePrivacySlate && screenZ > 0) {
                     overlayRenderPipeline.renderOverlaysOnGlThread(target.width, target.height, ptsNs, belowScreen = true, screenZ = screenZ)
                 }
@@ -776,6 +828,10 @@ class MultiTargetGlEsSceneCompositor(
         if (programId != 0) {
             GLES20.glDeleteProgram(programId)
             programId = 0
+        }
+        if (bgBlurProgramId != 0) {
+            GLES20.glDeleteProgram(bgBlurProgramId)
+            bgBlurProgramId = 0
         }
         if (privacyProgramId != 0) {
             GLES20.glDeleteProgram(privacyProgramId)
@@ -929,6 +985,27 @@ class MultiTargetGlEsSceneCompositor(
             uniform samplerExternalOES sTexture;
             void main() {
                 gl_FragColor = texture2D(sTexture, vTexCoord);
+            }
+        """
+
+        // Lightweight single-pass 9-tap soft blur + dim for 9:16 Short Live background (zero extra FBO/VRAM).
+        const val FRAGMENT_SHADER_OES_BLUR = """
+            #extension GL_OES_EGL_image_external : require
+            precision mediump float;
+            varying vec2 vTexCoord;
+            uniform samplerExternalOES sTexture;
+            void main() {
+                vec2 o = vec2(0.032, 0.022);
+                vec4 c = texture2D(sTexture, vTexCoord) * 0.24;
+                c += texture2D(sTexture, vTexCoord + vec2(-o.x, -o.y)) * 0.09;
+                c += texture2D(sTexture, vTexCoord + vec2( o.x, -o.y)) * 0.09;
+                c += texture2D(sTexture, vTexCoord + vec2(-o.x,  o.y)) * 0.09;
+                c += texture2D(sTexture, vTexCoord + vec2( o.x,  o.y)) * 0.09;
+                c += texture2D(sTexture, vTexCoord + vec2(-o.x,  0.0)) * 0.10;
+                c += texture2D(sTexture, vTexCoord + vec2( o.x,  0.0)) * 0.10;
+                c += texture2D(sTexture, vTexCoord + vec2( 0.0, -o.y)) * 0.10;
+                c += texture2D(sTexture, vTexCoord + vec2( 0.0,  o.y)) * 0.10;
+                gl_FragColor = vec4(c.rgb * 0.36, 1.0);
             }
         """
 

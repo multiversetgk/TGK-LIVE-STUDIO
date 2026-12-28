@@ -123,6 +123,7 @@ fun LiveStudioScreen(
     }
     var showMixer by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     if (showMixer) {
+        val ducking by viewModel.audioDucking.collectAsStateWithLifecycle()
         AudioMixerSheet(
             audio = state.audio,
             micLevelDbfs = state.micLevelDbfs,
@@ -137,6 +138,8 @@ fun LiveStudioScreen(
             onOverlays = { showMixer = false; onNavigate(TgkRoute.Overlays) },
             onScenes = { showMixer = false; onNavigate(TgkRoute.Scenes) },
             onDismiss = { showMixer = false },
+            audioDucking = ducking,
+            onAudioDucking = viewModel::setAudioDucking,
         )
     }
     var showWebDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }

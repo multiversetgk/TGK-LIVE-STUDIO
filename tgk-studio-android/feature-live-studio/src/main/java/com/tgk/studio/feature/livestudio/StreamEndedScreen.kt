@@ -25,7 +25,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,8 +65,10 @@ import javax.inject.Inject
 class StreamEndedViewModel @Inject constructor(
     @ApplicationContext private val ctx: Context,
     private val accountLive: AccountLiveController,
+    private val markerRecorder: MarkerRecorder,
 ) : ViewModel() {
     val summary: StateFlow<LiveSummary?> = accountLive.summary
+    val markers: StateFlow<List<Long>> = markerRecorder.markers
 
     fun markShown() = accountLive.markSummaryShown()
     fun clear() = accountLive.clearSummary()
@@ -76,6 +80,14 @@ fun StreamEndedScreen(
     viewModel: StreamEndedViewModel = hiltViewModel(),
 ) {
     val summary by viewModel.summary.collectAsStateWithLifecycle()
+    val markers by viewModel.markers.collectAsStateWithLifecycle()
+    var chaptersCopied by remember { mutableStateOf(false) }
+    LaunchedEffect(chaptersCopied) {
+        if (chaptersCopied) {
+            kotlinx.coroutines.delay(2_000L)
+            chaptersCopied = false
+        }
+    }
     LaunchedEffect(Unit) { viewModel.markShown() }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val s = summary
@@ -170,6 +182,35 @@ fun StreamEndedScreen(
                 text = TgkI18n.t("Back to Home", "Home par wapas"),
                 onClick = { viewModel.clear(); onNavigate(TgkRoute.Home) },
             )
+            if (markers.isNotEmpty()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, Prism.NeonLime.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                        .clickable {
+                            val clip = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                            clip?.setPrimaryClip(
+                                android.content.ClipData.newPlainText(
+                                    "YouTube Chapters",
+                                    StreamMarkers.toText(markers),
+                                ),
+                            )
+                            chaptersCopied = true
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (chaptersCopied) {
+                            TgkI18n.t("Copied!", "Copy ho gaya!")
+                        } else {
+                            TgkI18n.t("Copy Chapters (${markers.size})", "Chapters Copy (${markers.size})")
+                        },
+                        color = Prism.NeonLime, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                    )
+                }
+            }
             val links = s?.channels?.mapNotNull { it.watchUrl }.orEmpty()
             if (links.isNotEmpty()) {
                 Box(

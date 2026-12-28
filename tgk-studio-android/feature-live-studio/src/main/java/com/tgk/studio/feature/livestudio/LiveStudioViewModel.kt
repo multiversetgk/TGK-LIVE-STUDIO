@@ -494,6 +494,8 @@ class LiveStudioViewModel @Inject constructor(
         startHealthSampler()
         startChatOverlayFeed()
         masterCapture.setVoicePreset(gamePrefs.getString("voice_preset", "CLEAR") ?: "CLEAR")
+        masterCapture.setBlurredBackgroundEnabled(_blurBgEnabled.value)
+        masterCapture.setAudioDuckingEnabled(_audioDucking.value)
         if (gamePrefs.getBoolean("game_portrait", false)) {
             controls.update { it.copy(gamePortrait = true) }
             masterCapture.setMasterPortrait(true)
@@ -716,6 +718,28 @@ class LiveStudioViewModel @Inject constructor(
         _voicePreset.value = name
         gamePrefs.edit().putString("voice_preset", name).apply()
         masterCapture.setVoicePreset(name)
+    }
+
+    private val _audioDucking = kotlinx.coroutines.flow.MutableStateFlow(gamePrefs.getBoolean("audio_ducking", false))
+
+    /** Smart Audio Ducking (-8 dB game audio while speaking into mic). */
+    val audioDucking: kotlinx.coroutines.flow.StateFlow<Boolean> = _audioDucking
+
+    fun setAudioDucking(on: Boolean) {
+        _audioDucking.value = on
+        gamePrefs.edit().putBoolean("audio_ducking", on).apply()
+        masterCapture.setAudioDuckingEnabled(on)
+    }
+
+    private val _blurBgEnabled = kotlinx.coroutines.flow.MutableStateFlow(gamePrefs.getBoolean("blur_bg_9_16", true))
+
+    /** Soft blurred game background behind horizontal game boxes in 9:16 Short Lives. */
+    val blurBgEnabled: kotlinx.coroutines.flow.StateFlow<Boolean> = _blurBgEnabled
+
+    fun setBlurBg(on: Boolean) {
+        _blurBgEnabled.value = on
+        gamePrefs.edit().putBoolean("blur_bg_9_16", on).apply()
+        masterCapture.setBlurredBackgroundEnabled(on)
     }
 
     fun setMicVolume(volumePercent: Int) {
@@ -1465,6 +1489,26 @@ class LiveStudioViewModel @Inject constructor(
                 visible = true,
             )
         }
+    }
+
+    /** 1-tap 9:16 template: large centered game box with blurred background (room for TGK banners). */
+    fun applyShortTemplateRetro() {
+        overlayService.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT)
+        fitScreenShortBig()
+        setBlurBg(true)
+    }
+
+    /** 1-tap 9:16 template: entire uncropped game centered over soft blurred background. */
+    fun applyShortTemplateCleanFit() {
+        overlayService.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT)
+        fitScreenLayer(fill = false)
+        setBlurBg(true)
+    }
+
+    /** 1-tap 9:16 template: cropped full-screen 9:16 fill. */
+    fun applyShortTemplateFullFill() {
+        overlayService.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT)
+        fitScreenLayer(fill = true)
     }
 
     private fun contentAspect(): Float = masterCapture.captureAspect.let { if (controls.value.gamePortrait) 1f / it else it }

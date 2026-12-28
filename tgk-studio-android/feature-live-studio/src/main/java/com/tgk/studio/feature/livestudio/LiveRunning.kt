@@ -3,6 +3,7 @@ package com.tgk.studio.feature.livestudio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -154,8 +157,17 @@ internal fun LiveRunning(
             )
         }
 
-        // Latest chat (all platforms together).
-        Box(
+        // Latest chat (all platforms together, with channel filter chips when 2+ channels are active).
+        val channels = remember(chat) { chat.map { it.sourceBadgeLabel() }.distinct() }
+        var selectedChannel by remember { mutableStateOf("ALL") }
+        LaunchedEffect(channels) {
+            if (selectedChannel != "ALL" && selectedChannel !in channels) selectedChannel = "ALL"
+        }
+        val filteredChat = remember(chat, selectedChannel) {
+            val list = if (selectedChannel == "ALL") chat else chat.filter { it.sourceBadgeLabel() == selectedChannel }
+            list.takeLast(30).reversed()
+        }
+        Column(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
@@ -163,7 +175,31 @@ internal fun LiveRunning(
                 .background(Prism.GraphiteCard)
                 .border(1.dp, Prism.HairlineBorder, RoundedCornerShape(16.dp))
                 .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (channels.size > 1) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    (listOf("ALL") + channels).forEach { ch ->
+                        val active = selectedChannel == ch
+                        Text(
+                            if (ch == "ALL") TgkI18n.t("All", "Sab") else ch,
+                            color = if (active) Prism.ObsidianBg else Prism.TextSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (active) Prism.NeonLime else Prism.ObsidianBg.copy(alpha = 0.6f))
+                                .border(1.dp, if (active) Prism.NeonLime else Prism.HairlineBorder, RoundedCornerShape(50))
+                                .clickable { selectedChannel = ch }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
             if (chat.isEmpty()) {
                 Text(
                     TgkI18n.t("Chat from all your channels shows here.", "Aapke sab channels ki chat yahan dikhegi."),
@@ -171,15 +207,36 @@ internal fun LiveRunning(
                     style = MaterialTheme.typography.bodySmall,
                 )
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), reverseLayout = true) {
-                    items(chat.takeLast(30).reversed()) { m ->
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    reverseLayout = true,
+                ) {
+                    items(filteredChat, key = { it.id }) { m ->
                         val badgeColor = when (m.platform) {
                             com.tgk.studio.domain.interaction.ChatPlatformSource.YOUTUBE -> Color(0xFFFF4B4B)
                             com.tgk.studio.domain.interaction.ChatPlatformSource.FACEBOOK_LIVE -> Color(0xFF4C9BFF)
                             com.tgk.studio.domain.interaction.ChatPlatformSource.TWITCH -> Color(0xFFAB7BFF)
                             else -> Prism.PrismCyan
                         }
+                        val roleTag = when {
+                            m.isOwner -> "HOST" to Color(0xFFFFD166)
+                            m.isModerator -> "MOD" to Prism.PrismCyan
+                            m.isMemberOrSupporter -> "MEM" to Prism.NeonMint
+                            else -> null
+                        }
+                        val rowBg = when {
+                            m.isOwner -> Color(0x22FFD166)
+                            m.isModerator -> Prism.PrismCyan.copy(alpha = 0.10f)
+                            m.isMemberOrSupporter -> Prism.NeonMint.copy(alpha = 0.10f)
+                            else -> Color.Transparent
+                        }
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(rowBg)
+                                .padding(horizontal = if (roleTag != null) 6.dp else 0.dp, vertical = if (roleTag != null) 3.dp else 0.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -194,9 +251,22 @@ internal fun LiveRunning(
                                     .background(badgeColor.copy(alpha = 0.16f))
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                             )
+                            roleTag?.let { (label, color) ->
+                                Text(
+                                    label,
+                                    color = color,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(color.copy(alpha = 0.18f))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                                )
+                            }
                             Text(
                                 "${m.authorName}: ${m.text}",
-                                color = Prism.TextPrimary,
+                                color = if (m.isOwner) Color(0xFFFFE599) else Prism.TextPrimary,
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }

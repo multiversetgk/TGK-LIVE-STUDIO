@@ -212,6 +212,7 @@ class FloatingGamingOverlayManager @Inject constructor(
                 val chatState by interaction.state.collectAsState()
                 val liveUi by accountLive.state.collectAsState()
                 var voicePreset by remember { mutableStateOf(masterCapture.voicePresetName) }
+                var audioDucking by remember { mutableStateOf(masterCapture.audioDuckingEnabled) }
                 val viewerMap by accountLive.viewers.collectAsState()
                 val state = legacyState.copy(
                     telemetry = legacyState.telemetry.copy(
@@ -261,6 +262,11 @@ class FloatingGamingOverlayManager @Inject constructor(
                     chatNote = liveUi.chatNote,
                     voicePreset = voicePreset,
                     onVoicePreset = { name -> voicePreset = name; masterCapture.setVoicePreset(name) },
+                    audioDucking = audioDucking,
+                    onToggleAudioDucking = {
+                        audioDucking = !audioDucking
+                        masterCapture.setAudioDuckingEnabled(audioDucking)
+                    },
                     chatEditing = chatEditingNow,
                     onToggleChatEdit = { setChatEditing(!chatEditingNow) },
                     onStopLive = { scope.launch { accountLive.finish() } },
@@ -483,6 +489,44 @@ class FloatingGamingOverlayManager @Inject constructor(
                             .clickable { closePreviewWindow() },
                         contentAlignment = Alignment.Center,
                     ) { Text("×", color = Color.White, fontSize = 16.sp) }
+                    var previewDim by remember { mutableStateOf(false) }
+                    Box(
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .padding(4.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (previewDim) Color(0xCCE2FF00) else Color(0xAA000000))
+                            .clickable {
+                                previewDim = !previewDim
+                                setPreviewAlpha(if (previewDim) 0.55f else 1f)
+                            }
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (previewDim) "55%" else "100%",
+                            color = if (previewDim) Color.Black else Color.White,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    // Aspect-locked corner resize handle.
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(32.dp)
+                            .rawDrag({ dx, dy -> resizePreviewBy(dx, dy, tall) }, {}),
+                        contentAlignment = Alignment.BottomEnd,
+                    ) {
+                        Box(
+                            Modifier
+                                .padding(4.dp)
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFE2FF00))
+                                .border(1.5.dp, Color.Black, CircleShape),
+                        )
+                    }
                 }
             }
         }
@@ -500,6 +544,31 @@ class FloatingGamingOverlayManager @Inject constructor(
         val m = context.resources.displayMetrics
         p.x = (p.x + dx.roundToInt()).coerceIn(0, (m.widthPixels - p.width).coerceAtLeast(0))
         p.y = (p.y + dy.roundToInt()).coerceIn(0, (m.heightPixels - p.height).coerceAtLeast(0))
+        runCatching { windowManager.updateViewLayout(view, p) }
+    }
+
+    private fun resizePreviewBy(dx: Float, dy: Float, tall: Boolean) {
+        val view = previewView ?: return
+        val p = previewParams ?: return
+        val m = context.resources.displayMetrics
+        val shortSide = minOf(m.widthPixels, m.heightPixels)
+        val minW = (shortSide * 0.24f).roundToInt().coerceAtLeast(120)
+        val maxW = (shortSide * 0.62f).roundToInt().coerceAtLeast(minW)
+        val delta = (dx + dy * if (tall) 0.56f else 1.1f) * 0.6f
+        val newW = (p.width + delta.roundToInt()).coerceIn(minW, maxW)
+        val newH = (if (tall) newW * 16f / 9f else newW * 9f / 16f).roundToInt()
+        if (newW == p.width && newH == p.height) return
+        p.width = newW
+        p.height = newH
+        p.x = p.x.coerceIn(0, (m.widthPixels - p.width).coerceAtLeast(0))
+        p.y = p.y.coerceIn(0, (m.heightPixels - p.height).coerceAtLeast(0))
+        runCatching { windowManager.updateViewLayout(view, p) }
+    }
+
+    private fun setPreviewAlpha(alpha: Float) {
+        val view = previewView ?: return
+        val p = previewParams ?: return
+        p.alpha = alpha.coerceIn(0.25f, 1f)
         runCatching { windowManager.updateViewLayout(view, p) }
     }
 
@@ -653,6 +722,8 @@ private fun FloatingGamingOverlayContent(
     chatNote: String? = null,
     voicePreset: String,
     onVoicePreset: (String) -> Unit,
+    audioDucking: Boolean,
+    onToggleAudioDucking: () -> Unit,
     chatEditing: Boolean,
     onToggleChatEdit: () -> Unit,
     onStopLive: () -> Unit,
@@ -907,6 +978,21 @@ private fun FloatingGamingOverlayContent(
                             fontSize = 10.sp,
                         )
                     }
+                }
+                Button(
+                    onClick = onToggleAudioDucking,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (audioDucking) Color(0xFFE2FF00) else Color(0xFF1F2737),
+                        contentColor = if (audioDucking) Color.Black else Color.White,
+                    ),
+                ) {
+                    Text(
+                        if (audioDucking) TgkI18n.t("Auto-duck -8dB: ON", "Auto-duck -8dB: ON") else TgkI18n.t("Auto-duck -8dB: OFF", "Auto-duck -8dB: OFF"),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
 
@@ -1232,20 +1318,26 @@ private fun GameChatOverlay(
     val chat by interaction.state.collectAsState()
     var enabled by remember { mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.chatOnGame(appContext)) }
     var opacity by remember { mutableStateOf(com.tgk.studio.core.ui.settings.TgkSettings.chatOpacity(appContext)) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val firstSeenMs = remember { mutableMapOf<String, Long>() }
     LaunchedEffect(Unit) {
         while (true) {
             enabled = com.tgk.studio.core.ui.settings.TgkSettings.chatOnGame(appContext)
             opacity = com.tgk.studio.core.ui.settings.TgkSettings.chatOpacity(appContext)
-            delay(400)
+            nowMs = System.currentTimeMillis()
+            delay(1_000)
         }
     }
-    val real = chat.chatMessages.filter { !it.isRemovedByModeration }.takeLast(8).map { "[${it.sourceBadgeLabel()}] ${it.authorName}" to it.text }
-    val lines = if (real.isEmpty() && editing) {
-        listOf("Viewer" to TgkI18n.t("Chat will show here", "Chat yahan dikhegi"), "TGK" to TgkI18n.t("Drag me, pull the corner", "Mujhe hilao, kona kheencho"))
-    } else {
-        real
+    val real = chat.chatMessages.filter { !it.isRemovedByModeration }.takeLast(8).filter { m ->
+        val seen = firstSeenMs.getOrPut(m.id) { nowMs }
+        editing || (nowMs - seen) <= 20_000L
     }
-    if ((!enabled && !editing) || (lines.isEmpty() && !editing)) return
+    // Keep map bounded.
+    if (firstSeenMs.size > 120) {
+        val keepIds = chat.chatMessages.takeLast(40).map { it.id }.toSet()
+        firstSeenMs.keys.retainAll(keepIds)
+    }
+    if ((!enabled && !editing) || (real.isEmpty() && !editing)) return
     val lime = Color(0xFFE2FF00)
     Box(Modifier.fillMaxSize()) {
         if (editing) {
@@ -1262,17 +1354,62 @@ private fun GameChatOverlay(
             modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 6.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            lines.forEach { (author, text) ->
-                Text(
-                    text = "$author: $text",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    maxLines = 2,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF000000).copy(alpha = opacity))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                )
+            if (real.isEmpty() && editing) {
+                listOf(
+                    Triple("YT", Color(0xFFFF4B4B), "Viewer: " + TgkI18n.t("Chat will show here", "Chat yahan dikhegi")),
+                    Triple("TGK", lime, TgkI18n.t("Drag me, pull the corner", "Mujhe hilao, kona kheencho")),
+                ).forEach { (badge, bColor, msg) ->
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF000000).copy(alpha = opacity))
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text(
+                            badge,
+                            color = bColor,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(msg, color = Color.White, fontSize = 12.sp, maxLines = 2)
+                    }
+                }
+            } else {
+                real.forEach { m ->
+                    val bColor = when (m.platform) {
+                        com.tgk.studio.domain.interaction.ChatPlatformSource.YOUTUBE -> Color(0xFFFF4B4B)
+                        com.tgk.studio.domain.interaction.ChatPlatformSource.FACEBOOK_LIVE -> Color(0xFF4C9BFF)
+                        com.tgk.studio.domain.interaction.ChatPlatformSource.TWITCH -> Color(0xFFAB7BFF)
+                        else -> Color(0xFF00E5FF)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF000000).copy(alpha = opacity))
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text(
+                            m.sourceBadgeLabel(),
+                            color = bColor,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(bColor.copy(alpha = 0.22f))
+                                .padding(horizontal = 4.dp, vertical = 1.dp),
+                        )
+                        Text(
+                            "${m.authorName}: ${m.text}",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            maxLines = 2,
+                        )
+                    }
+                }
             }
         }
         if (editing) {

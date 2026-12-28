@@ -104,6 +104,27 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         get() = voicePreset.name
     @Volatile private var gameGainDb = 0f
     @Volatile private var gameMuted = false
+    private val prefs by lazy { context.getSharedPreferences("tgk_live_prefs", Context.MODE_PRIVATE) }
+    @Volatile private var duckingEnabled = false
+    @Volatile private var duckingLastVoiceMs = 0L
+    @Volatile private var duckGainDb = 0f
+
+    override fun setAudioDuckingEnabled(on: Boolean) {
+        duckingEnabled = on
+        if (!on) duckGainDb = 0f
+        prefs.edit().putBoolean("audio_ducking", on).apply()
+    }
+
+    override val audioDuckingEnabled: Boolean
+        get() = duckingEnabled
+
+    override fun setBlurredBackgroundEnabled(on: Boolean) {
+        sceneCompositor.setBlurredBackgroundEnabled(on)
+        prefs.edit().putBoolean("blur_bg_9_16", on).apply()
+    }
+
+    override val blurredBackgroundEnabled: Boolean
+        get() = sceneCompositor.isBlurredBackgroundEnabled
 
     private fun percentToDb(percent: Int): Float {
         val p = percent.coerceIn(0, 150)
@@ -196,6 +217,8 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
 
     /** Pushes the user's overlay layers (text, logo, ...) into the GL scene so they appear in the stream. */
     private fun startOverlaySync() {
+        duckingEnabled = prefs.getBoolean("audio_ducking", false)
+        sceneCompositor.setBlurredBackgroundEnabled(prefs.getBoolean("blur_bg_9_16", true))
         overlayJob?.cancel()
         overlayJob = scope.launch {
             val logoPath = OverlayMapping.ensureBrandLogo(context)
@@ -706,11 +729,22 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
                     if (!micMuted && kotlin.math.abs(chunk.rmsDbfs - _micLevelDbfs.value) >= 1.5f) {
                         _micLevelDbfs.value = chunk.rmsDbfs
                     }
+                    // Smart Audio Ducking: smoothly lower game sound by ~8 dB while speaking into the mic.
+                    val effectiveGameGainDb = if (duckingEnabled && !micMuted) {
+                        val nowMs = System.currentTimeMillis()
+                        if (chunk.rmsDbfs > -32f) duckingLastVoiceMs = nowMs
+                        val targetDuck = if (nowMs - duckingLastVoiceMs < 650L) -8f else 0f
+                        duckGainDb += (targetDuck - duckGainDb) * if (targetDuck < duckGainDb) 0.35f else 0.08f
+                        gameGainDb + duckGainDb
+                    } else {
+                        duckGainDb = 0f
+                        gameGainDb
+                    }
                     val mixed = if (internalSamples != null) {
                         AudioPcmMixer.mix(
                             listOf(
                                 MixerInputChannel(micSamples, micGain),
-                                MixerInputChannel(internalSamples, gameGainDb, gameMuted),
+                                MixerInputChannel(internalSamples, effectiveGameGainDb, gameMuted),
                             ),
                         )
                     } else {

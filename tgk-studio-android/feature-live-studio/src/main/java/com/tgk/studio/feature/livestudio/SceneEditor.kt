@@ -4,6 +4,7 @@ import com.tgk.studio.core.i18n.TgkI18n
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -164,10 +165,22 @@ fun SceneEditorDialog(
                 }
             }
 
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val blurBg by viewModel.blurBgEnabled.collectAsStateWithLifecycle()
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(TgkI18n.t("Game screen:", "Game screen:"), style = MaterialTheme.typography.labelMedium, color = Prism.TextSecondary)
                 PrismPillChip(label = TgkI18n.t("Landscape", "Landscape"), selected = !state.controls.gamePortrait, onClick = { viewModel.setGameOrientation(false) })
                 PrismPillChip(label = TgkI18n.t("Portrait", "Portrait"), selected = state.controls.gamePortrait, onClick = { viewModel.setGameOrientation(true) })
+                if (portrait) {
+                    PrismPillChip(
+                        label = if (blurBg) TgkI18n.t("Blur BG ON", "Blur BG ON") else TgkI18n.t("Blur BG OFF", "Blur BG OFF"),
+                        selected = blurBg,
+                        onClick = { viewModel.setBlurBg(!blurBg) },
+                    )
+                }
             }
 
             // ---- Canvas ----
@@ -231,6 +244,18 @@ fun SceneEditorDialog(
                 style = MaterialTheme.typography.labelSmall,
                 color = Prism.TextSecondary,
             )
+            if (portrait) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(TgkI18n.t("9:16:", "9:16:"), style = MaterialTheme.typography.labelSmall, color = Prism.TextSecondary)
+                    PrismPillChip(label = TgkI18n.t("TGK Retro Short", "TGK Retro Short"), selected = false, onClick = { viewModel.applyShortTemplateRetro() })
+                    PrismPillChip(label = TgkI18n.t("Clean Full Game", "Clean Full Game"), selected = false, onClick = { viewModel.applyShortTemplateCleanFit() })
+                    PrismPillChip(label = TgkI18n.t("Full 9:16 Fill", "Full 9:16 Fill"), selected = false, onClick = { viewModel.applyShortTemplateFullFill() })
+                }
+            }
 
             // ---- Panels ----
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -247,6 +272,9 @@ fun SceneEditorDialog(
                     onFacecam = { viewModel.setFacecam(true); tab = EditorTab.LAYERS },
                     onChat = { viewModel.setChatOnVideo(true); tab = EditorTab.LAYERS },
                     onTemplate = { viewModel.addOverlayTemplate(it); tab = EditorTab.LAYERS },
+                    onShortRetro = { viewModel.applyShortTemplateRetro(); tab = EditorTab.LAYERS },
+                    onShortClean = { viewModel.applyShortTemplateCleanFit(); tab = EditorTab.LAYERS },
+                    onShortFill = { viewModel.applyShortTemplateFullFill(); tab = EditorTab.LAYERS },
                 )
                 EditorTab.LAYERS -> LayersPanel(
                     modifier = Modifier.weight(1f),
@@ -271,6 +299,9 @@ private fun AddSourcePanel(
     onFacecam: () -> Unit,
     onChat: () -> Unit,
     onTemplate: (com.tgk.studio.domain.creator.AnimatedTextStyle) -> Unit,
+    onShortRetro: () -> Unit,
+    onShortClean: () -> Unit,
+    onShortFill: () -> Unit,
 ) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -283,6 +314,10 @@ private fun AddSourcePanel(
             SourceTile("Facecam", Icons.Outlined.Videocam, onFacecam, Modifier.weight(1f))
             SourceTile(TgkI18n.t("Live chat", "Live chat"), Icons.Outlined.ChatBubbleOutline, onChat, Modifier.weight(1f))
         }
+        Text(TgkI18n.t("1-tap 9:16 Short Live templates", "1-tap 9:16 Short Live templates"), style = MaterialTheme.typography.labelMedium, color = Prism.TextSecondary)
+        SourceRow(TgkI18n.t("TGK Retro Short", "TGK Retro Short"), TgkI18n.t("Big centered game (42%) + Blur BG, banner space top/bottom", "Bada game (42%) + Blur BG, upar/neeche banner ki jagah"), onShortRetro)
+        SourceRow(TgkI18n.t("Clean Full Game", "Clean Full Game"), TgkI18n.t("Full uncropped game + soft Blur BG", "Pura game bina crop + soft Blur BG"), onShortClean)
+        SourceRow(TgkI18n.t("Full 9:16 Fill", "Full 9:16 Fill"), TgkI18n.t("Crop game to fill the whole 9:16 screen", "Puri 9:16 screen me game fill karo"), onShortFill)
         Text(TgkI18n.t("Ready templates (both canvases)", "Ready templates (dono canvas me)"), style = MaterialTheme.typography.labelMedium, color = Prism.TextSecondary)
         SourceRow("Playing: game badge", TgkI18n.t("Which game you are playing", "Aap kaunsa game khel rahe ho")) { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.STREAM_TITLE) }
         SourceRow("LIVE badge", TgkI18n.t("Red LIVE tag that blinks", "Laal LIVE tag, blink karta hai")) { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.LIVE_ANNOUNCEMENT) }
