@@ -329,6 +329,38 @@ internal fun LivePrepare(
                         )
                     }
                 }
+                val ram by viewModel.ramInfo.collectAsStateWithLifecycle()
+                val focusNote by viewModel.focusNote.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        viewModel.refreshRam()
+                        kotlinx.coroutines.delay(5_000L)
+                    }
+                }
+                ram?.let { r ->
+                    val low = r.freeMb < 1800L
+                    val freeGb = String.format(java.util.Locale.US, "%.1f", r.freeMb / 1024.0)
+                    val totalGb = String.format(java.util.Locale.US, "%.1f", r.totalMb / 1024.0)
+                    PrepareCard(onClick = viewModel::cleanRamNow) {
+                        Text(
+                            TgkI18n.t(
+                                "Phone RAM: $freeGb GB free of $totalGb GB",
+                                "Phone RAM: $freeGb GB free (kul $totalGb GB)",
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (low) Color(0xFFFF6B6B) else Color.White,
+                        )
+                        Text(
+                            TgkI18n.t(
+                                if (low) "Low. Tap to clear other apps before you go live." else "Tap to clear other apps from the background.",
+                                if (low) "Kam hai. Tap karo, live se pehle baaki apps band honge." else "Tap karo: baaki apps background se band honge.",
+                            ) + (focusNote?.let { " $it" } ?: ""),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Prism.NeonLime,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
             }
         }
 

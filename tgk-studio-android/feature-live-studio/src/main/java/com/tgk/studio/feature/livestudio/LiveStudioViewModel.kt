@@ -257,6 +257,29 @@ class LiveStudioViewModel @Inject constructor(
         )
     }
 
+    data class RamInfo(val freeMb: Long, val totalMb: Long)
+
+    private val _ramInfo = MutableStateFlow<RamInfo?>(null)
+    val ramInfo: kotlinx.coroutines.flow.StateFlow<RamInfo?> = _ramInfo
+
+    /** Phone RAM right now (free / total), shown on the Go Live page so the streamer knows before starting. */
+    fun refreshRam() {
+        val am = appContext.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val info = android.app.ActivityManager.MemoryInfo()
+        am.getMemoryInfo(info)
+        _ramInfo.value = RamInfo(info.availMem / (1024L * 1024L), info.totalMem / (1024L * 1024L))
+    }
+
+    /** "RAM saaf karo" button: clears other apps from the background right now (works even when Focus mode is off). */
+    fun cleanRamNow() {
+        val keep = setOfNotNull(controls.value.selectedGame?.packageName, gamePrefs.getString("last_game_pkg", null))
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { FocusBooster.boost(appContext, keep) }
+            _focusNote.value = focusNoteText(FocusBooster.lastNote(appContext))
+            refreshRam()
+        }
+    }
+
     private fun runFocusBoost() {
         if (!_focusMode.value) return
         val keep = setOfNotNull(controls.value.selectedGame?.packageName, gamePrefs.getString("last_game_pkg", null))
