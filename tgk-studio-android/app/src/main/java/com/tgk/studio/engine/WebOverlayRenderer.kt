@@ -61,15 +61,17 @@ class WebOverlayRenderer @Inject constructor(
     val isMemorySuspended: Boolean get() = memorySuspended
 
     /** Frees every WebView (each one carries a heavy renderer process) and keeps them off until the next live/preview. */
-    fun suspendForMemory() {
-        if (memorySuspended) return
+    fun suspendForMemory(): Boolean {
+        if (memorySuspended) return false
         memorySuspended = true
+        val hadWebOverlay = _snapshots.value.isNotEmpty() // thread-safe; slots is main-thread only
         main.post {
             main.removeCallbacks(tick)
             slots.values.forEach { destroySlot(it) }
             slots.clear()
             _snapshots.value = emptyMap()
         }
+        return hadWebOverlay
     }
 
     private val tick = object : Runnable {

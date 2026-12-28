@@ -218,7 +218,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     /** Pushes the user's overlay layers (text, logo, ...) into the GL scene so they appear in the stream. */
     private fun startOverlaySync() {
         duckingEnabled = prefs.getBoolean("audio_ducking", false)
-        sceneCompositor.setBlurredBackgroundEnabled(prefs.getBoolean("blur_bg_9_16", true))
+        sceneCompositor.setBlurredBackgroundEnabled(prefs.getBoolean("blur_bg_9_16", false))
         overlayJob?.cancel()
         overlayJob = scope.launch {
             val logoPath = OverlayMapping.ensureBrandLogo(context)

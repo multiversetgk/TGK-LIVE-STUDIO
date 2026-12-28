@@ -38,7 +38,7 @@ if (!diskFiles['.github/workflows/android-ci-release.yml'] && fs.existsSync(root
   diskFiles['.github/workflows/android-ci-release.yml'] = fs.readFileSync(rootWorkflow, 'utf8');
 }
 
-test('all 23 required Android modules exist and pass every Phase 1 through Phase 7 check', () => {
+test('all 22 required Android modules exist and pass every Phase 1 through Phase 7 check', () => {
   const report = analyzeAndroidProject(diskFiles);
 
   assert.equal(report.modules.length, REQUIRED_MODULES.length);

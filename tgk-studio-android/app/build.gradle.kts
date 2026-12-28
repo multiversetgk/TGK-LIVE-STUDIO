@@ -35,6 +35,9 @@ android {
         versionName = System.getenv("TGK_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        // Lighter APK: every current gaming phone is arm64; skip the unused 32-bit/x86 native libraries.
+        ndk { abiFilters += "arm64-v8a" }
+
         // PKCE OAuth redirect scheme injected at build time — never embed OAuth client secrets in APK
         // Must equal the scheme of the redirect URIs the app uses (Google's Android OAuth client type
         // only accepts the package name as scheme), otherwise the browser can never hand control back.

@@ -285,19 +285,21 @@ class LiveStudioViewModel @Inject constructor(
         val free = _ramInfo.value?.freeMb ?: return RamGuardChoice(c.resolution.width, c.resolution.height, c.fps, c.bitrateKbps, null)
         val shortSide = minOf(c.resolution.width, c.resolution.height)
         val longSide = maxOf(c.resolution.width, c.resolution.height)
+        // The streamer chose the quality (1080p30 for RE6): never shrink the picture behind their back. Only 60 fps is
+        // capped to 30 when RAM is very low (the picture size stays), and a warning tells them what to do.
         return when {
-            free < 1500L && shortSide > 540 -> RamGuardChoice(
-                960, 540, minOf(c.fps, 30), minOf(c.bitrateKbps, 2000),
+            free < 1500L && c.fps > 30 -> RamGuardChoice(
+                longSide, shortSide, 30, c.bitrateKbps,
                 TgkI18n.t(
-                    "Phone RAM is very low ($free MB free): using 540p30 so the app is not closed.",
-                    "Phone ki RAM bahut kam hai ($free MB free): app band na ho isliye 540p30 me chal raha hu.",
+                    "Phone RAM is very low ($free MB free): fps set to 30. Close other apps or turn on Strong clean.",
+                    "Phone ki RAM bahut kam hai ($free MB free): fps 30 kiya. Baaki apps band karo ya Strong clean on karo.",
                 ),
             )
-            free < 2800L && (shortSide > 720 || c.fps > 30) -> RamGuardChoice(
-                1280, 720, minOf(c.fps, 30), minOf(c.bitrateKbps, 3500),
+            free < 1500L -> RamGuardChoice(
+                longSide, shortSide, c.fps, c.bitrateKbps,
                 TgkI18n.t(
-                    "Phone RAM is low ($free MB free): using 720p30 so heavy games don't close the app.",
-                    "Phone ki RAM kam hai ($free MB free): heavy game me app band na ho isliye 720p30 me chal raha hu.",
+                    "Phone RAM is low ($free MB free): quality kept. Close other apps or turn on Strong clean.",
+                    "Phone ki RAM kam hai ($free MB free): quality wahi rakhi. Baaki apps band karo ya Strong clean on karo.",
                 ),
             )
             else -> RamGuardChoice(longSide, shortSide, c.fps, c.bitrateKbps, null)
@@ -494,7 +496,7 @@ class LiveStudioViewModel @Inject constructor(
         startHealthSampler()
         startChatOverlayFeed()
         masterCapture.setVoicePreset(gamePrefs.getString("voice_preset", "CLEAR") ?: "CLEAR")
-        masterCapture.setBlurredBackgroundEnabled(gamePrefs.getBoolean("blur_bg_9_16", true))
+        masterCapture.setBlurredBackgroundEnabled(gamePrefs.getBoolean("blur_bg_9_16", false))
         masterCapture.setAudioDuckingEnabled(gamePrefs.getBoolean("audio_ducking", false))
         if (gamePrefs.getBoolean("game_portrait", false)) {
             controls.update { it.copy(gamePortrait = true) }
@@ -735,7 +737,7 @@ class LiveStudioViewModel @Inject constructor(
         masterCapture.setAudioDuckingEnabled(on)
     }
 
-    private val _blurBgEnabled = kotlinx.coroutines.flow.MutableStateFlow(gamePrefs.getBoolean("blur_bg_9_16", true))
+    private val _blurBgEnabled = kotlinx.coroutines.flow.MutableStateFlow(gamePrefs.getBoolean("blur_bg_9_16", false))
 
     /** Soft blurred game background behind horizontal game boxes in 9:16 Short Lives. */
     val blurBgEnabled: kotlinx.coroutines.flow.StateFlow<Boolean> = _blurBgEnabled
