@@ -67,7 +67,7 @@ data class LiveStudioControlsState(
     val resolution: OutputResolution = OutputResolution.HD_720P_LANDSCAPE,
     val fps: Int = 30,
     val bitrateKbps: Int = 4500,
-    val isLocalRecordingActive: Boolean = false,
+    val isMasterCaptureRunning: Boolean = false,
     val statusNotice: String? = null,
     /** Game (installed app) the user wants to stream when capturing the screen. */
     val selectedGame: GameInfo? = null,
@@ -90,7 +90,7 @@ data class LiveStudioControlsState(
     val chatOnVideo: Boolean = false,
     /** The game on the screen is a portrait game (phone held upright). */
     val gamePortrait: Boolean = false,
-    /** Marker times (ms since this live/recording started). */
+    /** Marker times (ms since this live started). */
     val markersMs: List<Long> = emptyList(),
 )
 
@@ -128,7 +128,7 @@ enum class QualityPreset(val label: String, val shortHeight: Int, val fps: Int, 
     val hint: String get() = TgkI18n.t(hintEn, hintHi)
 }
 
-enum class GamePendingAction { START_STREAM, START_RECORDING, START_ACCOUNT_LIVE }
+enum class GamePendingAction { START_STREAM, START_ACCOUNT_LIVE }
 
 data class LiveStudioUiState(
     val controls: LiveStudioControlsState = LiveStudioControlsState(),
@@ -144,26 +144,12 @@ data class LiveStudioUiState(
     val localRecordingIds: Set<String>
         get() = multiOutput.destinations.filter { it.adapterKey == RecordingPaths.ADAPTER_KEY }.map { it.id }.toSet()
 
-    /** Real state of the local MP4 output (not a UI flag). */
-    val isRecording: Boolean
-        get() = localRecordingIds.any {
-            when (multiOutput.statuses[it]) {
-                is OutputConnectionStatus.Live,
-                is OutputConnectionStatus.Starting,
-                is OutputConnectionStatus.Connecting -> true
-                else -> false
-            }
-        }
-
-    val recordingBytes: Long
-        get() = localRecordingIds.sumOf { multiOutput.telemetry[it]?.totalBytesSent ?: 0L }
-
-    /** Live network outputs only; a local MP4 recording is not a "stream". */
+    /** Live network outputs only. */
     val liveStreamOutputCount: Int
         get() = multiOutput.statuses.filter { (id, st) -> id !in localRecordingIds && st is OutputConnectionStatus.Live }.size
 
     val isMasterRunning: Boolean
-        get() = multiOutput.isMasterCaptureActive
+        get() = multiOutput.isMasterCaptureActive || controls.isMasterCaptureRunning
 
     val streamHealth: List<StreamHealthLine>
         get() = multiOutput.destinations
@@ -214,7 +200,6 @@ class LiveStudioViewModel @Inject constructor(
     private val overlayService: StudioOverlayService,
     private val broadcastPrepService: BroadcastPreparationService,
     private val masterCapture: MasterCaptureController,
-    private val localRecording: LocalRecordingController,
     private val accountLive: AccountLiveController,
     private val encoderPreflight: com.tgk.studio.domain.multioutput.ConcurrentEncoderPreflightProbe,
     private val interactionManager: com.tgk.studio.domain.interaction.VtuberAndInteractionManager,
@@ -399,7 +384,6 @@ class LiveStudioViewModel @Inject constructor(
     private fun resumePending(p: GamePendingAction?) {
         when (p) {
             GamePendingAction.START_STREAM -> toggleStreaming()
-            GamePendingAction.START_RECORDING -> toggleLocalRecording()
             GamePendingAction.START_ACCOUNT_LIVE -> goLiveWithAccounts()
             null -> Unit
         }
@@ -491,9 +475,14 @@ class LiveStudioViewModel @Inject constructor(
             markerRecorder.markers.collect { list -> controls.update { it.copy(markersMs = list) } }
         }
         viewModelScope.launch {
+            masterCapture.isRunningFlow.collect { running ->
+                controls.update { it.copy(isMasterCaptureRunning = running) }
+            }
+        }
+        viewModelScope.launch {
             kotlinx.coroutines.yield()
             var wasActive = false
-            uiState.map { it.isStreamingLive || it.isRecording }.distinctUntilChanged().collect { active ->
+            uiState.map { it.isStreamingLive }.distinctUntilChanged().collect { active ->
                 if (active && !wasActive) {
                     markerRecorder.begin()
                 } else if (!active && wasActive) {
@@ -609,7 +598,7 @@ class LiveStudioViewModel @Inject constructor(
     fun selectLauncherSource(source: VideoSourceKind) {
         viewModelScope.launch {
             val st = uiState.value
-            if (source == VideoSourceKind.SCREEN_CAPTURE && st.isMasterRunning && !st.isStreamingLive && !st.isRecording) {
+            if (source == VideoSourceKind.SCREEN_CAPTURE && st.isMasterRunning && !st.isStreamingLive) {
                 previewController.stopPreviewCapture()
             }
             selectVideoSource(source)
@@ -761,8 +750,8 @@ class LiveStudioViewModel @Inject constructor(
 
     fun addMarker() {
         val s = uiState.value
-        if (!(s.isStreamingLive || s.isRecording)) {
-            controls.update { it.copy(statusNotice = TgkI18n.t("Markers work while live or recording.", "Marker live ya recording ke dauran lagta hai.")) }
+        if (!s.isStreamingLive) {
+            controls.update { it.copy(statusNotice = TgkI18n.t("Markers work while live.", "Marker live ke dauran lagta hai.")) }
             return
         }
         val elapsed = markerRecorder.add()
@@ -839,28 +828,6 @@ class LiveStudioViewModel @Inject constructor(
                     }
                 } else {
                     controls.update { it.copy(statusNotice = null) }
-                    launchSelectedGame()
-                }
-            }
-        }
-    }
-
-    /** Real local MP4 recording: starts/stops the "Local MP4" output of the shared encoder (works without streaming). */
-    fun toggleLocalRecording() {
-        viewModelScope.launch {
-            if (uiState.value.isRecording) {
-                localRecording.stop()
-                controls.update { it.copy(statusNotice = "Recording save ho gayi. MEDIA tab me dekho.") }
-                return@launch
-            }
-            if (needsGamePick()) {
-                openGamePicker(GamePendingAction.START_RECORDING)
-                return@launch
-            }
-            when (val res = localRecording.start()) {
-                is TgkResult.Failure -> controls.update { it.copy(statusNotice = res.error.userMessage) }
-                is TgkResult.Success -> {
-                    controls.update { it.copy(statusNotice = TgkI18n.t("Recording started. Files will be in the MEDIA tab.", "Recording shuru. Files MEDIA tab me milengi.")) }
                     launchSelectedGame()
                 }
             }
@@ -1513,15 +1480,6 @@ class LiveStudioViewModel @Inject constructor(
         val (lw, lh) = screenBox(16f / 9f, fill = false)
         val (pw, ph) = screenBox(9f / 16f, fill = false)
         overlayService.updateScreenLayers({ it.withScreenBox(lw, lh) }, { it.withScreenBox(pw, ph) })
-        val s = uiState.value
-        if (s.isMasterRunning && !s.isStreamingLive && !s.isRecording) {
-            // Preview only: restart it so the capture gets the new size.
-            viewModelScope.launch {
-                previewController.stopPreviewCapture()
-                kotlinx.coroutines.delay(400)
-                previewController.startPreviewCapture()
-            }
-        }
     }
 
     fun moveOverlayOrder(id: String, delta: Int) {
@@ -1546,15 +1504,20 @@ class LiveStudioViewModel @Inject constructor(
         controls.value.selectedOverlayId?.let { overlayService.moveLayerOrder(it, delta) }
     }
 
-    /** Adds an HTML/URL "browser source" overlay. [source] is an http(s) URL or raw HTML; size is % of the frame. */
+    /** Adds a hosted URL "browser source" overlay. [source] must be an http(s) URL; size is % of the frame. */
     fun addWebOverlay(title: String, source: String, widthPercent: Float, heightPercent: Float) {
+        val url = source.trim()
+        if (!isValidOverlayUrl(url)) {
+            controls.update { it.copy(statusNotice = TgkI18n.t("Enter a valid https:// or http:// overlay link.", "Sahi https:// ya http:// overlay link daalo.")) }
+            return
+        }
         val id = "ov-${UUID.randomUUID().toString().substring(0, 6)}"
         overlayService.addLayer(
             OverlayLayerModel(
                 id = id,
                 title = title.take(42).ifBlank { "Web overlay" },
                 mediaType = com.tgk.studio.domain.studio.OverlayMediaType.WEB,
-                webSource = source.take(MAX_WEB_SOURCE_CHARS),
+                webSource = url.take(MAX_WEB_SOURCE_CHARS),
                 positionXPercent = if (widthPercent >= 99f) 0f else 4f,
                 positionYPercent = 4f,
                 widthPercent = widthPercent,

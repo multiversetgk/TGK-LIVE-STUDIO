@@ -113,7 +113,6 @@ class FloatingGamingOverlayManager @Inject constructor(
     private val multiOutputEngine: com.tgk.studio.domain.multioutput.MultiOutputEngine,
     private val masterCapture: com.tgk.studio.domain.multioutput.MasterCaptureController,
     private val audioMixerEngine: com.tgk.studio.domain.audio.AudioMixerEngine,
-    private val localRecording: com.tgk.studio.feature.livestudio.LocalRecordingController,
     private val markerRecorder: com.tgk.studio.feature.livestudio.MarkerRecorder,
     private val accountLive: com.tgk.studio.feature.livestudio.AccountLiveController,
     private val interaction: com.tgk.studio.domain.interaction.VtuberAndInteractionManager,
@@ -222,7 +221,7 @@ class FloatingGamingOverlayManager @Inject constructor(
                         droppedFrames = telem.sumOf { it.droppedFrames },
                         streamHealth = health,
                     ),
-                    isRecording = localRecording.isRecording(multi),
+                    isRecording = false,
                     audioMix = legacyState.audioMix.copy(
                         micMuted = micBus?.isMuted ?: false,
                         micVolume = (micBus?.volumePercent ?: 100) / 100f,
@@ -274,12 +273,7 @@ class FloatingGamingOverlayManager @Inject constructor(
                     onSelectTab = { tab -> screencastController.selectFloatingPanelTab(tab) },
                     markerCount = markerRecorder.markers.collectAsState().value.size,
                     onAddMarker = {
-                        if (state.isRecording || liveSince != null) markerRecorder.add()
-                    },
-                    onToggleRecording = {
-                        scope.launch {
-                            if (state.isRecording) localRecording.stop() else localRecording.start()
-                        }
+                        if (liveSince != null) markerRecorder.add()
                     },
                     onToggleMicMute = {
                         val muted = !state.audioMix.micMuted
@@ -633,7 +627,6 @@ private fun FloatingGamingOverlayContent(
     onSelectTab: (FloatingPanelTab) -> Unit,
     markerCount: Int,
     onAddMarker: () -> Unit,
-    onToggleRecording: () -> Unit,
     onToggleMicMute: () -> Unit,
     onMicVolumeChange: (Float) -> Unit,
     onInternalAudioMuteToggle: () -> Unit,
@@ -681,7 +674,7 @@ private fun FloatingGamingOverlayContent(
                     .background(
                         when {
                             state.privacyScreen.enabled -> Color(0xFF8B5CF6)
-                            state.isRecording -> Color(0xFFEF4444)
+                            liveSinceMs != null -> Color(0xFFEF4444)
                             else -> Color(0xFF00E5FF)
                         },
                     ),
@@ -774,16 +767,6 @@ private fun FloatingGamingOverlayContent(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
-                        onClick = onToggleRecording,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (state.isRecording) Color(0xFFEF4444) else Color(0xFF1F2737),
-                        ),
-                    ) {
-                        Text(if (state.isRecording) "REC band" else TgkI18n.t("Start REC", "REC shuru"), fontSize = 11.sp, maxLines = 1, softWrap = false)
-                    }
                     Button(
                         onClick = onToggleMicMute,
                         modifier = Modifier.weight(1f),
@@ -1101,21 +1084,21 @@ private fun FloatingGamingOverlayContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BarIcon(
-                icon = Icons.Filled.Stop,
-                tint = Color.White,
-                bg = if (liveSinceMs != null) Color(0xFFEF4444) else Color(0xFF3A3F4B),
-                onClick = {
-                    if (liveSinceMs == null) {
-                        onToggleRecording()
-                    } else if (confirmEnd) {
-                        confirmEnd = false
-                        onStopLive()
-                    } else {
-                        confirmEnd = true
-                    }
-                },
-            )
+            if (liveSinceMs != null) {
+                BarIcon(
+                    icon = Icons.Filled.Stop,
+                    tint = Color.White,
+                    bg = Color(0xFFEF4444),
+                    onClick = {
+                        if (confirmEnd) {
+                            confirmEnd = false
+                            onStopLive()
+                        } else {
+                            confirmEnd = true
+                        }
+                    },
+                )
+            }
             BarIcon(
                 icon = if (state.isMicEffectivelyMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
                 tint = if (state.isMicEffectivelyMuted) Color(0xFFF59E0B) else Color.White,

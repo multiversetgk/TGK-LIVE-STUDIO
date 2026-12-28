@@ -196,9 +196,9 @@ fun SceneEditorDialog(
                         modifier = Modifier.align(Alignment.Center).padding(24.dp),
                     )
                 }
-                // Before Live starts there is no compositor, so show every HTML widget as the real page (under the handles).
+                // Before Live starts there is no compositor, so show hosted web URL widgets as live pages (under the handles).
                 if (!state.isMasterRunning) {
-                    visible.filter { it.mediaType == OverlayMediaType.WEB && it.webSource.isNotBlank() }.forEach { l ->
+                    visible.filter { it.mediaType == OverlayMediaType.WEB && isValidOverlayUrl(it.webSource) }.forEach { l ->
                         key(l.id) { WebLayerPreview(l, wPx, hPx) }
                     }
                 }
@@ -645,9 +645,13 @@ private fun WebLayerPreview(l: OverlayLayerModel, frameW: Float, frameH: Float) 
                     val src = l.webSource.trim()
                     if (v.tag != src) {
                         v.tag = src
-                        WebPreviewStatus.map[l.id] = TgkI18n.t("Loading page…", "Loading page…")
-                        if (src.startsWith("http://") || src.startsWith("https://")) v.loadUrl(src)
-                        else v.loadDataWithBaseURL("https://tgk.local/", src, "text/html", "utf-8", null)
+                        if (isValidOverlayUrl(src)) {
+                            WebPreviewStatus.map[l.id] = TgkI18n.t("Loading page…", "Loading page…")
+                            v.loadUrl(src)
+                        } else {
+                            WebPreviewStatus.map[l.id] = TgkI18n.t("Only https:// links are supported.", "Sirf https:// link chalta hai.")
+                            v.loadUrl("about:blank")
+                        }
                     }
                 },
                 modifier = Modifier
@@ -663,7 +667,7 @@ private fun WebLayerPreview(l: OverlayLayerModel, frameW: Float, frameH: Float) 
 }
 
 
-/** Last known state of each web layer's editor preview (layer id -> text), shown under its URL/HTML field. */
+/** Last known state of each web layer's editor preview (layer id -> text), shown under its URL field. */
 internal object WebPreviewStatus {
     val map = androidx.compose.runtime.mutableStateMapOf<String, String>()
 }

@@ -61,6 +61,7 @@ class BroadcastForegroundService : Service() {
     @Inject lateinit var overlaySettings: com.tgk.studio.overlay.OverlaySettingsStore
     @Inject lateinit var sceneCompositor: MultiTargetGlEsSceneCompositor
     @Inject lateinit var webOverlayRenderer: com.tgk.studio.engine.WebOverlayRenderer
+    @Inject lateinit var masterCapture: com.tgk.studio.domain.multioutput.MasterCaptureController
 
     private val binder = LocalBinder()
     private lateinit var serviceScope: CoroutineScope
@@ -289,7 +290,12 @@ class BroadcastForegroundService : Service() {
                 gamingScreencastController.state,
                 multiOutputEngine.snapshot,
                 overlaySettings.prefs,
-            ) { sc, multi, prefs -> Triple(sc, multi, prefs) }.collectLatest { (screencastState, multi, prefs) ->
+                masterCapture.isRunningFlow,
+            ) { sc, multi, prefs, masterRunning ->
+                Pair(Pair(sc, multi), Pair(prefs, masterRunning))
+            }.collectLatest { (statePair, optsPair) ->
+                val (screencastState, multi) = statePair
+                val (prefs, masterRunning) = optsPair
                 // Push Privacy Screen & FLAG_SECURE states directly to the OpenGL ES compositor
                 sceneCompositor.setPrivacyScreenState(
                     enabled = screencastState.privacyScreen.enabled,
@@ -308,9 +314,9 @@ class BroadcastForegroundService : Service() {
                 }
                 val showForScreencast = screencastState.floatingPanel.visible && screencastState.isScreencastActive
                 // Go Live runs on the multi-output engine: show the floating panel over the game while live.
-                // Preview before Live (Launcher "Preview" button): capture is running but nothing is streaming yet; the same
-                // panel (with the eye) is shown over the game so the streamer can check how the stream will look.
-                val showForLive = (outputsBusy || multi.isMasterCaptureActive) && prefs.enabledDuringLive
+                // Preview before Live (Launcher "Preview" button): capture is running (masterRunning) before any output
+                // starts; the same panel (with the eye) is shown over the game so the streamer can check how it looks.
+                val showForLive = (outputsBusy || multi.isMasterCaptureActive || masterRunning) && prefs.enabledDuringLive
                 if (showForScreencast || showForLive) {
                     floatingOverlayManager.attachIfPermitted()
                 } else {
@@ -324,8 +330,9 @@ class BroadcastForegroundService : Service() {
         serviceScope.launch {
             // Go Live runs on the multi-output engine, so its outputs count as "broadcast active" too.
             var wasActive = false
-            combine(mediaEngine.lifecycleState, multiOutputEngine.snapshot) { state, multi -> state to multi }
-                .collectLatest { (state, multi) ->
+            combine(mediaEngine.lifecycleState, multiOutputEngine.snapshot, masterCapture.isRunningFlow) { state, multi, masterRunning ->
+                Triple(state, multi, masterRunning)
+            }.collectLatest { (state, multi, masterRunning) ->
                     val notificationManager =
                         getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     val liveOutputs = multi.statuses.values.count { it is OutputConnectionStatus.Live }
@@ -372,6 +379,15 @@ class BroadcastForegroundService : Service() {
                                 "Connecting $busyOutputs output(s)…"
                             }
                             notificationManager.notify(NOTIFICATION_ID, buildNotification(text))
+                        }
+
+                        masterRunning -> {
+                            wasActive = true
+                            ensureStartedAsForeground()
+                            notificationManager.notify(
+                                NOTIFICATION_ID,
+                                buildNotification("Preview active · open your game and tap the eye in the TGK panel"),
+                            )
                         }
 
                         !engineBusy -> {

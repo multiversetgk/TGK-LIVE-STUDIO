@@ -26,6 +26,9 @@ import java.util.concurrent.atomic.AtomicLong
  */
 interface MasterCaptureController {
     val isRunning: Boolean
+    /** Observable running state of the master capture (true during live AND pre-live preview). */
+    val isRunningFlow: StateFlow<Boolean>
+        get() = MutableStateFlow(isRunning)
     suspend fun ensureStarted(): TgkResult<Unit>
     suspend fun stopIfUnused()
 

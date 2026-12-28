@@ -86,7 +86,7 @@ internal fun LiveLauncher(
     // Camera mode shows the real camera right away; screen mode must not trigger the capture permission yet.
     // The LIVE tab is screen/game only (the camera pill was removed); a camera left over from an older version is switched back.
     LaunchedEffect(isCamera) {
-        if (isCamera && !state.isStreamingLive && !state.isRecording) {
+        if (isCamera && !state.isStreamingLive) {
             viewModel.selectLauncherSource(VideoSourceKind.SCREEN_CAPTURE)
         }
     }
@@ -207,22 +207,28 @@ internal fun LiveLauncher(
             }
         }
 
-        // Why the picture is missing (camera/mic permission, camera busy...) instead of a silent black screen.
-        state.controls.statusNotice?.let { notice ->
-            if (isCamera) {
-                Text(
-                    notice,
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 32.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xCC1C1C1C))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                )
+        // Why preview/capture failed (permission denied, projection canceled, etc.) instead of a silent screen.
+        LaunchedEffect(state.controls.statusNotice) {
+            if (state.controls.statusNotice != null) {
+                kotlinx.coroutines.delay(6_000)
+                viewModel.dismissNotice()
             }
+        }
+        state.controls.statusNotice?.let { notice ->
+            Text(
+                notice,
+                color = Color.White,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 32.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xEE1C1C1C))
+                    .border(1.dp, Prism.NeonLime.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                    .clickable(onClick = viewModel::dismissNotice)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            )
         }
 
         // Bottom: Screen | Camera pill + Ready
@@ -233,15 +239,15 @@ internal fun LiveLauncher(
                 .padding(bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (!isCamera && !state.isStreamingLive && !state.isRecording) {
+            if (!isCamera && !state.isStreamingLive) {
                 if (state.isMasterRunning) {
                     Text(
                         TgkI18n.t(
-                            "Preview is on. Open your game and tap the eye in the TGK panel: that is exactly what viewers will see.",
-                            "Preview chalu hai. Game kholo aur TGK panel me eye dabao: viewers ko bilkul wahi dikhega.",
+                            "Preview is ON. Open your game and tap the eye in the floating TGK panel to see exactly what viewers will get.",
+                            "Preview chalu hai. Game kholo aur floating TGK panel me eye dabao: viewers ko bilkul wahi dikhega.",
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = Prism.TextSecondary,
+                        color = Prism.NeonLime,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp),
                     )

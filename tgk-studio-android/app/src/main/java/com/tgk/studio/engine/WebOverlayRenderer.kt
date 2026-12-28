@@ -155,7 +155,12 @@ class WebOverlayRenderer @Inject constructor(
     }
 
     private fun isRenderable(l: OverlayLayerModel) =
-        l.mediaType == OverlayMediaType.WEB && l.visible && l.webSource.isNotBlank()
+        l.mediaType == OverlayMediaType.WEB && l.visible && isOverlayHttpUrl(l.webSource)
+
+    private fun isOverlayHttpUrl(source: String): Boolean {
+        val s = source.trim()
+        return s.startsWith("https://", ignoreCase = true) || s.startsWith("http://", ignoreCase = true)
+    }
 
     private fun sizeFor(l: OverlayLayerModel, tall: Boolean): Pair<Int, Int> {
         // The layer box is widthPercent x heightPercent of its frame: 16:9 for the wide canvas, 9:16 for the tall one.
@@ -239,10 +244,10 @@ class WebOverlayRenderer @Inject constructor(
 
     private fun load(view: WebView, source: String) {
         val s = source.trim()
-        if (s.startsWith("http://") || s.startsWith("https://")) {
+        if (isOverlayHttpUrl(s)) {
             view.loadUrl(s)
         } else {
-            view.loadDataWithBaseURL("https://tgk.local/", s, "text/html", "utf-8", null)
+            view.loadUrl("about:blank")
         }
     }
 
