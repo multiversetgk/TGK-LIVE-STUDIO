@@ -142,28 +142,6 @@ class MultistreamViewModel @Inject constructor(
         )
     }
 
-    /** Adds a "Local MP4" output: the same encoded stream is muxed into a real .mp4 file on this device. */
-    fun addLocalRecording() {
-        val already = engineSnapshot.value.destinations.any { it.adapterKey == RecordingPaths.ADAPTER_KEY }
-        if (already) {
-            _notice.value = MultistreamUiNotice(TgkI18n.t("Local MP4 recording is already added.", "Local MP4 recording pehle se added hai."), isError = true)
-            return
-        }
-        addDestination(
-            displayName = "Local MP4 Recording",
-            platform = DestinationPlatform.CUSTOM_ADAPTER,
-            accountOrPageId = "local",
-            ingestUrl = RecordingPaths.LOCAL_URL,
-            plainStreamKey = "local",
-            orientation = OutputOrientation.LANDSCAPE_16_9,
-            width = 1280,
-            height = 720,
-            fps = 30,
-            videoBitrateKbps = 5000,
-            adapterKeyOverride = RecordingPaths.ADAPTER_KEY,
-        )
-    }
-
     fun removeDestination(outputId: String) {
         viewModelScope.launch {
             when (val res = multiOutputEngine.removeDestination(outputId)) {

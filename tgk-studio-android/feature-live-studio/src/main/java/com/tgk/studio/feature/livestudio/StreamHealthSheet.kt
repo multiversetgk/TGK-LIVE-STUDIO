@@ -195,13 +195,18 @@ fun StreamHealthSheet(
                     if (chat.isEmpty()) {
                         Text(TgkI18n.t("No messages yet.", "Abhi koi message nahi."), color = Prism.TextSecondary, fontSize = 13.sp)
                     }
-                    chat.takeLast(4).forEach { m ->
+                    chat.takeLast(6).forEach { m ->
+                        val badgeColor = when (m.platform) {
+                            ChatPlatformSource.YOUTUBE -> Color(0xFFFF4B4B)
+                            ChatPlatformSource.FACEBOOK_LIVE -> Color(0xFF4C9BFF)
+                            ChatPlatformSource.TWITCH -> Color(0xFFAB7BFF)
+                            else -> Prism.PrismCyan
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val tag = m.platform.shortTag()
                             Text(
-                                "[$tag] ${m.authorName}: ",
-                                color = Prism.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1,
-                                modifier = Modifier.weight(0.45f, fill = false),
+                                "[${m.sourceBadgeLabel()}] ${m.authorName}: ",
+                                color = badgeColor, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1,
+                                modifier = Modifier.weight(0.5f, fill = false),
                             )
                             Text(m.text, color = Prism.TextPrimary, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
                             IconText(if (m.isHighlighted) "★" else "☆", if (m.isHighlighted) Prism.NeonLime else Prism.TextSecondary) { onPin(m.id) }

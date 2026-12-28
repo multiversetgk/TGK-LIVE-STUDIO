@@ -89,7 +89,7 @@ data class OutputEncodingProfile(
     val fps: Int = 30,
     val videoBitrateBps: Int = 4_500_000,
     val audioBitrateBps: Int = 128_000,
-    val keyframeIntervalSeconds: Int = 2,
+    val keyframeIntervalSeconds: Int = 1,
     val allowSoftwareFallback: Boolean = false,
 ) {
     val totalBitrateBps: Long

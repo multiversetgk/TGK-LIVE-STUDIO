@@ -8,11 +8,10 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 sealed interface TgkRoute {
-    // 5 Primary Bottom/Rail Navigation Destinations: HOME, LIVE, STUDIO, MEDIA, PROFILE
+    // 4 Primary Bottom/Rail Navigation Destinations: HOME, LIVE, STUDIO, PROFILE
     @Serializable data object Home : TgkRoute
     @Serializable data object LivePreparation : TgkRoute
     @Serializable data object StudioHub : TgkRoute
-    @Serializable data object Recordings : TgkRoute // MEDIA tab
     @Serializable data object Profile : TgkRoute
 
     // Dedicated Studio & Broadcast Feature Destinations

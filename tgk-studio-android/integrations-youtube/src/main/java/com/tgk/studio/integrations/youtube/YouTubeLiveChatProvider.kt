@@ -109,8 +109,8 @@ class YouTubeLiveChatProvider @Inject constructor(
             .header("Accept", "application/json")
             .get()
             .build()
-        // The server closes each stream after ~10-30 s; allow a quiet chat to sit open that long.
-        val client = httpClient.newBuilder().readTimeout(45, java.util.concurrent.TimeUnit.SECONDS).build()
+        // The server closes each stream after ~10-30 s; reconnect promptly on quiet/stalled sockets.
+        val client = httpClient.newBuilder().readTimeout(35, java.util.concurrent.TimeUnit.SECONDS).build()
         val call = client.newCall(request)
         coroutineScope {
         // When the caller cancels, close the socket so the blocking read returns immediately.

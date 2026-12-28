@@ -20,9 +20,12 @@ object OverlayMapping {
         val dir = File(context.filesDir, "overlays").apply { mkdirs() }
         val f = File(dir, "tgk_logo.png")
         if (!f.exists() || f.length() == 0L) {
-            context.resources.openRawResource(R.raw.tgk_logo).use { input ->
-                f.outputStream().use { out -> input.copyTo(out) }
-            }
+            val bmp = android.graphics.BitmapFactory.decodeResource(
+                context.resources,
+                com.tgk.studio.core.ui.R.drawable.tgk_logo,
+            ) ?: return@runCatching null
+            f.outputStream().use { out -> bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, out) }
+            bmp.recycle()
         }
         f.absolutePath
     }.getOrNull()

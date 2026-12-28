@@ -224,7 +224,10 @@ class ProfileHistoryViewModel @Inject constructor(
     }
 }
 
-private val thumbCache = android.util.LruCache<String, android.graphics.Bitmap>(60)
+/** Byte-capped thumbnail cache (8 MB max) so broadcast history never bloats RAM during heavy gaming. */
+private val thumbCache = object : android.util.LruCache<String, android.graphics.Bitmap>(8 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: android.graphics.Bitmap): Int = value.byteCount
+}
 
 /** Tiny dependency-free image loader for the history thumbnails (YouTube serves small JPEGs). */
 @Composable

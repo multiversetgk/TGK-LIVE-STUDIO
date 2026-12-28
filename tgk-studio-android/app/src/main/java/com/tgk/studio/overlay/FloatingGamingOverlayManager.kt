@@ -255,7 +255,7 @@ class FloatingGamingOverlayManager @Inject constructor(
                     nowMs = nowMs,
                     viewerCount = if (viewerMap.isEmpty()) null else viewerMap.values.sum(),
                     chatLines = chatState.chatMessages.filter { !it.isRemovedByModeration }.takeLast(10)
-                        .map { it.authorName to it.text },
+                        .map { "[${it.sourceBadgeLabel()}] ${it.authorName}" to it.text },
                     chatStatus = liveUi.chatStatus,
                     chatMode = liveUi.chatMode,
                     chatNote = liveUi.chatNote,
@@ -1203,7 +1203,7 @@ private fun GameChatOverlay(
             delay(400)
         }
     }
-    val real = chat.chatMessages.filter { !it.isRemovedByModeration }.takeLast(8).map { it.authorName to it.text }
+    val real = chat.chatMessages.filter { !it.isRemovedByModeration }.takeLast(8).map { "[${it.sourceBadgeLabel()}] ${it.authorName}" to it.text }
     val lines = if (real.isEmpty() && editing) {
         listOf("Viewer" to TgkI18n.t("Chat will show here", "Chat yahan dikhegi"), "TGK" to TgkI18n.t("Drag me, pull the corner", "Mujhe hilao, kona kheencho"))
     } else {

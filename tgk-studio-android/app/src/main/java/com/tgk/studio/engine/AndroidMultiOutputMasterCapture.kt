@@ -229,6 +229,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         context.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
     }
     @Volatile private var displayListenerRegistered = false
+    @Volatile private var hasCapturedContentResize = false
 
     private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = Unit
@@ -236,6 +237,10 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         override fun onDisplayChanged(displayId: Int) {
             if (displayId != android.view.Display.DEFAULT_DISPLAY) return
             if (!runningFlag.get() || selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE) return
+            // In single-app capture mode (Android 14+), onCapturedContentResize is the source of truth for the
+            // game window. Ignoring DEFAULT_DISPLAY stops portrait peeks (notification shade/app switch) from flickering.
+            val singleApp = !com.tgk.studio.core.ui.settings.TgkSettings.captureEntireScreen(context)
+            if (singleApp && hasCapturedContentResize) return
             val (rw, rh) = currentDisplaySize() ?: return
             resizeScreenCaptureTo(rw, rh)
         }
@@ -267,6 +272,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     @Volatile private var masterHeight: Int = DEFAULT_MASTER_HEIGHT
 
     @Volatile private var masterPortrait = false
+    @Volatile private var actualCapturePortrait = false
 
     override fun setMasterPortrait(portrait: Boolean) {
         masterPortrait = portrait
@@ -302,7 +308,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         if (!orientChanged && !aspectChanged) return
         masterWidth = newW
         masterHeight = newH
-        masterPortrait = newH > newW
+        actualCapturePortrait = newH > newW
         sceneCompositor.resizeMasterInput(newW, newH)
         (videoCaptureSource as? com.tgk.studio.core.media.capture.MediaProjectionCaptureSource)
             ?.resizeCapture(newW, newH, context.resources.displayMetrics.densityDpi)
@@ -362,7 +368,10 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
                 unregisterDisplayListener()
                 setRunning(false)
             },
-            onCapturedSizeChanged = { w, h -> resizeScreenCaptureTo(w, h) },
+            onCapturedSizeChanged = { w, h ->
+                hasCapturedContentResize = true
+                resizeScreenCaptureTo(w, h)
+            },
         )
     }
 
@@ -508,7 +517,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
             val (newW, newH) = computeMasterSizeForContent(real.first, real.second)
             masterWidth = newW
             masterHeight = newH
-            masterPortrait = newH > newW
+            actualCapturePortrait = newH > newW
         } else {
             val aspect = realDisplayAspect()
             fun even(v: Float) = (v.toInt() / 2) * 2
@@ -610,6 +619,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
 
         setRunning(true)
         if (selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE) {
+            hasCapturedContentResize = false
             registerDisplayListener()
             // Catch a rotation that happened during the permission dialog before the listener was active.
             currentDisplaySize()?.let { (rw, rh) -> resizeScreenCaptureTo(rw, rh) }
@@ -701,6 +711,7 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
 
     private suspend fun stopInternalLocked() {
         unregisterDisplayListener()
+        hasCapturedContentResize = false
         setRunning(false)
         runCatching { stopFacecamLocked() }
         overlayJob?.cancel()

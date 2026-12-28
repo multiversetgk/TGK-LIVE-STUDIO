@@ -134,7 +134,6 @@ dependencies {
     implementation(projects.featureScenes)
     implementation(projects.featureOverlays)
     implementation(projects.featureChat)
-    implementation(projects.featureRecordings)
     implementation(projects.featureAnalytics)
     implementation(projects.featureSettings)
 

@@ -242,7 +242,13 @@ data class UnifiedChatMessage(
     val isOwner: Boolean = false,
     val isHighlighted: Boolean = false,
     val isRemovedByModeration: Boolean = false,
-)
+    /** Exact channel/page name this message arrived from (e.g. "TGK Retro" or "TGK Gaming · 9:16"). */
+    val sourceChannelName: String = "",
+) {
+    /** Compact label showing both platform and exact channel name so multi-channel chats are unmistakable. */
+    fun sourceBadgeLabel(): String =
+        if (sourceChannelName.isNotBlank()) "${platform.shortTag()} · $sourceChannelName" else platform.shortTag()
+}
 
 data class ChatOverlayStyle(
     val enabled: Boolean = true,

@@ -118,10 +118,11 @@ fun OverlayEditCanvas(
                         if (l.assetUri != null) {
                             android.graphics.BitmapFactory.decodeFile(l.assetUri, opts)
                         } else {
-                            val resId = context.resources.getIdentifier("tgk_logo", "raw", context.packageName)
-                            if (resId == 0) null else context.resources.openRawResource(resId).use {
-                                android.graphics.BitmapFactory.decodeStream(it, null, opts)
-                            }
+                            android.graphics.BitmapFactory.decodeResource(
+                                context.resources,
+                                com.tgk.studio.core.ui.R.drawable.tgk_logo,
+                                opts,
+                            )
                         }
                     }.getOrNull()
                 }

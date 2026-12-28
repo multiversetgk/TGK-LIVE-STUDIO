@@ -949,8 +949,8 @@ fun LiveStudioScreen(
                             val labelByChat = acct.sessions.mapNotNull { sess -> sess.liveChatId?.let { it to sess.label } }.toMap()
                             chat.takeLast(12).forEach { m ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    val src = m.platform.shortTag()
-                                    val where = labelByChat[m.platformAccountId]?.let { if (it.contains("· ")) it.substringAfterLast("· ") else "16:9" }
+                                    val src = m.sourceBadgeLabel()
+                                    val where = labelByChat[m.platformAccountId]?.takeIf { m.sourceChannelName.isBlank() }?.let { if (it.contains("· ")) it.substringAfterLast("· ") else "16:9" }
                                     Text(
                                         text = if (where != null) "$src $where" else src,
                                         style = MaterialTheme.typography.labelSmall,

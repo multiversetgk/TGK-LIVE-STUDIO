@@ -87,7 +87,6 @@ private fun resolvePrimaryTabRoute(route: TgkRoute): TgkRoute = when (route) {
     TgkRoute.CreatorHub,
     TgkRoute.Settings,
     -> TgkRoute.Home
-    TgkRoute.Recordings -> TgkRoute.Home
 }
 
 @Composable

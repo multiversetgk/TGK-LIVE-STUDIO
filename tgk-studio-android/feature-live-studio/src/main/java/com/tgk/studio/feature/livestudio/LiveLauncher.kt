@@ -167,18 +167,50 @@ internal fun LiveLauncher(
                         }
                     }
                     Text(
-                        TgkI18n.t("Video aspect ratio: $ratioLabel", "Video aspect ratio: $ratioLabel"),
+                        TgkI18n.t("Output: $ratioLabel", "YouTube output: $ratioLabel"),
                         style = MaterialTheme.typography.labelMedium,
                         color = Prism.TextSecondary,
                     )
                     Text(
                         TgkI18n.t(
-                            "Capture orientation: ${if (state.controls.gamePortrait) "Portrait" else "Landscape"}",
-                            "Capture orientation: ${if (state.controls.gamePortrait) "Portrait" else "Landscape"}",
+                            "Game capture: auto (${if (state.controls.gamePortrait) "Portrait" else "Landscape"})",
+                            "Game capture: auto (${if (state.controls.gamePortrait) "Portrait" else "Landscape"})",
                         ),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = Prism.TextSecondary,
                     )
+                    val ramNow by viewModel.ramInfo.collectAsStateWithLifecycle()
+                    val shizukuNow by viewModel.shizukuState.collectAsStateWithLifecycle()
+                    LaunchedEffect(Unit) {
+                        viewModel.refreshRam()
+                        viewModel.refreshShizuku()
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ramNow?.let { r ->
+                            val freeGb = String.format(java.util.Locale.US, "%.1f", r.freeMb / 1024.0)
+                            val low = r.freeMb < 1800L
+                            Text(
+                                "RAM ${freeGb}G",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (low) Color(0xFFFF6B6B) else Prism.NeonLime,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0xFF1F232B))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                        Text(
+                            if (shizukuNow == ShizukuCleaner.State.READY) "Shizuku ON" else "Shizuku OFF",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (shizukuNow == ShizukuCleaner.State.READY) Prism.NeonLime else Prism.TextSecondary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFF1F232B))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
                 }
             }
         }

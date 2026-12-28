@@ -223,8 +223,15 @@ class BroadcastForegroundService : Service() {
         )
     }
 
+    @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        // React BEFORE Android LMK kills the live during heavy games: enable RAM saver & free WebViews on LOW too.
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            com.tgk.studio.core.media.gl.MemorySaver.active = true
+            clearOtherAppsForMemory()
+            dropWebOverlaysForMemory()
+        }
         if (level >= TRIM_MEMORY_RUNNING_CRITICAL) {
             reliabilityMonitor.coordinator.onMemoryPressure(
                 com.tgk.studio.domain.reliability.MemoryPressureLevel.CRITICAL,

@@ -966,7 +966,8 @@ class OutputSessionManager(
     }
 
     private companion object {
-        const val DEFAULT_PACKET_QUEUE_CAPACITY = 90
+        // Keep queue tight (~1.5s at 30fps) so slow networks drop stale frames instead of building multi-second delay.
+        const val DEFAULT_PACKET_QUEUE_CAPACITY = 45
         const val BANDWIDTH_WINDOW_MS = 1_000L
         const val TELEMETRY_REFRESH_THROTTLE_MS = 500L
     }

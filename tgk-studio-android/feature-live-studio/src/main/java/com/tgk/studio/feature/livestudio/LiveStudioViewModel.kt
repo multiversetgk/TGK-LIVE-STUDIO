@@ -653,6 +653,11 @@ class LiveStudioViewModel @Inject constructor(
             else -> if (portrait) OutputResolution.FHD_1080P_PORTRAIT else OutputResolution.FHD_1080P_LANDSCAPE
         }
         controls.update { it.copy(resolution = resolution, fps = preset.fps, bitrateKbps = preset.bitrateKbps) }
+        // Size the master capture to the chosen quality (saves huge RAM & GPU on 540p/720p vs always allocating 1080p).
+        masterCapture.setMasterSizeHint(
+            maxOf(resolution.width, resolution.height),
+            minOf(resolution.width, resolution.height),
+        )
         applyProfileToOutputs()
     }
 
@@ -1132,15 +1137,17 @@ class LiveStudioViewModel @Inject constructor(
                     controls.update { it.copy(statusNotice = dualNotice) }
                 }
             }
-            // Capture permissions first, so we never create an empty broadcast on YouTube/Facebook for nothing.
+            // RAM guard & Shizuku Focus clean FIRST so masterCapture allocates the lighter size right from frame 1!
+            val c = controls.value
+            val guard = ramGuardBeforeLive(c)
+            guard.notice?.let { n -> controls.update { it.copy(statusNotice = n) } }
+            masterCapture.setMasterSizeHint(maxOf(guard.width, guard.height), minOf(guard.width, guard.height))
+            // Capture permissions next, so we never create an empty broadcast on YouTube/Facebook for nothing.
             val capture = masterCapture.ensureStarted()
             if (capture is TgkResult.Failure) {
                 controls.update { it.copy(statusNotice = capture.error.userMessage) }
                 return@launch
             }
-            val c = controls.value
-            val guard = ramGuardBeforeLive(c)
-            guard.notice?.let { n -> controls.update { it.copy(statusNotice = n) } }
             val res = accountLive.start(
                 selected = chosen,
                 title = form.title,

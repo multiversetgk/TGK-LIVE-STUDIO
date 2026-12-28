@@ -173,11 +173,33 @@ internal fun LiveRunning(
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), reverseLayout = true) {
                     items(chat.takeLast(30).reversed()) { m ->
-                        Text(
-                            "${m.authorName}: ${m.text}",
-                            color = Prism.TextPrimary,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                        val badgeColor = when (m.platform) {
+                            com.tgk.studio.domain.interaction.ChatPlatformSource.YOUTUBE -> Color(0xFFFF4B4B)
+                            com.tgk.studio.domain.interaction.ChatPlatformSource.FACEBOOK_LIVE -> Color(0xFF4C9BFF)
+                            com.tgk.studio.domain.interaction.ChatPlatformSource.TWITCH -> Color(0xFFAB7BFF)
+                            else -> Prism.PrismCyan
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                m.sourceBadgeLabel(),
+                                color = badgeColor,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(badgeColor.copy(alpha = 0.16f))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                            Text(
+                                "${m.authorName}: ${m.text}",
+                                color = Prism.TextPrimary,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
                 }
             }

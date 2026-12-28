@@ -75,8 +75,11 @@ class WebOverlayRenderer @Inject constructor(
     private val tick = object : Runnable {
         override fun run() {
             if (!running) return
-            slots.forEach { (id, slot) -> snapshot(id, slot) }
-            main.postDelayed(this, SNAPSHOT_PERIOD_MS)
+            if (slots.isNotEmpty()) {
+                slots.forEach { (id, slot) -> snapshot(id, slot) }
+                val period = if (com.tgk.studio.core.media.gl.MemorySaver.active) LOW_RAM_SNAPSHOT_PERIOD_MS else SNAPSHOT_PERIOD_MS
+                main.postDelayed(this, period)
+            }
         }
     }
 
@@ -140,6 +143,8 @@ class WebOverlayRenderer @Inject constructor(
                     existing.quality = quality
                 }
             }
+            main.removeCallbacks(tick)
+            if (slots.isNotEmpty()) main.postDelayed(tick, 300L)
         }
     }
 
@@ -149,6 +154,7 @@ class WebOverlayRenderer @Inject constructor(
      * (about 1280 px wide), not more, to keep the PNG encoding light on mid-range phones.
      */
     private fun qualityFor(l: OverlayLayerModel, tall: Boolean): Float {
+        if (com.tgk.studio.core.media.gl.MemorySaver.active) return 1f
         val framePx = if (tall) 720f else 1280f
         val boxPx = framePx * l.widthPercent * l.scale.coerceAtLeast(0.2f) / 100f
         return (boxPx / RENDER_WIDTH).coerceIn(1f, 2f)
@@ -289,5 +295,6 @@ class WebOverlayRenderer @Inject constructor(
     private companion object {
         const val RENDER_WIDTH = 640
         const val SNAPSHOT_PERIOD_MS = 1000L
+        const val LOW_RAM_SNAPSHOT_PERIOD_MS = 2500L
     }
 }

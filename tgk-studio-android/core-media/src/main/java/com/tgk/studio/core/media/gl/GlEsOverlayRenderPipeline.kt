@@ -273,8 +273,9 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
             val duration = movie.duration()
             movie.setTime(if (duration > 0) ((timestampNs / 1_000_000L) % duration).toInt() else 0)
             val boxAspect = (layer.widthPercent * targetAspect) / layer.heightPercent
-            val outW = boxPx.toInt().coerceIn(512, 1280)
-            val outH = (outW / boxAspect).toInt().coerceIn(32, 1280)
+            val maxOutW = if (MemorySaver.active) MemorySaver.MAX_BOX_PX.toInt() else 1280
+            val outW = boxPx.toInt().coerceIn(384, maxOutW)
+            val outH = (outW / boxAspect).toInt().coerceIn(32, maxOutW)
             val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
             val scale = minOf(outW.toFloat() / movie.width(), outH.toFloat() / movie.height())
@@ -310,15 +311,17 @@ class GlEsOverlayRenderPipeline @Inject constructor() {
             android.graphics.BitmapFactory.decodeFile(path, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
             var sample = 1
-            while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
+            val maxDecode = if (MemorySaver.active) 1024 else 2048
+            while (bounds.outWidth / sample > maxDecode || bounds.outHeight / sample > maxDecode) sample *= 2
             val src = android.graphics.BitmapFactory.decodeFile(
                 path,
                 android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
             ) ?: return null
             // Box aspect on the frame this output actually has (16:9 or 9:16), so the image is not stretched.
             val boxAspect = (layer.widthPercent * targetAspect) / layer.heightPercent
-            val outW = boxPx.toInt().coerceIn(512, 1280)
-            val outH = (outW / boxAspect).toInt().coerceIn(32, 1280)
+            val maxOutW = if (MemorySaver.active) MemorySaver.MAX_BOX_PX.toInt() else 1280
+            val outW = boxPx.toInt().coerceIn(384, maxOutW)
+            val outH = (outW / boxAspect).toInt().coerceIn(32, maxOutW)
             val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
             val scale = minOf(outW.toFloat() / src.width, outH.toFloat() / src.height)

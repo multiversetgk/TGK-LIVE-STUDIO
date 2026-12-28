@@ -410,7 +410,8 @@ class AccountLiveController @Inject constructor(
                     if (!gotPage) setSessionChatMode(s.key, "fast")
                     gotPage = true
                     pageToken = page.nextPageToken ?: pageToken
-                    interaction.ingestVerifiedPlatformMessages(page.messages)
+                    val tagged = page.messages.map { it.copy(sourceChannelName = s.label) }
+                    interaction.ingestVerifiedPlatformMessages(tagged)
                     if (!announcedFirstPoll) {
                         announcedFirstPoll = true
                         _state.update { it.copy(chatStatus = null) }
@@ -421,32 +422,32 @@ class AccountLiveController @Inject constructor(
                     streamFailures = 0
                     // Safety net: now and then read the recent chat history once more. Messages the stream missed
                     // (dropped connection, gap between two streams) show up here; duplicates are removed by id.
-                    if (System.currentTimeMillis() - lastResyncMs >= 45_000L) {
+                    if (System.currentTimeMillis() - lastResyncMs >= 30_000L) {
                         lastResyncMs = System.currentTimeMillis()
                         (provider.pollMessages(token, resourceId, null) as? TgkResult.Success)?.let {
-                            interaction.ingestVerifiedPlatformMessages(it.data.messages)
+                            interaction.ingestVerifiedPlatformMessages(it.data.messages.map { m -> m.copy(sourceChannelName = s.label) })
                         }
                     }
-                    delay(300L)
+                    delay(150L)
                     continue
                 }
                 if (res is TgkResult.Failure) lastStreamError = res.error.userMessage.take(60)
                 streamFailures++
                 if (streamFailures < 3) {
-                    delay(2_000L)
+                    delay(1_000L)
                     continue
                 }
                 streamFailures = 0
-                streamRetryAtMs = System.currentTimeMillis() + 5 * 60_000L
+                streamRetryAtMs = System.currentTimeMillis() + 3 * 60_000L
                 setSessionChatMode(s.key, "slow", lastStreamError)
             }
-            var waitMs = 8_000L
+            var waitMs = 3_000L
             when (val res = provider.pollMessages(token, resourceId, pageToken)) {
                 is TgkResult.Success -> {
                     failures = 0
                     pageToken = res.data.nextPageToken ?: pageToken
-                    waitMs = res.data.pollingIntervalMillis.coerceIn(5_000L, 15_000L)
-                    interaction.ingestVerifiedPlatformMessages(res.data.messages)
+                    waitMs = res.data.pollingIntervalMillis.coerceIn(2_500L, 6_000L)
+                    interaction.ingestVerifiedPlatformMessages(res.data.messages.map { it.copy(sourceChannelName = s.label) })
                     if (!announcedFirstPoll) {
                         announcedFirstPoll = true
                         _state.update { it.copy(chatStatus = null) }
@@ -455,7 +456,7 @@ class AccountLiveController @Inject constructor(
                 is TgkResult.Failure -> {
                     failures++
                     // Keep retrying (slower) instead of giving up for good: a short network drop must not kill chat.
-                    waitMs = if (failures >= 8) 45_000L else 15_000L
+                    waitMs = if (failures >= 8) 25_000L else 5_000L
                     _state.update { it.copy(chatStatus = TgkI18n.t("${s.label}: chat is not coming through (${res.error.userMessage.take(90)})", "${s.label}: chat nahi aa rahi (${res.error.userMessage.take(90)})")) }
                 }
             }
