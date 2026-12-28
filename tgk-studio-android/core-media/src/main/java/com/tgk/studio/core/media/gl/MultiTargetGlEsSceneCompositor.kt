@@ -155,7 +155,7 @@ class MultiTargetGlEsSceneCompositor(
         masterSourceHeight = h
         com.tgk.studio.core.media.capture.CaptureDiagnostics.masterWidth = w
         com.tgk.studio.core.media.capture.CaptureDiagnostics.masterHeight = h
-        glHandler?.post {
+        glHandler?.postAtFrontOfQueue {
             runCatching { inputSurfaceTexture?.setDefaultBufferSize(w, h) }
             for ((id, t) in outputTargets.entries.toList()) {
                 outputTargets[id] = t.copy(mvpMatrix = computeCenterCropMvp(w, h, t.width, t.height))
@@ -827,7 +827,14 @@ class MultiTargetGlEsSceneCompositor(
         Matrix.scaleM(scratchMvp, 0, (rw / 100f).coerceAtLeast(0.01f), (rh / 100f).coerceAtLeast(0.01f), 1f)
 
         val rectAspect = (rw * targetW) / (rh * targetH).coerceAtLeast(0.0001f)
-        val contentAspect = masterSourceWidth.toFloat() / masterSourceHeight.toFloat().coerceAtLeast(1f)
+        // If SurfaceTexture's transform matrix rotates the frame by 90/270 deg, swap W/H so crop never zooms the wrong axis.
+        val texRotated90 = kotlin.math.abs(texMatrix[0]) < 0.1f && kotlin.math.abs(texMatrix[4]) > 0.5f
+        com.tgk.studio.core.media.capture.CaptureDiagnostics.texRotated90 = texRotated90
+        val contentAspect = if (texRotated90) {
+            masterSourceHeight.toFloat() / masterSourceWidth.toFloat().coerceAtLeast(1f)
+        } else {
+            masterSourceWidth.toFloat() / masterSourceHeight.toFloat().coerceAtLeast(1f)
+        }
         var cu = 1f
         var cv = 1f
         if (contentAspect > rectAspect) cu = rectAspect / contentAspect else cv = contentAspect / rectAspect

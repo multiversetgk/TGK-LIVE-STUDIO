@@ -22,6 +22,7 @@ object CaptureDiagnostics {
     @Volatile var screenHidden: Boolean = false
     @Volatile var lastGlError: Int = 0
     @Volatile var hasRealFrame: Boolean = false
+    @Volatile var texRotated90: Boolean = false
 
     fun reset() {
         sourceFrames.set(0L)
@@ -32,5 +33,6 @@ object CaptureDiagnostics {
         screenHidden = false
         lastGlError = 0
         hasRealFrame = false
+        texRotated90 = false
     }
 }

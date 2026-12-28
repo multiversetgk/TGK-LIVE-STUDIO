@@ -400,7 +400,9 @@ class FloatingGamingOverlayManager @Inject constructor(
         val prefsPortraitOnly = context.getSharedPreferences("tgk_live_prefs", Context.MODE_PRIVATE)
             .getBoolean("lf_portrait_only", false)
         val tall = accountLive.portraitOnly.value || prefsPortraitOnly
-        val w = (m.widthPixels * if (tall) 0.34f else 0.44f).roundToInt()
+        // Always base preview size on the shorter screen side so opening the Eye while in landscape never overflows.
+        val shortSide = minOf(m.widthPixels, m.heightPixels)
+        val w = (shortSide * if (tall) 0.34f else 0.46f).roundToInt()
         val h = (if (tall) w * 16f / 9f else w * 9f / 16f).roundToInt()
         val params = WindowManager.LayoutParams(
             w,
@@ -1104,7 +1106,7 @@ private fun FloatingGamingOverlayContent(
                     null -> "n/a"
                 }
                 Text(
-                    text = "Capture: Android sends $srcFps fps · app visible: $visible · buf ${diag.masterWidth}x${diag.masterHeight} · screenHidden=${diag.screenHidden} · glErr=${diag.lastGlError}",
+                    text = "Capture: Android sends $srcFps fps · app visible: $visible · buf ${diag.masterWidth}x${diag.masterHeight} · rot90=${diag.texRotated90} · screenHidden=${diag.screenHidden} · glErr=${diag.lastGlError}",
                     color = if ((srcFps == 0 && diag.captureStarted) || diag.screenHidden || diag.lastGlError != 0) Color(0xFFF59E0B) else Color(0xFF94A3B8),
                     fontSize = 10.sp,
                 )

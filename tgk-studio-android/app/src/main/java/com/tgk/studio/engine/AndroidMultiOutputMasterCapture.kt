@@ -229,7 +229,6 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         context.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
     }
     @Volatile private var displayListenerRegistered = false
-    @Volatile private var hasCapturedContentResize = false
 
     private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = Unit
@@ -237,10 +236,9 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         override fun onDisplayChanged(displayId: Int) {
             if (displayId != android.view.Display.DEFAULT_DISPLAY) return
             if (!runningFlag.get() || selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE) return
-            // In single-app capture mode (Android 14+), onCapturedContentResize is the source of truth for the
-            // game window. Ignoring DEFAULT_DISPLAY stops portrait peeks (notification shade/app switch) from flickering.
-            val singleApp = !com.tgk.studio.core.ui.settings.TgkSettings.captureEntireScreen(context)
-            if (singleApp && hasCapturedContentResize) return
+            // Always follow the real display rotation when the phone flips between portrait menu and landscape game.
+            // Blocking this after the first portrait onCapturedContentResize kept VirtualDisplay stuck in portrait,
+            // making Android rotate the landscape game sideways and zoom it ~3x inside the 9:16 Short box.
             val (rw, rh) = currentDisplaySize() ?: return
             resizeScreenCaptureTo(rw, rh)
         }
@@ -379,7 +377,6 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
                 setRunning(false)
             },
             onCapturedSizeChanged = { w, h ->
-                hasCapturedContentResize = true
                 resizeScreenCaptureTo(w, h)
             },
         )
@@ -506,10 +503,17 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         get() = realDisplayAspect()
 
     private fun currentDisplaySize(): Pair<Int, Int>? {
+        val display = displayManager.getDisplay(android.view.Display.DEFAULT_DISPLAY) ?: return null
         val dm = android.util.DisplayMetrics()
         @Suppress("DEPRECATION")
-        displayManager.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.getRealMetrics(dm)
-        return if (dm.widthPixels > 0 && dm.heightPixels > 0) dm.widthPixels to dm.heightPixels else null
+        display.getRealMetrics(dm)
+        if (dm.widthPixels <= 0 || dm.heightPixels <= 0) return null
+        val long = maxOf(dm.widthPixels, dm.heightPixels)
+        val short = minOf(dm.widthPixels, dm.heightPixels)
+        // Use display.rotation as the authoritative orientation (some ROMs report stale width/height mid-rotation).
+        val landscapeByRotation = display.rotation == android.view.Surface.ROTATION_90 ||
+            display.rotation == android.view.Surface.ROTATION_270
+        return if (landscapeByRotation) long to short else short to long
     }
 
     private fun realDisplayAspect(): Float {
@@ -637,7 +641,6 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
 
         setRunning(true)
         if (selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE) {
-            hasCapturedContentResize = false
             registerDisplayListener()
             // Catch a rotation that happened during the permission dialog before the listener was active.
             currentDisplaySize()?.let { (rw, rh) -> resizeScreenCaptureTo(rw, rh) }
@@ -729,7 +732,6 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
 
     private suspend fun stopInternalLocked() {
         unregisterDisplayListener()
-        hasCapturedContentResize = false
         setRunning(false)
         runCatching { stopFacecamLocked() }
         overlayJob?.cancel()
