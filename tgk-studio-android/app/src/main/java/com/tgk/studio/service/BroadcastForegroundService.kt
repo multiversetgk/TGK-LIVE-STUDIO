@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -96,14 +97,59 @@ class BroadcastForegroundService : Service() {
                 else -> Unit
             }
         }
+        startRamWatchdog()
+    }
+
+    private var lastSavedFreeMb = -1L
+    private var lastSavedCaptureInfo = ""
+
+    /**
+     * Some OEM Android skins (Vivo/iQOO/Xiaomi/Realme) kill the foreground service via lmkd before delivering
+     * onTrimMemory. Watch free RAM every 10s while capture/live is active, activate MemorySaver + drop WebViews early,
+     * and snapshot the latest RAM/capture state for CrashLog diagnostics.
+     */
+    private fun startRamWatchdog() {
+        serviceScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val memInfo = android.app.ActivityManager.MemoryInfo()
+            val crashPrefs = getSharedPreferences("tgk_crashlog", Context.MODE_PRIVATE)
+            while (isActive) {
+                val active = masterCapture.isRunningFlow.value ||
+                    gamingScreencastController.state.value.isScreencastActive ||
+                    multiOutputEngine.snapshot.value.statuses.values.any {
+                        it is OutputConnectionStatus.Live || it is OutputConnectionStatus.Connecting ||
+                            it is OutputConnectionStatus.Starting || it is OutputConnectionStatus.Reconnecting
+                    }
+                if (active) {
+                    am.getMemoryInfo(memInfo)
+                    val freeMb = memInfo.availMem / (1024L * 1024L)
+                    val diag = com.tgk.studio.core.media.capture.CaptureDiagnostics
+                    val infoStr = "${diag.masterWidth}x${diag.masterHeight} · memSaver=${com.tgk.studio.core.media.gl.MemorySaver.active} · webOff=${webOverlayRenderer.isMemorySuspended}"
+                    if (kotlin.math.abs(freeMb - lastSavedFreeMb) >= 120L || infoStr != lastSavedCaptureInfo) {
+                        lastSavedFreeMb = freeMb
+                        lastSavedCaptureInfo = infoStr
+                        crashPrefs.edit()
+                            .putLong("last_free_mb", freeMb)
+                            .putString("last_capture_info", infoStr)
+                            .apply()
+                    }
+                    if (memInfo.lowMemory || freeMb < 950L) {
+                        com.tgk.studio.core.media.gl.MemorySaver.active = true
+                        clearOtherAppsForMemory()
+                        dropWebOverlaysForMemory()
+                    }
+                }
+                kotlinx.coroutines.delay(10_000L)
+            }
+        }
     }
 
     private var lastFocusBoostMs = 0L
 
-    /** Focus mode during the live: when RAM runs low again, clear other apps once more (at most every 30 s). */
+    /** Focus mode during the live: when RAM runs low again, clear other apps once more (at most every 20 s). */
     private fun clearOtherAppsForMemory() {
         val now = System.currentTimeMillis()
-        if (now - lastFocusBoostMs < 30_000L) return
+        if (now - lastFocusBoostMs < 20_000L) return
         if (!com.tgk.studio.feature.livestudio.FocusBooster.isEnabled(applicationContext)) return
         lastFocusBoostMs = now
         val game = applicationContext
@@ -226,8 +272,8 @@ class BroadcastForegroundService : Service() {
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        // React BEFORE Android LMK kills the live during heavy games: enable RAM saver & free WebViews on LOW too.
-        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+        // React BEFORE Android LMK kills the live during heavy games: enable RAM saver & free WebViews on MODERATE too.
+        if (level >= TRIM_MEMORY_RUNNING_MODERATE) {
             com.tgk.studio.core.media.gl.MemorySaver.active = true
             clearOtherAppsForMemory()
             dropWebOverlaysForMemory()

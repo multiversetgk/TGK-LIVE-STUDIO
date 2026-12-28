@@ -286,18 +286,18 @@ class LiveStudioViewModel @Inject constructor(
         val shortSide = minOf(c.resolution.width, c.resolution.height)
         val longSide = maxOf(c.resolution.width, c.resolution.height)
         return when {
-            free < 1200L && shortSide > 540 -> RamGuardChoice(
+            free < 1500L && shortSide > 540 -> RamGuardChoice(
                 960, 540, minOf(c.fps, 30), minOf(c.bitrateKbps, 2000),
                 TgkI18n.t(
-                    "Phone RAM is very low ($free MB free): going live in 540p30 so the app is not closed.",
-                    "Phone ki RAM bahut kam hai ($free MB free): app band na ho isliye 540p30 me live ja raha hu.",
+                    "Phone RAM is very low ($free MB free): using 540p30 so the app is not closed.",
+                    "Phone ki RAM bahut kam hai ($free MB free): app band na ho isliye 540p30 me chal raha hu.",
                 ),
             )
-            free < 2200L && (shortSide > 720 || c.fps > 30) -> RamGuardChoice(
+            free < 2800L && (shortSide > 720 || c.fps > 30) -> RamGuardChoice(
                 1280, 720, minOf(c.fps, 30), minOf(c.bitrateKbps, 3500),
                 TgkI18n.t(
-                    "Phone RAM is low ($free MB free): going live in 720p30 so the app is not closed.",
-                    "Phone ki RAM kam hai ($free MB free): app band na ho isliye 720p30 me live ja raha hu.",
+                    "Phone RAM is low ($free MB free): using 720p30 so heavy games don't close the app.",
+                    "Phone ki RAM kam hai ($free MB free): heavy game me app band na ho isliye 720p30 me chal raha hu.",
                 ),
             )
             else -> RamGuardChoice(longSide, shortSide, c.fps, c.bitrateKbps, null)
@@ -665,6 +665,10 @@ class LiveStudioViewModel @Inject constructor(
 
     fun selectResolution(resolution: OutputResolution) {
         controls.update { it.copy(resolution = resolution) }
+        masterCapture.setMasterSizeHint(
+            maxOf(resolution.width, resolution.height),
+            minOf(resolution.width, resolution.height),
+        )
         applyProfileToOutputs()
     }
 
@@ -866,6 +870,9 @@ class LiveStudioViewModel @Inject constructor(
     // ---- Real preview ----
     fun startPreview() {
         viewModelScope.launch {
+            val guard = ramGuardBeforeLive(controls.value)
+            guard.notice?.let { msg -> controls.update { it.copy(statusNotice = msg) } }
+            masterCapture.setMasterSizeHint(maxOf(guard.width, guard.height), minOf(guard.width, guard.height))
             val res = previewController.startPreviewCapture()
             if (res is TgkResult.Failure) controls.update { it.copy(statusNotice = res.error.userMessage) }
         }
@@ -874,6 +881,9 @@ class LiveStudioViewModel @Inject constructor(
     /** Pre-live check: starts the capture, then opens the chosen game; the floating panel's eye shows what viewers will get. */
     fun startGamePreview() {
         viewModelScope.launch {
+            val guard = ramGuardBeforeLive(controls.value)
+            guard.notice?.let { msg -> controls.update { it.copy(statusNotice = msg) } }
+            masterCapture.setMasterSizeHint(maxOf(guard.width, guard.height), minOf(guard.width, guard.height))
             val res = previewController.startPreviewCapture()
             if (res is TgkResult.Failure) controls.update { it.copy(statusNotice = res.error.userMessage) } else launchSelectedGame()
         }

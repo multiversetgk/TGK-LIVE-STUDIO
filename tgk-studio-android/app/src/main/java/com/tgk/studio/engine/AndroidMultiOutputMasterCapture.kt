@@ -357,10 +357,35 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     }
 
     override fun setMasterSizeHint(width: Int, height: Int) {
-        if (isRunning) return
         // [width] x [height] is the landscape size; a portrait game swaps them (e.g. 1280x720 -> 720x1280).
         val w = width.coerceIn(640, DEFAULT_MASTER_WIDTH)
         val h = height.coerceIn(360, DEFAULT_MASTER_HEIGHT)
+        if (isRunning) {
+            // Allow live downscale (e.g. Preview started at 1080p, RAM Guard drops to 720p/540p before Go Live)
+            // without stopping/revoking MediaProjection consent.
+            if (selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE) return
+            val curLong = maxOf(masterWidth, masterHeight)
+            val newLong = maxOf(w, h)
+            if (newLong >= curLong) return
+            val real = currentDisplaySize()
+            val curAspect = if (real != null && real.first > 0 && real.second > 0) {
+                maxOf(real.first, real.second).toFloat() / minOf(real.first, real.second).toFloat()
+            } else {
+                maxOf(masterWidth, masterHeight).toFloat() / minOf(masterWidth, masterHeight).toFloat().coerceAtLeast(1f)
+            }
+            val safeAspect = curAspect.coerceIn(1.2f, 2.6f)
+            val shortSide = ((newLong / safeAspect).toInt() / 2 * 2).coerceAtLeast(256)
+            val longSide = ((newLong / 2) * 2).coerceAtLeast(256)
+            val portraitNow = masterHeight > masterWidth
+            val targetW = if (portraitNow) shortSide else longSide
+            val targetH = if (portraitNow) longSide else shortSide
+            masterWidth = targetW
+            masterHeight = targetH
+            sceneCompositor.resizeMasterInput(targetW, targetH)
+            (videoCaptureSource as? com.tgk.studio.core.media.capture.MediaProjectionCaptureSource)
+                ?.resizeCapture(targetW, targetH, scaledDensityDpiFor(targetW, targetH))
+            return
+        }
         masterWidth = if (masterPortrait) h else w
         masterHeight = if (masterPortrait) w else h
     }
