@@ -170,7 +170,8 @@ class BroadcastForegroundService : Service() {
         // Images/text/GIF overlays stay, but are drawn with fewer pixels until this live ends.
         com.tgk.studio.core.media.gl.MemorySaver.active = true
         if (webOverlayRenderer.isMemorySuspended) return
-        webOverlayRenderer.suspendForMemory()
+        val actuallyDropped = webOverlayRenderer.suspendForMemory()
+        if (!actuallyDropped) return
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             android.widget.Toast.makeText(
                 applicationContext,

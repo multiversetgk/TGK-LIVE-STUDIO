@@ -95,6 +95,23 @@ internal fun LivePrepare(
             .background(Color(0xFF121212))
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
+        // Subtle Indian creator studio header strip
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    "TGK STUDIO",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                com.tgk.studio.core.ui.components.TricolorStrip(modifier = Modifier.width(64.dp), heightDp = 2)
+            }
+            com.tgk.studio.core.ui.components.MadeInIndiaPill()
+        }
         LaunchedEffect(state.controls.statusNotice) {
             if (state.controls.statusNotice != null) {
                 kotlinx.coroutines.delay(6_000)
@@ -400,7 +417,84 @@ internal fun LivePrepare(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        // 1-tap Performance Mode (Game-Safe / Balanced / HD) + Ultra-Low Latency mode selector
+        val shortH = minOf(state.controls.resolution.width, state.controls.resolution.height)
+        val latencyMode = when {
+            form.lowLatency && !form.dvr -> 0 // Ultra-Low ~1.5s
+            form.lowLatency -> 1 // Low ~4s
+            else -> 2 // Normal
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    Triple(TgkI18n.t("Game-Safe", "Game-Safe"), QualityPreset.LIGHT_540P30, shortH <= 540),
+                    Triple(TgkI18n.t("Balanced", "Balanced"), QualityPreset.MID_720P30, shortH == 720 && state.controls.fps <= 30),
+                    Triple(TgkI18n.t("HD 1080p", "HD 1080p"), QualityPreset.HD_1080P30, shortH >= 1080),
+                ).forEach { (label, preset, selected) ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) Prism.NeonLime else Color(0xFF1A1F2B))
+                            .border(1.dp, if (selected) Prism.NeonLime else Prism.HairlineBorder, RoundedCornerShape(12.dp))
+                            .clickable { viewModel.applyQualityPreset(preset) }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            color = if (selected) Color.Black else Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF141926))
+                    .border(1.dp, if (latencyMode == 0) Prism.PrismCyan.copy(alpha = 0.6f) else Prism.HairlineBorder, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf(
+                    Triple("Ultra-Low ~1.5s", 0, true to false),
+                    Triple("Low ~4s", 1, true to true),
+                    Triple("Normal", 2, false to true),
+                ).forEach { (label, idx, flags) ->
+                    val sel = latencyMode == idx
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (sel) Prism.PrismCyan else Color.Transparent)
+                            .clickable {
+                                viewModel.setLiveLowLatency(flags.first)
+                                viewModel.setLiveDvr(flags.second)
+                            }
+                            .padding(vertical = 5.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            color = if (sel) Color(0xFF071018) else Prism.TextSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
         Button(
             onClick = viewModel::goLiveWithAccounts,
             enabled = !acct.working && acct.accounts.isNotEmpty(),

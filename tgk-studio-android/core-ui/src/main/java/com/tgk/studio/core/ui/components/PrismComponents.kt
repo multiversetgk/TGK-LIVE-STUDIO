@@ -208,3 +208,44 @@ fun PrismBottomSheetContainer(
         content = content,
     )
 }
+
+/** Ultra-thin subtle Indian tricolor accent line (classy, lightweight, non-intrusive). */
+@Composable
+fun TricolorStrip(
+    modifier: Modifier = Modifier,
+    heightDp: Int = 2,
+) {
+    Row(
+        modifier = modifier
+            .height(heightDp.dp)
+            .clip(RoundedCornerShape(50)),
+    ) {
+        Box(Modifier.weight(1f).height(heightDp.dp).background(Color(0xFFFF9933)))
+        Box(Modifier.weight(1f).height(heightDp.dp).background(Color(0xFFFFFFFF)))
+        Box(Modifier.weight(1f).height(heightDp.dp).background(Color(0xFF138808)))
+    }
+}
+
+/** Compact "MADE IN INDIA" dark-glass badge with a razor-thin tricolor bottom strip. */
+@Composable
+fun MadeInIndiaPill(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xFF141926))
+            .border(1.dp, Prism.HairlineBorder, RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "MADE IN INDIA",
+            color = Color(0xFFE5EAF2),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.7.sp,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(2.dp))
+        TricolorStrip(modifier = Modifier.width(42.dp), heightDp = 2)
+    }
+}

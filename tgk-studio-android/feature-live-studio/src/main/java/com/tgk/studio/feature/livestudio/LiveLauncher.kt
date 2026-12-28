@@ -185,7 +185,11 @@ internal fun LiveLauncher(
                         viewModel.refreshRam()
                         viewModel.refreshShizuku()
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         ramNow?.let { r ->
                             val freeGb = String.format(java.util.Locale.US, "%.1f", r.freeMb / 1024.0)
                             val low = r.freeMb < 1800L
@@ -197,25 +201,49 @@ internal fun LiveLauncher(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
                                     .background(Color(0xFF1F232B))
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
                             )
                         }
                         Text(
                             if (shizukuNow == ShizukuCleaner.State.READY) "Shizuku ON" else "Shizuku OFF",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (shizukuNow == ShizukuCleaner.State.READY) Prism.NeonLime else Prism.TextSecondary,
+                            color = if (shizukuNow == ShizukuCleaner.State.READY) Prism.NeonMint else Prism.TextSecondary,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(Color(0xFF1F232B))
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
                         )
+                        val qLabel = "${minOf(state.controls.resolution.width, state.controls.resolution.height)}p${state.controls.fps}"
+                        Text(
+                            qLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFF1F232B))
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                        )
+                        if (form.lowLatency && !form.dvr) {
+                            Text(
+                                "ULTRA-LOW",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Prism.PrismCyan,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Prism.PrismCyan.copy(alpha = 0.14f))
+                                    .border(1.dp, Prism.PrismCyan.copy(alpha = 0.55f), RoundedCornerShape(50))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Top bar: menu, flip camera, profile
+        // Top bar: menu, Indian creator brand pill, flip camera, profile
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -234,6 +262,7 @@ internal fun LiveLauncher(
                     }
                 }
             }
+            com.tgk.studio.core.ui.components.MadeInIndiaPill()
             RoundIconButton(onClick = { onNavigate(TgkRoute.Profile) }) {
                 Icon(Icons.Filled.AccountCircle, contentDescription = "Profile", tint = Color.White)
             }

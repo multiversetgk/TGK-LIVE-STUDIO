@@ -227,6 +227,23 @@ fun SceneEditorDialog(
                     guideHorizontal = state.controls.snapGuideHorizontal,
                     modifier = Modifier.fillMaxSize(),
                 )
+                // Faint banner safe-zone guides for 9:16 Short Live (29% top, 71% bottom; editor-only, never in stream).
+                if (portrait) {
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                        val guideColor = Color(0x66E2FF00)
+                        listOf(0.29f, 0.71f).forEach { frac ->
+                            val y = size.height * frac
+                            drawLine(
+                                color = guideColor,
+                                start = Offset(0f, y),
+                                end = Offset(size.width, y),
+                                strokeWidth = 1.5f,
+                                pathEffect = dash,
+                            )
+                        }
+                    }
+                }
                 val sel = visible.firstOrNull { it.id == selectedId && !it.locked }
                 if (sel != null) {
                     SelectionHandles(

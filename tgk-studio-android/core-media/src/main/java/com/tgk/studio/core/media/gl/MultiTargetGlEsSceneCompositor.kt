@@ -114,6 +114,14 @@ class MultiTargetGlEsSceneCompositor(
     @Volatile private var protectedContentSlateActive: Boolean = false
     @Volatile private var privacyHeadline: String = "PRIVACY SCREEN ACTIVE"
     @Volatile private var privacySubtitle: String = "Captured gameplay paused · Stream stays live"
+    @Volatile private var privacySlateBitmapProvider: ((portrait: Boolean) -> Bitmap?)? = null
+    private var lastPrivacyTexturePortrait: Boolean? = null
+
+    /** Supplies optional bundled BRB/Privacy artwork matching the output orientation (recycled right after upload). */
+    fun setPrivacySlateBitmapProvider(provider: ((portrait: Boolean) -> Bitmap?)?) {
+        privacySlateBitmapProvider = provider
+        lastPrivacyTexturePortrait = null
+    }
 
     private val outputTargets = ConcurrentHashMap<String, OutputSurfaceTarget>()
     private val texMatrix = FloatArray(16)
@@ -590,8 +598,19 @@ class MultiTargetGlEsSceneCompositor(
         glHandler?.postDelayed(heartbeat, HEARTBEAT_PERIOD_MS)
     }
 
-    private fun uploadPrivacySlateTextureOnGlThread(title: String, subtitle: String) {
+    private fun uploadPrivacySlateTextureOnGlThread(title: String, subtitle: String, portrait: Boolean = false) {
         if (privacyTextureId == 0) return
+        // Prefer our crisp bundled BRB artwork when privacy screen is active (zero heap retained after upload).
+        if (!protectedContentSlateActive || privacyScreenActive) {
+            val bundled = runCatching { privacySlateBitmapProvider?.invoke(portrait) }.getOrNull()
+            if (bundled != null) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, privacyTextureId)
+                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bundled, 0)
+                bundled.recycle()
+                lastPrivacyTexturePortrait = portrait
+                return
+            }
+        }
         val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         // Sleek dark obsidian gradient backdrop (BRB / Starting Soon / Privacy slate)
@@ -646,6 +665,7 @@ class MultiTargetGlEsSceneCompositor(
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, privacyTextureId)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
         bitmap.recycle()
+        lastPrivacyTexturePortrait = portrait
     }
 
     private fun renderSceneToAllAttachedOutputs(forcePrivacyFrame: Boolean = false, repeatLast: Boolean = false) {
@@ -738,6 +758,17 @@ class MultiTargetGlEsSceneCompositor(
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                 if (uTexture >= 0) GLES20.glUniform1i(uTexture, 0)
                 if (usePrivacySlate) {
+                    if (lastPrivacyTexturePortrait != isPortraitTarget) {
+                        uploadPrivacySlateTextureOnGlThread(
+                            title = if (protectedContentSlateActive && !privacyScreenActive) "PROTECTED CONTENT" else privacyHeadline,
+                            subtitle = if (protectedContentSlateActive && !privacyScreenActive) {
+                                "Protected app detected · Stream paused safely"
+                            } else {
+                                privacySubtitle
+                            },
+                            portrait = isPortraitTarget,
+                        )
+                    }
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, privacyTextureId)
                     GLES20.glUniformMatrix4fv(uMvpMatrix, 1, false, identityMatrix, 0)
                     GLES20.glUniformMatrix4fv(uTexMatrix, 1, false, identityMatrix, 0)

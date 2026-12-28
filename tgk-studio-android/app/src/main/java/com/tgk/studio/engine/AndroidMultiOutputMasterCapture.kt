@@ -219,6 +219,14 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     private fun startOverlaySync() {
         duckingEnabled = prefs.getBoolean("audio_ducking", false)
         sceneCompositor.setBlurredBackgroundEnabled(prefs.getBoolean("blur_bg_9_16", true))
+        sceneCompositor.setPrivacySlateBitmapProvider { portrait ->
+            val resId = if (portrait) {
+                com.tgk.studio.core.ui.R.drawable.tgk_brb_slate_9x16
+            } else {
+                com.tgk.studio.core.ui.R.drawable.tgk_brb_slate_16x9
+            }
+            android.graphics.BitmapFactory.decodeResource(context.resources, resId)
+        }
         overlayJob?.cancel()
         overlayJob = scope.launch {
             val logoPath = OverlayMapping.ensureBrandLogo(context)

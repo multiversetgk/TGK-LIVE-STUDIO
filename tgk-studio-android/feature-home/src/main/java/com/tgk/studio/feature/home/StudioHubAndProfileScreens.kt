@@ -338,6 +338,8 @@ fun ProfileHubScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = Prism.TextSecondary,
                     )
+                    Spacer(Modifier.height(6.dp))
+                    com.tgk.studio.core.ui.components.MadeInIndiaPill()
                 }
             }
         }

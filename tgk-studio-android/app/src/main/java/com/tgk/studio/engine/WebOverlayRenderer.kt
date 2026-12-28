@@ -51,6 +51,7 @@ class WebOverlayRenderer @Inject constructor(
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private val slots = HashMap<String, Slot>() // main thread only
+    @Volatile private var activeSlotCount = 0
     private val _snapshots = MutableStateFlow<Map<String, String>>(emptyMap())
     val snapshots: StateFlow<Map<String, String>> = _snapshots
 
@@ -60,16 +61,22 @@ class WebOverlayRenderer @Inject constructor(
     @Volatile private var memorySuspended = false
     val isMemorySuspended: Boolean get() = memorySuspended
 
-    /** Frees every WebView (each one carries a heavy renderer process) and keeps them off until the next live/preview. */
-    fun suspendForMemory() {
-        if (memorySuspended) return
+    /**
+     * Frees every WebView (each one carries a heavy renderer process) and keeps them off until the next live/preview.
+     * Returns true ONLY if at least one active HTML overlay WebView was actually running and turned off.
+     */
+    fun suspendForMemory(): Boolean {
+        if (memorySuspended) return false
+        val hadActiveWebViews = activeSlotCount > 0
         memorySuspended = true
         main.post {
             main.removeCallbacks(tick)
             slots.values.forEach { destroySlot(it) }
             slots.clear()
+            activeSlotCount = 0
             _snapshots.value = emptyMap()
         }
+        return hadActiveWebViews
     }
 
     private val tick = object : Runnable {
@@ -96,6 +103,7 @@ class WebOverlayRenderer @Inject constructor(
             main.removeCallbacks(tick)
             slots.values.forEach { destroySlot(it) }
             slots.clear()
+            activeSlotCount = 0
             _snapshots.value = emptyMap()
         }
     }
@@ -113,6 +121,7 @@ class WebOverlayRenderer @Inject constructor(
             portrait.filter(::isRenderable).forEach { wanted["p:" + it.id] = it to true }
             (slots.keys - wanted.keys).toList().forEach { key ->
                 slots.remove(key)?.let { destroySlot(it) }
+                activeSlotCount = slots.size
                 _snapshots.value = _snapshots.value - key
             }
             wanted.forEach { (key, entry) ->
@@ -124,6 +133,7 @@ class WebOverlayRenderer @Inject constructor(
                     val slot = Slot(createWebView(l.webSource, w, h), l.webSource, w, h, quality)
                     slot.attached = attach(slot.webView, w, h)
                     slots[key] = slot
+                    activeSlotCount = slots.size
                 } else if (existing.source != l.webSource) {
                     existing.source = l.webSource
                     existing.w = w
