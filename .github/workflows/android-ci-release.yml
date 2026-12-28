@@ -121,6 +121,22 @@ jobs:
             gh release create latest-test TGK-Studio-test.apk --title "TGK Studio - latest test APK" --notes "$NOTES" --prerelease
           fi
 
+      # Test builds from claude/** branches: a plain .apk on its own pre-release (never touches latest-test, which is main only).
+      - name: Publish branch test APK to GitHub Release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/claude/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ${{ github.workspace }}
+        run: |
+          cp tgk-studio-android/app/build/outputs/apk/debug/app-debug.apk TGK-Studio-branch-test.apk
+          NOTES="Test build from commit ${GITHUB_SHA::7} on branch ${GITHUB_REF_NAME} (NOT merged to main). Debug build for testing: install on Android, allow 'install unknown apps'."
+          if gh release view latest-branch-test >/dev/null 2>&1; then
+            gh release upload latest-branch-test TGK-Studio-branch-test.apk --clobber
+            gh release edit latest-branch-test --notes "$NOTES"
+          else
+            gh release create latest-branch-test TGK-Studio-branch-test.apk --title "TGK Studio - branch test APK" --notes "$NOTES" --prerelease
+          fi
+
   build-signed-release:
     name: Build Signed Release APK & Play Bundle (AAB)
     needs: security-and-unit-tests
