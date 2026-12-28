@@ -465,6 +465,8 @@ private fun LayersPanel(modifier: Modifier = Modifier, layers: List<OverlayLayer
                         onUpdateBoth = viewModel::updateOverlayBothCanvases,
                         showAddButtons = false,
                         onScreenFit = viewModel::fitScreenLayer,
+                        onScreenShortBig = viewModel::fitScreenShortBig,
+                        portraitCanvas = portraitCanvas,
                         showLandscapeHint = gamePortrait && !portraitCanvas,
                         onGameLandscape = { viewModel.setGameOrientation(false) },
                     )

@@ -153,6 +153,8 @@ class MultiTargetGlEsSceneCompositor(
         val h = height.coerceAtLeast(256)
         masterSourceWidth = w
         masterSourceHeight = h
+        com.tgk.studio.core.media.capture.CaptureDiagnostics.masterWidth = w
+        com.tgk.studio.core.media.capture.CaptureDiagnostics.masterHeight = h
         glHandler?.post {
             runCatching { inputSurfaceTexture?.setDefaultBufferSize(w, h) }
             for ((id, t) in outputTargets.entries.toList()) {
@@ -258,6 +260,8 @@ class MultiTargetGlEsSceneCompositor(
         release()
         masterSourceWidth = sourceWidth.coerceAtLeast(256)
         masterSourceHeight = sourceHeight.coerceAtLeast(256)
+        com.tgk.studio.core.media.capture.CaptureDiagnostics.masterWidth = masterSourceWidth
+        com.tgk.studio.core.media.capture.CaptureDiagnostics.masterHeight = masterSourceHeight
         framesComposited.set(0L)
 
         val thread = HandlerThread("TgkMultiTargetSceneGl").apply { start() }
@@ -633,6 +637,7 @@ class MultiTargetGlEsSceneCompositor(
                 st.updateTexImage()
                 st.getTransformMatrix(texMatrix)
                 hasRealFrame = true
+                com.tgk.studio.core.media.capture.CaptureDiagnostics.hasRealFrame = true
                 com.tgk.studio.core.media.capture.CaptureDiagnostics.sourceFrames.incrementAndGet()
             }
 
@@ -670,13 +675,16 @@ class MultiTargetGlEsSceneCompositor(
                     overlayRenderPipeline.renderOverlaysOnGlThread(target.width, target.height, ptsNs, belowScreen = true, screenZ = screenZ)
                 }
 
+                GLES20.glDisable(GLES20.GL_BLEND)
                 GLES20.glUseProgram(activeProgram)
                 val aPosition = GLES20.glGetAttribLocation(activeProgram, "aPosition")
                 val aTexCoord = GLES20.glGetAttribLocation(activeProgram, "aTexCoord")
                 val uMvpMatrix = GLES20.glGetUniformLocation(activeProgram, "uMvpMatrix")
                 val uTexMatrix = GLES20.glGetUniformLocation(activeProgram, "uTexMatrix")
+                val uTexture = GLES20.glGetUniformLocation(activeProgram, "sTexture")
 
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                if (uTexture >= 0) GLES20.glUniform1i(uTexture, 0)
                 if (usePrivacySlate) {
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, privacyTextureId)
                     GLES20.glUniformMatrix4fv(uMvpMatrix, 1, false, identityMatrix, 0)
@@ -701,7 +709,14 @@ class MultiTargetGlEsSceneCompositor(
 
                 val screenHidden = !usePrivacySlate &&
                     activeScreenRect(target.height > target.width)?.hidden == true
-                if (!screenHidden) GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                com.tgk.studio.core.media.capture.CaptureDiagnostics.screenHidden = screenHidden
+                if (!screenHidden) {
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                    val glErr = GLES20.glGetError()
+                    if (glErr != GLES20.GL_NO_ERROR) {
+                        com.tgk.studio.core.media.capture.CaptureDiagnostics.lastGlError = glErr
+                    }
+                }
 
                 GLES20.glDisableVertexAttribArray(aPosition)
                 GLES20.glDisableVertexAttribArray(aTexCoord)
@@ -794,8 +809,12 @@ class MultiTargetGlEsSceneCompositor(
 
     /** MVP puts the master quad into the screen box; the tex matrix crops the capture to the box (cover fit). */
     private fun fillScreenRectMatrices(rect: ScreenRect, targetW: Int, targetH: Int) {
-        val cx = (rect.x + rect.w / 2f) / 100f * 2f - 1f
-        val cy = 1f - (rect.y + rect.h / 2f) / 100f * 2f
+        val rw = if (rect.w < 1f) 100f else rect.w
+        val rh = if (rect.h < 1f) 100f else rect.h
+        val rx = if (rect.w < 1f) 0f else rect.x
+        val ry = if (rect.h < 1f) 0f else rect.y
+        val cx = (rx + rw / 2f) / 100f * 2f - 1f
+        val cy = 1f - (ry + rh / 2f) / 100f * 2f
         Matrix.setIdentityM(scratchMvp, 0)
         Matrix.translateM(scratchMvp, 0, cx, cy, 0f)
         if (rect.rotationDeg != 0f) {
@@ -805,9 +824,9 @@ class MultiTargetGlEsSceneCompositor(
             Matrix.rotateM(scratchMvp, 0, -rect.rotationDeg, 0f, 0f, 1f)
             Matrix.scaleM(scratchMvp, 0, aspect, 1f, 1f)
         }
-        Matrix.scaleM(scratchMvp, 0, (rect.w / 100f).coerceAtLeast(0.001f), (rect.h / 100f).coerceAtLeast(0.001f), 1f)
+        Matrix.scaleM(scratchMvp, 0, (rw / 100f).coerceAtLeast(0.01f), (rh / 100f).coerceAtLeast(0.01f), 1f)
 
-        val rectAspect = (rect.w * targetW) / (rect.h * targetH).coerceAtLeast(0.0001f)
+        val rectAspect = (rw * targetW) / (rh * targetH).coerceAtLeast(0.0001f)
         val contentAspect = masterSourceWidth.toFloat() / masterSourceHeight.toFloat().coerceAtLeast(1f)
         var cu = 1f
         var cv = 1f

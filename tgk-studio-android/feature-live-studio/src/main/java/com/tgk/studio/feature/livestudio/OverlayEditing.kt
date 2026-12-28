@@ -312,6 +312,9 @@ fun OverlayToolbar(
     modifier: Modifier = Modifier,
     showAddButtons: Boolean = true,
     onScreenFit: (fill: Boolean) -> Unit = {},
+    onScreenShortBig: () -> Unit = {},
+    /** True when editing the 9:16 portrait canvas (shows the Short Big 4:3 game box preset). */
+    portraitCanvas: Boolean = false,
     /** The app is set to a Portrait game but this is the 16:9 frame: offer one tap to go back to a Landscape game. */
     showLandscapeHint: Boolean = false,
     onGameLandscape: () -> Unit = {},
@@ -338,6 +341,9 @@ fun OverlayToolbar(
             }
             if (selected != null && selected.mediaType == OverlayMediaType.SCREEN) {
                 PrismPillChip(label = TgkI18n.t("Fit (whole game)", "Fit (poori game)"), selected = false, onClick = { onScreenFit(false) })
+                if (portraitCanvas) {
+                    PrismPillChip(label = TgkI18n.t("Short Big (banner fit)", "Short Big (badi game)"), selected = false, onClick = onScreenShortBig)
+                }
                 PrismPillChip(label = TgkI18n.t("Fill (crop to fill)", "Fill (bhar do)"), selected = false, onClick = { onScreenFit(true) })
                 PrismPillChip(label = TgkI18n.t("Center", "Beech me"), selected = false, onClick = onCenter)
                 if (showLandscapeHint) {

@@ -396,9 +396,11 @@ class FloatingGamingOverlayManager @Inject constructor(
         if (previewView != null) { closePreviewWindow(); return }
         val owner = lifecycleOwner ?: return
         val m = context.resources.displayMetrics
-        // 9:16-only live: the eye shows the same tall picture viewers get (and the tall layout), not a wide one.
-        val tall = accountLive.portraitOnly.value
-        val w = (m.widthPixels * if (tall) 0.30f else 0.42f).roundToInt()
+        // Match the user's chosen output shape EVEN during pre-live preview (accountLive.portraitOnly only flips after Go Live).
+        val prefsPortraitOnly = context.getSharedPreferences("tgk_live_prefs", Context.MODE_PRIVATE)
+            .getBoolean("lf_portrait_only", false)
+        val tall = accountLive.portraitOnly.value || prefsPortraitOnly
+        val w = (m.widthPixels * if (tall) 0.34f else 0.44f).roundToInt()
         val h = (if (tall) w * 16f / 9f else w * 9f / 16f).roundToInt()
         val params = WindowManager.LayoutParams(
             w,
@@ -437,6 +439,38 @@ class FloatingGamingOverlayManager @Inject constructor(
                     )
                     // Drag area (the whole window) sits above the picture; X closes.
                     Box(Modifier.fillMaxSize().rawDrag({ dx, dy -> movePreviewBy(dx, dy) }, {}))
+                    // Honest diagnostic hint only when capture frames aren't visibly showing yet.
+                    val diag = com.tgk.studio.core.media.capture.CaptureDiagnostics
+                    var statusHint by remember { mutableStateOf<String?>(null) }
+                    LaunchedEffect(Unit) {
+                        var last = diag.sourceFrames.get()
+                        while (true) {
+                            delay(1_000)
+                            val n = diag.sourceFrames.get()
+                            val fps = n - last
+                            last = n
+                            statusHint = when {
+                                diag.screenHidden -> TgkI18n.t("Screen layer OFF in Scene edit", "Scene edit me Screen layer band hai")
+                                diag.lastGlError != 0 -> "GL error 0x${diag.lastGlError.toString(16)}"
+                                diag.contentVisible == false -> TgkI18n.t("App hidden / blocked by Android", "Android ne app hide/block kiya")
+                                fps == 0L && !diag.hasRealFrame -> TgkI18n.t("Waiting for game frames…", "Game frames ka wait…")
+                                else -> null
+                            }
+                        }
+                    }
+                    statusHint?.let { msg ->
+                        Text(
+                            msg,
+                            color = Color(0xFFE2FF00),
+                            fontSize = 10.sp,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(4.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xCC000000))
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                        )
+                    }
                     Box(
                         Modifier
                             .align(Alignment.TopEnd)
@@ -1070,8 +1104,8 @@ private fun FloatingGamingOverlayContent(
                     null -> "n/a"
                 }
                 Text(
-                    text = "Capture: Android sends $srcFps fps · app visible: $visible · Android ${android.os.Build.VERSION.SDK_INT}",
-                    color = if (srcFps == 0 && diag.captureStarted) Color(0xFFF59E0B) else Color(0xFF94A3B8),
+                    text = "Capture: Android sends $srcFps fps · app visible: $visible · buf ${diag.masterWidth}x${diag.masterHeight} · screenHidden=${diag.screenHidden} · glErr=${diag.lastGlError}",
+                    color = if ((srcFps == 0 && diag.captureStarted) || diag.screenHidden || diag.lastGlError != 0) Color(0xFFF59E0B) else Color(0xFF94A3B8),
                     fontSize = 10.sp,
                 )
             }

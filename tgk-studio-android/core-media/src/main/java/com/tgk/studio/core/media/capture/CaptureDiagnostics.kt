@@ -17,6 +17,11 @@ object CaptureDiagnostics {
     @Volatile var capturedWidth: Int = 0
     @Volatile var capturedHeight: Int = 0
     @Volatile var captureStarted: Boolean = false
+    @Volatile var masterWidth: Int = 0
+    @Volatile var masterHeight: Int = 0
+    @Volatile var screenHidden: Boolean = false
+    @Volatile var lastGlError: Int = 0
+    @Volatile var hasRealFrame: Boolean = false
 
     fun reset() {
         sourceFrames.set(0L)
@@ -24,5 +29,8 @@ object CaptureDiagnostics {
         capturedWidth = 0
         capturedHeight = 0
         captureStarted = false
+        screenHidden = false
+        lastGlError = 0
+        hasRealFrame = false
     }
 }

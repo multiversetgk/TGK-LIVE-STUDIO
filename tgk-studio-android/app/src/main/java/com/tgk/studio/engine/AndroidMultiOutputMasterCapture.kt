@@ -287,9 +287,10 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         masterWidth = if (portrait) shortSide else longSide
         masterHeight = if (portrait) longSide else shortSide
         // Buffer size first, then the display, so the next frames already arrive with the new shape.
+        val dpi = scaledDensityDpiFor(masterWidth, masterHeight)
         sceneCompositor.resizeMasterInput(masterWidth, masterHeight)
         (videoCaptureSource as? com.tgk.studio.core.media.capture.MediaProjectionCaptureSource)
-            ?.resizeCapture(masterWidth, masterHeight, context.resources.displayMetrics.densityDpi)
+            ?.resizeCapture(masterWidth, masterHeight, dpi)
     }
 
     /**
@@ -311,7 +312,16 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         actualCapturePortrait = newH > newW
         sceneCompositor.resizeMasterInput(newW, newH)
         (videoCaptureSource as? com.tgk.studio.core.media.capture.MediaProjectionCaptureSource)
-            ?.resizeCapture(newW, newH, context.resources.displayMetrics.densityDpi)
+            ?.resizeCapture(newW, newH, scaledDensityDpiFor(newW, newH))
+    }
+
+    /** Scales densityDpi proportionally to the VirtualDisplay size so Android mirrors the whole screen un-zoomed. */
+    private fun scaledDensityDpiFor(targetW: Int, targetH: Int): Int {
+        val baseDpi = context.resources.displayMetrics.densityDpi.coerceAtLeast(160)
+        val real = currentDisplaySize() ?: return baseDpi
+        val rawLong = maxOf(real.first, real.second).toFloat().coerceAtLeast(1f)
+        val targetLong = maxOf(targetW, targetH).toFloat().coerceAtLeast(1f)
+        return (baseDpi * (targetLong / rawLong)).toInt().coerceIn(160, baseDpi)
     }
 
     private fun computeMasterSizeForContent(rawW: Int, rawH: Int): Pair<Int, Int> {
@@ -408,7 +418,11 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         }
 
         // One persistent compositor surface: swap only the capture behind it; encoders/RTMP keep running.
-        val densityDpi = context.resources.displayMetrics.densityDpi
+        val densityDpi = if (selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE) {
+            scaledDensityDpiFor(masterWidth, masterHeight)
+        } else {
+            context.resources.displayMetrics.densityDpi
+        }
         runCatching { videoCaptureSource?.stopCapture() }
         videoCaptureSource = null
         val replacement = createSource(source)
@@ -585,7 +599,11 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         sceneCompositor.setCameraBase(selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE)
         val source = createSource(selectedVideoSource)
 
-        val densityDpi = context.resources.displayMetrics.densityDpi
+        val densityDpi = if (selectedVideoSource == VideoSourceKind.SCREEN_CAPTURE) {
+            scaledDensityDpiFor(masterWidth, masterHeight)
+        } else {
+            context.resources.displayMetrics.densityDpi
+        }
         val videoStart = source.startCapture(
             targetSurface = masterInputSurface,
             width = masterWidth,

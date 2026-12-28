@@ -1449,7 +1449,22 @@ class LiveStudioViewModel @Inject constructor(
     fun fitScreenLayer(fill: Boolean) {
         val portrait = overlayService.editingCanvas.value == com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT
         val (w, h) = screenBox(frameAspect = if (portrait) 9f / 16f else 16f / 9f, fill = fill)
-        overlayService.updateLayer(com.tgk.studio.domain.studio.SCREEN_LAYER_ID) { it.withScreenBox(w, h) }
+        overlayService.updateLayer(com.tgk.studio.domain.studio.SCREEN_LAYER_ID) { it.withScreenBox(w, h).copy(visible = true) }
+    }
+
+    /** Big centered game box for 9:16 Short Lives (fits cleanly between top and bottom TGK banners). */
+    fun fitScreenShortBig() {
+        overlayService.updateLayer(com.tgk.studio.domain.studio.SCREEN_LAYER_ID) {
+            it.copy(
+                widthPercent = 100f,
+                heightPercent = 42f,
+                scale = 1f,
+                rotationDegrees = 0f,
+                positionXPercent = 0f,
+                positionYPercent = 29f,
+                visible = true,
+            )
+        }
     }
 
     private fun contentAspect(): Float = masterCapture.captureAspect.let { if (controls.value.gamePortrait) 1f / it else it }
