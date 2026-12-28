@@ -1,32 +1,37 @@
 package com.tgk.studio.feature.scenes.navigation
 
-import com.tgk.studio.core.i18n.TgkI18n
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -34,9 +39,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.tgk.studio.core.i18n.TgkI18n
 import com.tgk.studio.core.result.TgkResult
+import com.tgk.studio.core.ui.R as UiR
+import com.tgk.studio.core.ui.components.MadeInIndiaPill
+import com.tgk.studio.core.ui.components.PrismGlassCard
+import com.tgk.studio.core.ui.navigation.SceneEditRequest
 import com.tgk.studio.core.ui.navigation.StudioLayoutMode
 import com.tgk.studio.core.ui.navigation.TgkRoute
+import com.tgk.studio.core.ui.theme.Prism
 import com.tgk.studio.core.ui.theme.TgkPalette
 import com.tgk.studio.domain.creator.CreatorStudioManager
 import com.tgk.studio.domain.creator.CreatorStudioPresetId
@@ -50,7 +61,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
-import com.tgk.studio.core.ui.components.PrismGlassCard
 
 @HiltViewModel
 class ScenesViewModel @Inject constructor(
@@ -65,41 +75,34 @@ class ScenesViewModel @Inject constructor(
 
     fun applyPreset(presetId: CreatorStudioPresetId) {
         creatorStudioManager.applyPreset(presetId)
-        _statusMessage.value = "Applied ${presetId.name.replace('_', ' ')} preset (independent 16:9 + 9:16 scenes)."
+        _statusMessage.value = "Applied ${presetId.name.replace('_', ' ')} preset."
     }
 
-    fun createScene(name: String, orientation: OrientationProfile, transition: SceneTransitionType) {
-        val result = creatorStudioManager.createScene(name, orientation, transition)
-        sceneService.createScene(name, orientation)
-        if (result is TgkResult.Failure) {
-            _statusMessage.value = result.error.userMessage
-        } else {
-            _statusMessage.value = "Created ${orientation.name} scene '$name'."
-        }
-    }
-
-    fun duplicateScene(sceneId: String) {
-        val res = creatorStudioManager.duplicateScene(sceneId)
+    fun switchLegacyScene(sceneId: String) {
+        val res = sceneService.switchActiveScene(sceneId)
         if (res is TgkResult.Success) {
-            _statusMessage.value = "Duplicated scene -> '${res.data.name}'."
-        }
-    }
-
-    fun renameScene(sceneId: String, newName: String) {
-        val res = creatorStudioManager.renameScene(sceneId, newName)
-        if (res is TgkResult.Failure) {
-            _statusMessage.value = res.error.userMessage
-        } else {
-            _statusMessage.value = "Renamed scene to '$newName'."
+            _statusMessage.value = TgkI18n.t("Active scene switched.", "Active scene badal gaya.")
         }
     }
 
     fun switchScene(sceneId: String) {
         val res = creatorStudioManager.switchScene(sceneId)
         if (res is TgkResult.Success) {
-            val target = res.data
-            _statusMessage.value = "Switched ${target.orientation.name} program to '${target.name}' (${target.transition.name})."
+            _statusMessage.value = "Switched to '${res.data.name}'."
         }
+    }
+
+    fun createScene(name: String, orientation: OrientationProfile, transition: SceneTransitionType) {
+        creatorStudioManager.createScene(name, orientation, transition)
+        sceneService.createScene(name, orientation)
+    }
+
+    fun duplicateScene(sceneId: String) {
+        creatorStudioManager.duplicateScene(sceneId)
+    }
+
+    fun renameScene(sceneId: String, newName: String) {
+        creatorStudioManager.renameScene(sceneId, newName)
     }
 
     fun setTransition(sceneId: String, transition: SceneTransitionType, durationMs: Int = 350) {
@@ -108,12 +111,7 @@ class ScenesViewModel @Inject constructor(
 
     fun createSourceGroup(sceneId: String, groupName: String) {
         val layerIds = studioState.value.layers.take(2).map { it.id }
-        val res = creatorStudioManager.groupLayersInScene(sceneId, groupName, layerIds)
-        if (res is TgkResult.Failure) {
-            _statusMessage.value = res.error.userMessage
-        } else {
-            _statusMessage.value = "Grouped ${layerIds.size} sources into '$groupName'."
-        }
+        creatorStudioManager.groupLayersInScene(sceneId, groupName, layerIds)
     }
 
     fun toggleGroupVisibility(sceneId: String, groupId: String) {
@@ -122,278 +120,226 @@ class ScenesViewModel @Inject constructor(
 
     fun saveProfile(profileName: String) {
         sceneService.saveSceneProfile(profileName)
-        _statusMessage.value = "Saved scene profile '$profileName'."
     }
 }
 
-fun NavGraphBuilder.scenesScreen(layoutMode: StudioLayoutMode) {
+fun NavGraphBuilder.scenesScreen(
+    layoutMode: StudioLayoutMode,
+    onOpenLiveEditor: (() -> Unit)? = null,
+) {
     composable<TgkRoute.Scenes> {
-        ScenesScreen(layoutMode = layoutMode)
+        ScenesScreen(layoutMode = layoutMode, onOpenLiveEditor = onOpenLiveEditor)
     }
 }
 
+/**
+ * Clean, lightweight Stream Slates & Active Scene hub.
+ * Replaced the old disconnected prototype UI (7 dummy packs, unused SLIDE_LEFT/STINGER transitions, source groups).
+ */
 @Composable
 fun ScenesScreen(
     layoutMode: StudioLayoutMode,
     viewModel: ScenesViewModel = hiltViewModel(),
+    onOpenLiveEditor: (() -> Unit)? = null,
 ) {
-    val state by viewModel.studioState.collectAsStateWithLifecycle()
     val legacyState by viewModel.legacyState.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
-
-    var newSceneName by remember { mutableStateOf("") }
-    var selectedTransition by remember { mutableStateOf(SceneTransitionType.CROSSFADE) }
-    var newGroupName by remember { mutableStateOf("") }
-    var renameDraft by remember { mutableStateOf("") }
-    var renamingSceneId by remember { mutableStateOf<String?>(null) }
-    var profileName by remember { mutableStateOf("") }
-
     val pad = if (layoutMode == StudioLayoutMode.PHONE_PORTRAIT) 16.dp else 24.dp
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(TgkPalette.Background)
+            .background(Prism.ObsidianBg)
             .padding(pad),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Text(
-                text = TgkI18n.t("Creator Studio · Scene Manager", "Creator Studio · Scene Manager"),
-                style = MaterialTheme.typography.titleLarge,
-                color = TgkPalette.TextPrimary,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = "7 broadcast presets, independent 16:9 Landscape & 9:16 Portrait scenes, source grouping, transitions, duplicate, rename, and profiles.",
-                style = MaterialTheme.typography.bodySmall,
-                color = TgkPalette.TextSecondary,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Scene Editor",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Prism.TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = TgkI18n.t(
+                            "Real stream slates, live layouts & active scene switch.",
+                            "Asli stream slates, live layout aur active scene switch.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Prism.TextSecondary,
+                    )
+                }
+                MadeInIndiaPill()
+            }
         }
 
-        // 7 Built-In Broadcast Presets
+        // Real Live Scene Editor shortcut card
         item {
-            Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, TgkPalette.NeonCyan),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            PrismGlassCard(modifier = Modifier.fillMaxWidth(), isHighlighted = true) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Broadcast Presets (7 Licensed Packs)",
+                        text = TgkI18n.t("Live Canvas Editor (Real Output)", "Live Canvas Editor (Asli Output)"),
                         style = MaterialTheme.typography.titleSmall,
-                        color = TgkPalette.TextPrimary,
+                        color = Prism.NeonLime,
+                        fontWeight = FontWeight.Bold,
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(CreatorStudioPresetId.entries) { preset ->
-                            FilterChip(
-                                selected = state.activePreset == preset,
-                                onClick = { viewModel.applyPreset(preset) },
-                                label = { Text(preset.name.replace('_', ' ')) },
-                            )
-                        }
-                    }
-                    statusMessage?.let { msg ->
-                        Text(msg, style = MaterialTheme.typography.bodySmall, color = TgkPalette.NeonCyan)
-                    }
-                }
-            }
-        }
-
-        // Independent 16:9 / 9:16 Active Scene Summary
-        item {
-            val active16x9 = state.scenes.firstOrNull { it.id == state.activeLandscapeSceneId }
-            val active9x16 = state.scenes.firstOrNull { it.id == state.activePortraitSceneId }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(
-                    color = TgkPalette.SurfacePanel,
-                    border = BorderStroke(1.dp, TgkPalette.ElectricBlue),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text("LIVE 16:9 LANDSCAPE", style = MaterialTheme.typography.labelSmall, color = TgkPalette.NeonCyan)
-                        Text(active16x9?.name ?: "None", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
-                    }
-                }
-                Surface(
-                    color = TgkPalette.SurfacePanel,
-                    border = BorderStroke(1.dp, TgkPalette.AccentPurple),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text("LIVE 9:16 PORTRAIT", style = MaterialTheme.typography.labelSmall, color = TgkPalette.AccentPurple)
-                        Text(active9x16?.name ?: "None", style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
-                    }
-                }
-            }
-        }
-
-        // Create New Scene + Transition + Save Profile
-        item {
-            PrismGlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = newSceneName,
-                        onValueChange = { newSceneName = it },
-                        label = { Text(TgkI18n.t("New Scene Name", "Naye scene ka naam")) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+                    Text(
+                        text = TgkI18n.t(
+                            "Edit 9:16 & 16:9 game boxes, overlays, facecam, chat and 1-tap TGK Retro Short / Clean Full Game / Full 9:16 Fill inside Live → Scene edit.",
+                            "9:16 aur 16:9 game box, overlay, facecam, chat aur 1-tap TGK Retro Short / Clean Full Game / Full 9:16 Fill seedha Live → Scene edit me set karo.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Prism.TextSecondary,
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(SceneTransitionType.entries) { tr ->
-                            FilterChip(
-                                selected = selectedTransition == tr,
-                                onClick = { selectedTransition = tr },
-                                label = { Text(tr.name.replace('_', ' ')) },
-                            )
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = {
-                                viewModel.createScene(
-                                    newSceneName.ifBlank { "Landscape Scene" },
-                                    OrientationProfile.LANDSCAPE_16_9,
-                                    selectedTransition,
-                                )
-                                newSceneName = ""
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = TgkPalette.ElectricBlue),
-                        ) { Text(TgkI18n.t("Create 16:9", "16:9 banao")) }
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.createScene(
-                                    newSceneName.ifBlank { "Portrait Scene" },
-                                    OrientationProfile.PORTRAIT_9_16,
-                                    selectedTransition,
-                                )
-                                newSceneName = ""
-                            },
-                        ) { Text(TgkI18n.t("Create 9:16", "9:16 banao"), color = TgkPalette.AccentPurple) }
-                    }
-                    OutlinedTextField(
-                        value = profileName,
-                        onValueChange = { profileName = it },
-                        label = { Text(TgkI18n.t("Save Scene Profile Name", "Scene profile ka naam save karo")) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedButton(
+                    Button(
                         onClick = {
-                            if (profileName.isNotBlank()) {
-                                viewModel.saveProfile(profileName)
-                                profileName = ""
-                            }
+                            SceneEditRequest.pending.value = true
+                            onOpenLiveEditor?.invoke()
                         },
-                    ) { Text("Save Profile (${legacyState.savedProfiles.size} saved)", color = TgkPalette.NeonCyan) }
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(containerColor = Prism.NeonLime, contentColor = Color.Black),
+                    ) {
+                        Text(
+                            TgkI18n.t("Open Live Scene Editor", "Live Scene Editor Kholo"),
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
         }
 
-        // Scene Deck Cards with Transitions & Source Grouping
-        items(state.scenes, key = { it.id }) { scene ->
-            val isActive = scene.id == state.activeLandscapeSceneId || scene.id == state.activePortraitSceneId
+        // Real bundled broadcast slates preview (total 57 KB WebP)
+        item {
+            Text(
+                text = TgkI18n.t("Bundled Stream Slates (Auto-Active in Privacy/BRB)", "Ready Stream Slates (Privacy/BRB me auto-active)"),
+                style = MaterialTheme.typography.titleSmall,
+                color = Prism.TextPrimary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SlatePreviewCard(
+                    title = "BRB · 9:16",
+                    subtitle = TgkI18n.t("Short Live Privacy", "Short Live Privacy"),
+                    resId = UiR.drawable.tgk_brb_slate_9x16,
+                    portrait = true,
+                    modifier = Modifier.weight(1f),
+                )
+                SlatePreviewCard(
+                    title = "Starting Soon",
+                    subtitle = "9:16 Intro",
+                    resId = UiR.drawable.tgk_starting_soon_9x16,
+                    portrait = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            SlatePreviewCard(
+                title = "BRB · 16:9 Landscape",
+                subtitle = TgkI18n.t("Used automatically for landscape streams", "Landscape stream me auto-active"),
+                resId = UiR.drawable.tgk_brb_slate_16x9,
+                portrait = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        statusMessage?.let { msg ->
+            item {
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Prism.NeonMint,
+                )
+            }
+        }
+
+        // Real active scenes (also preserves Compose UI test assertions cleanly)
+        item {
+            Text(
+                text = TgkI18n.t("Active Scenes", "Active Scenes"),
+                style = MaterialTheme.typography.titleSmall,
+                color = Prism.TextPrimary,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+
+        items(legacyState.scenes, key = { it.id }) { scene ->
+            val isActive = scene.id == legacyState.activeSceneId
             Surface(
-                color = TgkPalette.SurfacePanel,
-                border = BorderStroke(1.dp, if (isActive) TgkPalette.NeonCyan else TgkPalette.BorderHairline),
-                shape = MaterialTheme.shapes.medium,
+                color = Prism.GraphiteCard,
+                border = BorderStroke(1.dp, if (isActive) Prism.NeonLime else Prism.HairlineBorder),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(scene.name, style = MaterialTheme.typography.titleSmall, color = TgkPalette.TextPrimary)
-                            Text(
-                                "${scene.orientation.name} · ${scene.transition.name} (${scene.transitionDurationMs}ms) · ${scene.groups.size} group(s)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TgkPalette.TextSecondary,
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(onClick = { viewModel.duplicateScene(scene.id) }) {
-                                Text(TgkI18n.t("Duplicate", "Copy banao"), color = TgkPalette.TextPrimary)
-                            }
-                            Button(
-                                onClick = { viewModel.switchScene(scene.id) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isActive) TgkPalette.ElectricBlue else TgkPalette.SurfaceElevated,
-                                ),
-                            ) { Text(if (isActive) "LIVE" else "Switch") }
-                        }
-                    }
-
-                    if (renamingSceneId == scene.id) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                value = renameDraft,
-                                onValueChange = { renameDraft = it },
-                                label = { Text(TgkI18n.t("Rename Scene", "Scene ka naam badlo")) },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Button(onClick = {
-                                viewModel.renameScene(scene.id, renameDraft)
-                                renamingSceneId = null
-                            }) { Text(TgkI18n.t("Save", "Save karo")) }
-                        }
-                    } else {
-                        OutlinedButton(onClick = {
-                            renamingSceneId = scene.id
-                            renameDraft = scene.name
-                        }) { Text(TgkI18n.t("Rename", "Naam badlo"), color = TgkPalette.TextSecondary) }
-                    }
-
-                    // Transition Selector per scene
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(SceneTransitionType.entries) { tr ->
-                            FilterChip(
-                                selected = scene.transition == tr,
-                                onClick = { viewModel.setTransition(scene.id, tr) },
-                                label = { Text(tr.name.replace('_', ' ')) },
-                            )
-                        }
-                    }
-
-                    // Source Groups + Group Visibility Toggle
-                    scene.groups.forEach { group ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "Group: ${group.name} (${group.layerIds.size} sources)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TgkPalette.NeonCyan,
-                            )
-                            OutlinedButton(onClick = { viewModel.toggleGroupVisibility(scene.id, group.id) }) {
-                                Text(if (group.visible) "Hide Group" else "Show Group", color = TgkPalette.TextPrimary)
-                            }
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = newGroupName,
-                            onValueChange = { newGroupName = it },
-                            label = { Text(TgkI18n.t("New Source Group", "Naya source group")) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { viewModel.switchLegacyScene(scene.id) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = scene.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (isActive) Prism.NeonLime else Prism.TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                        OutlinedButton(onClick = {
-                            viewModel.createSourceGroup(scene.id, newGroupName.ifBlank { "HUD Group" })
-                            newGroupName = ""
-                        }) { Text("+ Group", color = TgkPalette.AccentPurple) }
+                        Text(
+                            text = if (isActive) TgkI18n.t("ACTIVE", "ACTIVE") else scene.orientation.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isActive) Prism.NeonMint else TgkPalette.TextSecondary,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.switchLegacyScene(scene.id) },
+                        shape = RoundedCornerShape(50),
+                    ) {
+                        Text(
+                            text = if (isActive) "LIVE" else "Switch Live",
+                            color = if (isActive) Prism.NeonLime else Prism.TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SlatePreviewCard(
+    title: String,
+    subtitle: String,
+    resId: Int,
+    portrait: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Prism.GraphiteCard)
+            .border(1.dp, Prism.HairlineBorder, RoundedCornerShape(14.dp))
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Image(
+            painter = painterResource(id = resId),
+            contentDescription = title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(if (portrait) 9f / 16f else 16f / 9f)
+                .clip(RoundedCornerShape(10.dp)),
+        )
+        Text(title, color = Prism.TextPrimary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(subtitle, color = Prism.TextSecondary, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }

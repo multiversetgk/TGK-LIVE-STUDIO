@@ -165,7 +165,6 @@ fun SceneEditorDialog(
                 }
             }
 
-            val blurBg by viewModel.blurBgEnabled.collectAsStateWithLifecycle()
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
@@ -174,13 +173,6 @@ fun SceneEditorDialog(
                 Text(TgkI18n.t("Game screen:", "Game screen:"), style = MaterialTheme.typography.labelMedium, color = Prism.TextSecondary)
                 PrismPillChip(label = TgkI18n.t("Landscape", "Landscape"), selected = !state.controls.gamePortrait, onClick = { viewModel.setGameOrientation(false) })
                 PrismPillChip(label = TgkI18n.t("Portrait", "Portrait"), selected = state.controls.gamePortrait, onClick = { viewModel.setGameOrientation(true) })
-                if (portrait) {
-                    PrismPillChip(
-                        label = if (blurBg) TgkI18n.t("Blur BG ON", "Blur BG ON") else TgkI18n.t("Blur BG OFF", "Blur BG OFF"),
-                        selected = blurBg,
-                        onClick = { viewModel.setBlurBg(!blurBg) },
-                    )
-                }
             }
 
             // ---- Canvas ----
@@ -332,8 +324,8 @@ private fun AddSourcePanel(
             SourceTile(TgkI18n.t("Live chat", "Live chat"), Icons.Outlined.ChatBubbleOutline, onChat, Modifier.weight(1f))
         }
         Text(TgkI18n.t("1-tap 9:16 Short Live templates", "1-tap 9:16 Short Live templates"), style = MaterialTheme.typography.labelMedium, color = Prism.TextSecondary)
-        SourceRow(TgkI18n.t("TGK Retro Short", "TGK Retro Short"), TgkI18n.t("Big centered game (42%) + Blur BG, banner space top/bottom", "Bada game (42%) + Blur BG, upar/neeche banner ki jagah"), onShortRetro)
-        SourceRow(TgkI18n.t("Clean Full Game", "Clean Full Game"), TgkI18n.t("Full uncropped game + soft Blur BG", "Pura game bina crop + soft Blur BG"), onShortClean)
+        SourceRow(TgkI18n.t("TGK Retro Short", "TGK Retro Short"), TgkI18n.t("Big centered game (42%), banner space top/bottom", "Bada game (42%), upar/neeche banner ki jagah"), onShortRetro)
+        SourceRow(TgkI18n.t("Clean Full Game", "Clean Full Game"), TgkI18n.t("Full uncropped game centered inside 9:16", "Pura game bina crop 9:16 ke beech me"), onShortClean)
         SourceRow(TgkI18n.t("Full 9:16 Fill", "Full 9:16 Fill"), TgkI18n.t("Crop game to fill the whole 9:16 screen", "Puri 9:16 screen me game fill karo"), onShortFill)
         Text(TgkI18n.t("Ready templates (both canvases)", "Ready templates (dono canvas me)"), style = MaterialTheme.typography.labelMedium, color = Prism.TextSecondary)
         SourceRow("Playing: game badge", TgkI18n.t("Which game you are playing", "Aap kaunsa game khel rahe ho")) { onTemplate(com.tgk.studio.domain.creator.AnimatedTextStyle.STREAM_TITLE) }

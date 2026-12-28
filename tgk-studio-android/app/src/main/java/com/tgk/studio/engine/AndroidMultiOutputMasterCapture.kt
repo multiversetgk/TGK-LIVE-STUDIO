@@ -118,14 +118,6 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     override val audioDuckingEnabled: Boolean
         get() = duckingEnabled
 
-    override fun setBlurredBackgroundEnabled(on: Boolean) {
-        sceneCompositor.setBlurredBackgroundEnabled(on)
-        prefs.edit().putBoolean("blur_bg_9_16", on).apply()
-    }
-
-    override val blurredBackgroundEnabled: Boolean
-        get() = sceneCompositor.isBlurredBackgroundEnabled
-
     private fun percentToDb(percent: Int): Float {
         val p = percent.coerceIn(0, 150)
         return if (p == 0) -96f else (20.0 * kotlin.math.log10(p / 100.0)).toFloat()
@@ -218,7 +210,6 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
     /** Pushes the user's overlay layers (text, logo, ...) into the GL scene so they appear in the stream. */
     private fun startOverlaySync() {
         duckingEnabled = prefs.getBoolean("audio_ducking", false)
-        sceneCompositor.setBlurredBackgroundEnabled(prefs.getBoolean("blur_bg_9_16", true))
         sceneCompositor.setPrivacySlateBitmapProvider { portrait ->
             val resId = if (portrait) {
                 com.tgk.studio.core.ui.R.drawable.tgk_brb_slate_9x16

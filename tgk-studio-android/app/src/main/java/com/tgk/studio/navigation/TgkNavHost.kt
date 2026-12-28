@@ -154,7 +154,7 @@ fun TgkNavHost(
         multistreamScreen(layoutMode = layoutMode)
         audioScreen(layoutMode = layoutMode)
         videoScreen(layoutMode = layoutMode)
-        scenesScreen(layoutMode = layoutMode)
+        scenesScreen(layoutMode = layoutMode, onOpenLiveEditor = { onNavigate(TgkRoute.LiveStudio) })
         overlaysScreen(layoutMode = layoutMode, onNavigate = onNavigate)
         chatScreen(layoutMode = layoutMode)
         analyticsScreen(layoutMode = layoutMode)

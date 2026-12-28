@@ -494,7 +494,6 @@ class LiveStudioViewModel @Inject constructor(
         startHealthSampler()
         startChatOverlayFeed()
         masterCapture.setVoicePreset(gamePrefs.getString("voice_preset", "CLEAR") ?: "CLEAR")
-        masterCapture.setBlurredBackgroundEnabled(gamePrefs.getBoolean("blur_bg_9_16", true))
         masterCapture.setAudioDuckingEnabled(gamePrefs.getBoolean("audio_ducking", false))
         if (gamePrefs.getBoolean("game_portrait", false)) {
             controls.update { it.copy(gamePortrait = true) }
@@ -733,17 +732,6 @@ class LiveStudioViewModel @Inject constructor(
         _audioDucking.value = on
         gamePrefs.edit().putBoolean("audio_ducking", on).apply()
         masterCapture.setAudioDuckingEnabled(on)
-    }
-
-    private val _blurBgEnabled = kotlinx.coroutines.flow.MutableStateFlow(gamePrefs.getBoolean("blur_bg_9_16", true))
-
-    /** Soft blurred game background behind horizontal game boxes in 9:16 Short Lives. */
-    val blurBgEnabled: kotlinx.coroutines.flow.StateFlow<Boolean> = _blurBgEnabled
-
-    fun setBlurBg(on: Boolean) {
-        _blurBgEnabled.value = on
-        gamePrefs.edit().putBoolean("blur_bg_9_16", on).apply()
-        masterCapture.setBlurredBackgroundEnabled(on)
     }
 
     fun setMicVolume(volumePercent: Int) {
@@ -1501,18 +1489,16 @@ class LiveStudioViewModel @Inject constructor(
         }
     }
 
-    /** 1-tap 9:16 template: large centered game box with blurred background (room for TGK banners). */
+    /** 1-tap 9:16 template: large centered game box (room for TGK banners top/bottom). */
     fun applyShortTemplateRetro() {
         overlayService.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT)
         fitScreenShortBig()
-        setBlurBg(true)
     }
 
-    /** 1-tap 9:16 template: entire uncropped game centered over soft blurred background. */
+    /** 1-tap 9:16 template: entire uncropped game centered inside 9:16. */
     fun applyShortTemplateCleanFit() {
         overlayService.setEditingCanvas(com.tgk.studio.domain.studio.OverlayCanvas.PORTRAIT)
         fitScreenLayer(fill = false)
-        setBlurBg(true)
     }
 
     /** 1-tap 9:16 template: cropped full-screen 9:16 fill. */

@@ -92,11 +92,6 @@ interface MasterCaptureController {
     val audioDuckingEnabled: Boolean
         get() = false
 
-    /** Soft blurred game background behind horizontal game boxes in 9:16 Short Lives (zero extra VRAM). */
-    fun setBlurredBackgroundEnabled(on: Boolean) {}
-    val blurredBackgroundEnabled: Boolean
-        get() = false
-
     /** Remembers the source for the next start and, if capture is running, hot-swaps it. */
     suspend fun switchVideoSource(source: com.tgk.studio.domain.streaming.VideoSourceKind): TgkResult<Unit> =
         TgkResult.Success(Unit)
