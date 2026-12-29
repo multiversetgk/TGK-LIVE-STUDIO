@@ -361,12 +361,13 @@ class AndroidMultiOutputMasterCapture @Inject constructor(
         val w = width.coerceIn(640, DEFAULT_MASTER_WIDTH)
         val h = height.coerceIn(360, DEFAULT_MASTER_HEIGHT)
         if (isRunning) {
-            // Allow live downscale (e.g. Preview started at 1080p, RAM Guard drops to 720p/540p before Go Live)
-            // without stopping/revoking MediaProjection consent.
+            // Resize the running capture in either direction (e.g. the preview started at 720p and the streamer then
+            // picks 1080p: the master must grow too, otherwise the stream is an upscaled 720p picture) without
+            // stopping/revoking MediaProjection consent.
             if (selectedVideoSource != VideoSourceKind.SCREEN_CAPTURE) return
             val curLong = maxOf(masterWidth, masterHeight)
             val newLong = maxOf(w, h)
-            if (newLong >= curLong) return
+            if (newLong == curLong) return
             val real = currentDisplaySize()
             val curAspect = if (real != null && real.first > 0 && real.second > 0) {
                 maxOf(real.first, real.second).toFloat() / minOf(real.first, real.second).toFloat()
