@@ -153,7 +153,7 @@ class StreamSetupViewModel @Inject constructor(
             description = prefs.getString("lf_desc", "").orEmpty(),
             madeForKids = prefs.getBoolean("lf_kids", false),
             lowLatency = prefs.getBoolean("lf_lowlat", true),
-            dvr = prefs.getBoolean("lf_dvr", true),
+            dvr = prefs.getBoolean("lf_dvr2", false),
         ),
     )
     val form: StateFlow<GoLiveForm> = _form
@@ -175,7 +175,7 @@ class StreamSetupViewModel @Inject constructor(
             .putString("lf_privacy", f.privacy.name)
             .putBoolean("lf_kids", f.madeForKids)
             .putBoolean("lf_lowlat", f.lowLatency)
-            .putBoolean("lf_dvr", f.dvr)
+            .putBoolean("lf_dvr2", f.dvr)
             .apply()
     }
 
