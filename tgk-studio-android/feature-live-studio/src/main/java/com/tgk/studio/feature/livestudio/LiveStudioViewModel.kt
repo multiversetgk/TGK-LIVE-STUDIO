@@ -107,7 +107,8 @@ data class GoLiveForm(
     val portraitKeys: Set<String> = emptySet(),
     val madeForKids: Boolean = false,
     val lowLatency: Boolean = true,
-    val dvr: Boolean = true,
+    // DVR OFF by default: YouTube gives "ultraLow" (~2-5 s) latency only without DVR; with DVR it is just "low".
+    val dvr: Boolean = false,
     val description: String = "",
     /** Local copy of the picked thumbnail (null = YouTube picks a frame). */
     val thumbnailPath: String? = null,
@@ -1012,7 +1013,7 @@ class LiveStudioViewModel @Inject constructor(
         portraitOnly = gamePrefs.getBoolean("lf_portrait_only", false),
         madeForKids = gamePrefs.getBoolean("lf_kids", false),
         lowLatency = gamePrefs.getBoolean("lf_lowlat", true),
-        dvr = gamePrefs.getBoolean("lf_dvr", true),
+        dvr = gamePrefs.getBoolean("lf_dvr2", false),
         description = gamePrefs.getString("lf_desc", "").orEmpty(),
         thumbnailPath = gamePrefs.getString("lf_thumb", null)?.takeIf { java.io.File(it).exists() },
     )
@@ -1026,7 +1027,7 @@ class LiveStudioViewModel @Inject constructor(
             .putBoolean("lf_portrait_only", f.portraitOnly)
             .putBoolean("lf_kids", f.madeForKids)
             .putBoolean("lf_lowlat", f.lowLatency)
-            .putBoolean("lf_dvr", f.dvr)
+            .putBoolean("lf_dvr2", f.dvr)
             .putString("lf_desc", f.description)
             .putString("lf_thumb", f.thumbnailPath)
             .apply()

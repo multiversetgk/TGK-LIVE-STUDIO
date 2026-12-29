@@ -432,8 +432,9 @@ class TgkMediaEngine @Inject constructor(
     }
 
     private fun startSendQueues() {
-        val vq = Channel<EncodedVideoPacket>(capacity = 120, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-        val aq = Channel<EncodedAudioPacket>(capacity = 400, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        // Short queues keep the stream live: if the network stalls we drop old frames instead of building seconds of delay.
+        val vq = Channel<EncodedVideoPacket>(capacity = 45, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        val aq = Channel<EncodedAudioPacket>(capacity = 150, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         videoQueue = vq
         audioQueue = aq
         sendJobs = listOf(

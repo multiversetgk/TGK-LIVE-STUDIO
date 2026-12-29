@@ -157,7 +157,7 @@ class AccountLiveController @Inject constructor(
         portraitKeys: Set<String> = emptySet(),
         madeForKids: Boolean = false,
         lowLatency: Boolean = true,
-        enableDvr: Boolean = true,
+        enableDvr: Boolean = false,
     ): TgkResult<Unit> {
         if (selected.isEmpty()) return fail(TgkI18n.t("Choose at least one account (log in in Settings > Accounts).", "Kam se kam ek account chuno (Settings > Accounts me login karo)."))
         val cleanTitle = title.trim().ifBlank { "TGK Live" }.take(95)
