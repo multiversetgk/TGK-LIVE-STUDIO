@@ -635,15 +635,16 @@ class LiveStudioViewModel @Inject constructor(
         }
     }
 
-    /** A preset that suits this phone: low-RAM / mid-range devices get 720p30, bigger ones 720p60. */
+    /** A preset that suits this phone: small-RAM phones get 540p/720p30, 8 GB and bigger get 1080p30. */
     val recommendedPreset: QualityPreset by lazy {
         val am = appContext.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         val info = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
         val gb = info.totalMem / (1024.0 * 1024.0 * 1024.0)
         when {
             gb <= 4.5 -> QualityPreset.LIGHT_540P30
-            gb <= 7.5 -> QualityPreset.MID_720P30
-            gb <= 11.5 -> QualityPreset.GAMING_720P60
+            gb <= 6.5 -> QualityPreset.MID_720P30
+            // 8 GB phones report ~7.3-7.8 GB: they get sharp 1080p30 (720p looks poor for gameplay streams).
+            gb <= 11.5 -> QualityPreset.SAFE_1080P30
             else -> QualityPreset.HD_1080P30
         }
     }
