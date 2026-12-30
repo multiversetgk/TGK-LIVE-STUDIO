@@ -781,6 +781,13 @@ class OutputSessionManager(
             if (!accepted) {
                 anyDrop = true
                 recordDroppedFrame(runner.outputId)
+                // A dropped video frame breaks the delta chain: skip delta frames for this output until the next
+                // keyframe (clean picture instead of garbage) and ask the encoder for one right away.
+                if (packet.mediaType == PacketMediaType.VIDEO_AVC && !packet.isCodecConfig &&
+                    runner.awaitingKeyFrame.compareAndSet(false, true)
+                ) {
+                    runCatching { slot.handle.requestKeyFrame() }
+                }
             }
         }
 
