@@ -18,7 +18,6 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.video)
     implementation(libs.androidx.media3.common)
-    implementation(libs.androidx.media3.muxer)
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.bundles.testing.unit)

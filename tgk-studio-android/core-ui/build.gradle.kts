@@ -13,7 +13,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.kotlinx.collections.immutable)
 
     testImplementation(libs.bundles.testing.unit)
     androidTestImplementation(libs.androidx.test.ext.junit)
